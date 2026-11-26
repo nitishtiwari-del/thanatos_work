@@ -1,0 +1,71 @@
+schema_version = "1.4"
+
+[task]
+name = "zahgon/docker-ddns-server-echo-to-gin"
+version = "1.0.0"
+description = "Migrate the docker-ddns-server dyndns module from Echo v4 to Gin 1.10, preserving its route table, basic auth challenges, redirect targets, form binding and JSON/plain-text response contract"
+authors = [{ name = "Abhay Porwal", email = "abhay.porwal@ethara.ai" }, { name = "Nitish Tiwari", email = "nitish.tiwari@ethara.ai" }]
+keywords = ["go", "gin", "echo", "gorm", "goview", "framework-migration", "dyndns", "http-router"]
+
+[metadata]
+uuid_v5 = "72c7d81b-8bcf-5f84-a5c1-f18ea8167a5b"
+category = "framework"
+repo = "https://github.com/benjaminbear/docker-ddns-server"
+fork = "https://github.com/Zahgon/docker-ddns-server"
+base_commit = "6cc20a66e51f1782a9c392488458738099f5f94f"
+reference_commit = "1397e530c942cada34cb4f9a6a3e4f7efe538d4a"
+evaluation_version = "docker-ddns-server-rewardkit-1"
+harbor_version = "0.24.0"
+golden_commit = "1397e530c942cada34cb4f9a6a3e4f7efe538d4a"
+reward.graded_key = "reward"
+ahead_commits = ["1397e530c942cada34cb4f9a6a3e4f7efe538d4a"]
+# The Go module is not at the repository root: go.mod, go.sum and every package
+# live under dyndns/. The workspace still keeps the repository root so the gold
+# diff paths stay valid, and the build/test commands run from this subdirectory.
+repo_subdir = "dyndns"
+source_language = "go"
+source_framework = "echo@v4.12.0"
+target_framework = "gin@v1.10.1"
+
+[verifier]
+# The harness reads this from [verifier] only; without it the agent's ported tests are refused.
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.anthropic.com", "api.openai.com"]
+
+[verifier.env]
+# Judge runs on the OpenAI wire (gpt-6.1-sol); the relay needs this name declared to hand it the run key.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# Built from tests/Dockerfile (bundles the hidden tests, uv and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.anthropic.com", "api.openai.com"]
+
+[agent]
+timeout_sec = 86400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile (base commit + offline dependency cache).
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:3d993c7bd370460002ef2be0cc085151a27a7a60d564edc21538e66e88f96393"
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[[artifacts]]
+source = "/workspace"
+exclude = [".git", "vendor", "bin", "dist", "__pycache__"]
+
+[[artifacts]]
+source = "/logs/agent"
