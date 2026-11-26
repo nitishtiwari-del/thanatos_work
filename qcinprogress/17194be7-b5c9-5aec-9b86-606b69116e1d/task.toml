@@ -1,0 +1,61 @@
+schema_version = "1.4"
+
+[task]
+name = "jquense/yup-typescript-to-java"
+version = "1.0.3"
+description = "Rewrite yup (schema building, casting and validation: mixed, string, number, boolean, date, object, array, tuple and lazy schemas, references and conditions, tests and transforms, messages, locale, describe and Standard Schema) as one Maven project in Java with a yup command that answers JSON-lines requests exactly as the reference command built on the original does, JavaScript runtime semantics included: every cast value, validation result, error list, message, description and error, on a large recorded corpus of upstream and generated requests."
+authors = [{ name = "vineet.singh", email = "vineet.singh@ethara.ai" }, { name = "Nitish Tiwari", email = "nitish.tiwari@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "typescript", "java", "maven", "validation", "differential"]
+
+[metadata]
+category = "language-rewrite"
+repo = "https://github.com/jquense/yup"
+base_commit = "12a82604a75a460452882f2c00bd3a593c9b2103"
+reference_commit = "1087f28a0a6f1bea9a2155f843ee22ac455c19e4"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 8000
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 86400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile until the pipeline pins the pushed image by digest.
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:d1fae6bdd1f3380a058b17f1985a964e92dbbece6272a8d11343a5944dbd6d26"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code (rebuilt by the verifier, so build output is excluded) and its logs/trajectory (for
+# the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = ["target"]
+
+[[artifacts]]
+source = "/logs/agent"

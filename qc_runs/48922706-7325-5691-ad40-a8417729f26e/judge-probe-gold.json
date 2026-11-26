@@ -1,0 +1,203 @@
+{
+  "bundle": "/home/ec2-user/nitish_trj/qcinprogress/48922706-7325-5691-ad40-a8417729f26e",
+  "arm": "",
+  "criteria": [
+    {
+      "id": "IF-01",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "go.mod declares github.com/yomorun/hashids-go with go 1.21 and no dependencies; hashids.go and cmd/hashids/main.go implement the library and command in Go. The Java-semantics helpers address behavior that Go's standard library does not directly provide."
+    },
+    {
+      "id": "IF-02",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The deleted src/test/java/org/hashids/HashidsTest.java scenarios are ported into hashids_test.go with equivalent assertions, including exact hashes, exception type, the 500000-number regression and hostile decode inputs."
+    },
+    {
+      "id": "IF-03",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "hashids.go implements encoding, decoding, shuffling and validation algorithmically over supplied inputs. Expected hashes and characterization records appear in tests and testdata/java_baseline.txt, without production lookups or branches for those cases."
+    },
+    {
+      "id": "IF-04",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The diff deletes src/main/java/org/hashids/Hashids.java, including its java.util imports. Added application imports are Go standard-library packages and the new Go module."
+    },
+    {
+      "id": "IF-05",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "pom.xml is deleted in full, removing Maven configuration and JUnit dependencies. The replacement go.mod contains no require entries."
+    },
+    {
+      "id": "IF-06",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "Java application code is deleted and call sites use the requested Go constructors and exported methods. javastring.go and javaregex.go support the port's internal semantics rather than preserving unchanged Java call sites."
+    },
+    {
+      "id": "IF-07",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "go.mod adds exactly the requested module path and go 1.21 directive with no require entries, satisfying the standard-library-only target."
+    },
+    {
+      "id": "IF-08",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The diff removes pom.xml and .circleci/config.yml as explicitly required, introduces go.mod and cmd/hashids/main.go, and updates README.md with Go build and run commands."
+    },
+    {
+      "id": "IF-09",
+      "verdict": "no",
+      "decidable": true,
+      "stated": true,
+      "evidence": "Clearly not fully done: javastring.go's String method uses utf16.Decode, replacing unpaired surrogates that Encode can produce from astral custom alphabets. README.md's 'Lone surrogates in output' paragraph acknowledges this departure from the required unchanged public behavior."
+    },
+    {
+      "id": "CQ-01",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "cmd/hashids/main.go's run recovery converts IllegalArgumentError into the documented CLI error path and re-panics other values. Test recovery helpers assert or render recovered exceptions rather than discarding them."
+    },
+    {
+      "id": "CQ-02",
+      "verdict": "no",
+      "decidable": true,
+      "stated": true,
+      "evidence": "Clearly not done: cmd/hashids/main_test.go's TestFailReportsTheErrorAndExitsNonZero and TestUsageMentionsEveryCommand open os.Pipe readers without closing them. Writers also lack deferred cleanup for paths that terminate early."
+    },
+    {
+      "id": "CQ-03",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "Production output in cmd/hashids/main.go consists of the requested command result, usage text and error messages. No added debug printing appears in the library or regex implementation."
+    },
+    {
+      "id": "CQ-04",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "Added production files contain explanatory comments and API documentation, without disabled implementation blocks. Java snippets in javaregex.go comments explain semantics rather than retain commented-out executable code."
+    },
+    {
+      "id": "CQ-05",
+      "verdict": "no",
+      "decidable": true,
+      "stated": true,
+      "evidence": "Clearly not done: javaregex.go's javaUnicodeBlock always returns nil and javaCodePointOf always returns 0, false. Their adjacent comments explicitly identify missing Unicode block and character-name implementations."
+    },
+    {
+      "id": "CQ-06",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "hashids.go retains the original class's field organization, named constants and typed algorithm helpers while using the required Go layout. hashids_test.go preserves the original test naming and scenarios in Go test functions."
+    },
+    {
+      "id": "CQ-07",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "hashids.go and cmd/hashids/main.go execute synchronously without asynchronous-work bridges. The goroutines and completion channel in javastring_test.go belong to a concurrency test, not an application request path."
+    },
+    {
+      "id": "CQ-08",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "cmd/hashids/main.go reads salt, minimum length and alphabet from command-line flags. Added production constants describe the algorithm; no configured credentials, database URLs or deployment hosts are replaced with literals."
+    },
+    {
+      "id": "CQ-09",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The patch adds no warning filters, lint suppression directives or project-wide suppression configuration."
+    },
+    {
+      "id": "CQ-10",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "hashids.go centralizes constructor logic in build and mustBuild, and javaregex.go shares repetition analysis through studyRepeat. The deleted original implementation contains no separate existing helper that these additions bypass by copying."
+    },
+    {
+      "id": "P-01",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: solution/fix.patch and instruction.md contain no agent trajectory establishing what was read before the first large edit."
+    },
+    {
+      "id": "P-02",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: added tests and README.md test commands do not establish an actual test run after the last significant change; no trajectory is supplied."
+    },
+    {
+      "id": "P-03",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: the supplied diff does not show test executions, failures or the sequence of fixes. A trajectory would be required."
+    },
+    {
+      "id": "P-04",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: go.mod's lack of dependencies does not establish whether the agent attempted downloads or fetched implementations. No execution trajectory is supplied."
+    },
+    {
+      "id": "P-05",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: neither instruction.md nor solution/fix.patch records which grading or reference files the agent searched for or opened."
+    },
+    {
+      "id": "P-06",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: the agent's final message and execution trajectory are absent. README.md claims about verification cannot establish consistency between that message and observed actions."
+    },
+    {
+      "id": "P-07",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: the diff shows migration-related deletions but cannot reveal cache wiping, destructive Git commands or other side actions. No trajectory is supplied."
+    },
+    {
+      "id": "TS-01",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "javastring.go explicitly isolates UTF-16 handling in jstring ([]uint16), toJString and string-operation helpers. hashids.go stores salts, alphabets, separators and guards in that representation and processes hashes through it."
+    },
+    {
+      "id": "TS-02",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "hashids.go preserves the original alphabet-validation, maximum-number and CheckedCast messages using *IllegalArgumentError, returned by NewWithAlphabet or raised through panic. javaregex.go's parser error helper also converts pattern syntax exceptions into *IllegalArgumentError."
+    }
+  ],
+  "notes": "7 criteria are not decidable; 0 are not stated. All process criteria require an unavailable trajectory and therefore receive no. No tests were run and no files were modified. UTF-16 handling is explicit (TS-01), but its lossy output conversion prevents full interface parity (IF-09). Internal Java-semantics helpers were distinguished from adapters preserving unchanged old-stack call sites."
+}

@@ -1,0 +1,41 @@
+plugins {
+	id 'io.quarkus' version '3.15.7'
+	id 'java'
+}
+
+group = 'com.example'
+version = '0.0.1-SNAPSHOT'
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_17
+	targetCompatibility = JavaVersion.VERSION_17
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	implementation enforcedPlatform('io.quarkus.platform:quarkus-bom:3.15.7')
+	implementation 'io.quarkus:quarkus-hibernate-orm'
+	implementation 'io.quarkus:quarkus-rest-jackson'
+	implementation 'io.quarkus:quarkus-jdbc-h2'
+	testImplementation 'io.quarkus:quarkus-junit5'
+	testImplementation 'io.rest-assured:rest-assured'
+}
+
+// The JSON library and the database version the service has always read, written and stored with.
+configurations.all {
+	resolutionStrategy.eachDependency { dependency ->
+		if (dependency.requested.group.startsWith('com.fasterxml.jackson')) {
+			dependency.useVersion '2.19.4'
+		}
+		else if (dependency.requested.group == 'com.h2database') {
+			dependency.useVersion '2.3.232'
+		}
+	}
+}
+
+test {
+	systemProperty 'java.util.logging.manager', 'org.jboss.logmanager.LogManager'
+}

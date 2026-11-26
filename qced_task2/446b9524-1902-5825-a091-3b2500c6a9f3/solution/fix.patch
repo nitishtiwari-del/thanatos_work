@@ -1,0 +1,5310 @@
+diff --git a/.dockerignore b/.dockerignore
+index c2eb4df..2a32dfb 100644
+--- a/.dockerignore
++++ b/.dockerignore
+@@ -1,2 +1,7 @@
++.git
++.gitignore
+ Dockerfile
+-LICENCE
++.dockerignore
++node_modules
++npm-debug.log
++output.html
+diff --git a/.gitignore b/.gitignore
+index 6718c7b..a5dda37 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,110 +1,35 @@
+-### Python ###
+-# Byte-compiled / optimized / DLL files
+-__pycache__/
+-*.py[cod]
+-*$py.class
+-
+-# C extensions
+-*.so
+-
+-# Distribution / packaging
+-.Python
+-env/
+-build/
+-develop-eggs/
+-dist/
+-downloads/
+-eggs/
+-.eggs/
+-lib/
+-lib64/
+-parts/
+-sdist/
+-var/
+-wheels/
+-*.egg-info/
+-.installed.cfg
+-*.egg
+-
+-# PyInstaller
+-#  Usually these files are written by a python script from a template
+-#  before PyInstaller builds the exe, so as to inject date/other infos into it.
+-*.manifest
+-*.spec
+-
+-# Installer logs
+-pip-log.txt
+-pip-delete-this-directory.txt
+-
+-# Unit test / coverage reports
+-htmlcov/
+-.tox/
+-.coverage
+-.coverage.*
+-.cache
+-nosetests.xml
+-coverage.xml
+-*,cover
+-.hypothesis/
+-
+-# Translations
+-*.mo
+-*.pot
+-
+-# Django stuff:
+-*.log
+-local_settings.py
+-
+-# Flask stuff:
+-instance/
+-.webassets-cache
+-
+-# Scrapy stuff:
+-.scrapy
+-
+-# Sphinx documentation
+-docs/_build/
+-
+-# PyBuilder
+-target/
+-
+-# Jupyter Notebook
+-.ipynb_checkpoints
+-
+-# pyenv
+-.python-version
+-
+-# celery beat schedule file
+-celerybeat-schedule
+-
+-# SageMath parsed files
+-*.sage.py
++### Node ###
++node_modules/
++npm-debug.log*
++yarn-debug.log*
++yarn-error.log*
++.npm
++*.tgz
++
++# Coverage / test output
++coverage/
++.nyc_output/
+ 
+ # dotenv
+ .env
+ 
+-# virtualenv
+-.venv
+-venv/
+-ENV/
+-
+-# Spyder project settings
+-.spyderproject
+-.spyproject
+-
+-# Rope project settings
+-.ropeproject
+-
+-# mkdocs documentation
+-/site
+-
+ ### Other ###
+ 
+-# Generated HTML files
++# Generated HTML reports
+ *.html
++# ...but the report template ships with the tool
++!template.html
+ 
+ # .DS_Store
+ .DS_Store
+ 
+-# PyCharm's configuration files
+-.idea/
+\ No newline at end of file
++# Editor configuration
++.idea/
++.vscode/
++
++# Task scaffolding artifacts (not part of the repo)
++golden.patch
++test.patch
++truth.md
++instruction.md
++fix.patch
+diff --git a/Dockerfile b/Dockerfile
+index c6745ce..76022e9 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -1,16 +1,16 @@
+-FROM python:3.7.3-alpine3.9
++FROM node:22-alpine
+ 
+-RUN apk add --no-cache shadow bash && \
+-    mkdir -p /linkfinder/output && \
+-    useradd --create-home --shell /sbin/nologin linkfinder
+-
+-COPY . /linkfinder/
++RUN mkdir -p /linkfinder/output
+ 
+ WORKDIR /linkfinder/
+ 
+-RUN chown -R linkfinder:linkfinder /linkfinder && \
+-    python3 setup.py install
++COPY package.json package-lock.json /linkfinder/
++RUN npm ci --omit=dev
++
++COPY . /linkfinder/
++
++RUN chown -R node:node /linkfinder
+ 
+-USER linkfinder
++USER node
+ 
+-ENTRYPOINT ["/linkfinder/linkfinder.py"]
++ENTRYPOINT ["node", "/linkfinder/linkfinder.js"]
+diff --git a/README.md b/README.md
+index 34807bf..ed22594 100644
+--- a/README.md
++++ b/README.md
+@@ -1,36 +1,40 @@
+ <img src="https://user-images.githubusercontent.com/18099289/62728809-f98b0900-ba1c-11e9-8dd8-67111263a21f.png" width=650px>
+ 
+-## About LinkFinder
++## About LinkFinder (JavaScript port)
+ 
+-LinkFinder is a python script written to discover endpoints and their parameters in JavaScript files. This way penetration testers and bug hunters are able to gather new, hidden endpoints on the websites they are testing. Resulting in new testing ground, possibility containing new vulnerabilities. It does so by using [jsbeautifier](https://github.com/beautify-web/js-beautify) for python in combination with a fairly large regular expression. The regular expressions consists of four small regular expressions. These are responsible for finding:
++LinkFinder is a script that discovers endpoints and their parameters in JavaScript files. This way penetration testers and bug hunters are able to gather new, hidden endpoints on the websites they are testing. Resulting in new testing ground, possibility containing new vulnerabilities. It does so by using [js-beautify](https://github.com/beautify-web/js-beautify) in combination with a fairly large regular expression. The regular expression consists of four small regular expressions. These are responsible for finding:
+ 
+ - Full URLs (`https://example.com/*`)
+ - Absolute URLs or dotted URLs (`/\*` or `../*`)
+ - Relative URLs with at least one slash (`text/test.php`)
+ - Relative URLs without a slash (`test.php`)
+ 
+-The output is given in HTML or plaintext. [@karel_origin](https://twitter.com/karel_origin) has written a Chrome extension for LinkFinder which can be found [here](https://github.com/GerbenJavado/LinkFinder/tree/chrome_extension).
++The output is given in HTML or plaintext.
+ 
+-## Screenshots
+-
+-![LinkFinder](https://i.imgur.com/JfcpYok.png "LinkFinder in action")
++This is a port of [GerbenJavado/LinkFinder](https://github.com/GerbenJavado/LinkFinder) from Python to Node.js. It is a behavioural port, not a rewrite: the regular expression is copied verbatim, the control flow mirrors the original statement for statement, and the CLI, output formats and error messages are reproduced. See [Parity](#parity) below.
+ 
+ ## Installation
+ 
+-LinkFinder supports **Python 3**.
++LinkFinder requires **Node.js 18 or newer**.
++
++```
++$ git clone <this repository>
++$ cd linkfinder-js
++$ npm install
++```
++
++To make the `linkfinder` command available globally:
+ 
+ ```
+-$ git clone https://github.com/GerbenJavado/LinkFinder.git
+-$ cd LinkFinder
+-$ python setup.py install
++$ npm install -g .
+ ```
+ 
+ ## Dependencies
+ 
+-LinkFinder depends on the `argparse` and `jsbeautifier` Python modules. These dependencies can all be installed using [pip](https://pypi.python.org/pypi/pip).
++The only runtime dependency is `js-beautify`. Everything else the Python version pulled from the standard library (`argparse`, `glob`, `fnmatch`, `html`, `string.Template`, `xml.etree.ElementTree`, `urllib`, `ftplib`) is reimplemented in `src/` against CPython's behaviour.
+ 
+ ```
+-$ pip3 install -r requirements.txt
++$ npm install
+ ```
+ 
+ ## Usage
+@@ -43,35 +47,47 @@ Short Form    | Long Form     | Description
+ -d            | --domain      | Toggle to use when analyzing an entire domain. Enumerates over all found JS files.
+ -b            | --burp        | Toggle to use when inputting a Burp 'Save selected' file containing multiple JS files
+ -c            | --cookies     | Add cookies to the request
++-t            | --timeout     | How many seconds to wait for the server to send data before giving up (default: 10)
+ -h            | --help        | show the help message and exit
+ 
+ ### Examples
+ 
+ * Most basic usage to find endpoints in an online JavaScript file and output the HTML results to results.html:
+ 
+-`python linkfinder.py -i https://example.com/1.js -o results.html`
++`node linkfinder.js -i https://example.com/1.js -o results.html`
+ 
+-* CLI/STDOUT output (doesn't use jsbeautifier, which makes it very fast):
++* CLI/STDOUT output (doesn't use js-beautify, which makes it very fast):
+ 
+-`python linkfinder.py -i https://example.com/1.js -o cli`
++`node linkfinder.js -i https://example.com/1.js -o cli`
+ 
+ * Analyzing an entire domain and its JS files:
+ 
+-`python linkfinder.py -i https://example.com -d`
++`node linkfinder.js -i https://example.com -d`
+ 
+ * Burp input (select in target the files you want to save, right click, `Save selected items`, feed that file as input):
+ 
+-`python linkfinder.py -i burpfile -b`
++`node linkfinder.js -i burpfile -b`
+ 
+ * Enumerating an entire folder for JavaScript files, while looking for endpoints starting with /api/ and finally saving the results to results.html:
+ 
+-`python linkfinder.py -i 'Desktop/*.js' -r ^/api/ -o results.html`
++`node linkfinder.js -i 'Desktop/*.js' -r ^/api/ -o results.html`
++
++## Use as a library
++
++```js
++const { parserFile, regexStr } = require('linkfinder-js/src/index');
++
++const endpoints = parserFile('var a = "/api/v1/users";', regexStr, 0);
++// [ { link: '/api/v1/users' } ]
++```
++
++`parserFile(content, pattern, mode, moreRegex, noDup)` mirrors the Python `parser_file`. With `mode = 1` the content is beautified first and each result also carries a `context` string.
+ 
+ ## Docker
+ 
+ * Build the Docker image:
+ 
+-  ``` docker build -t linkfinder```
++  ``` docker build -t linkfinder . ```
+ 
+ * Run with Docker
+ 
+@@ -81,12 +97,95 @@ Short Form    | Long Form     | Description
+ 
+ ## Unit-test
+ 
+-* Require pytest
++```
++$ npm test
++```
++
++## Source map
++
++Every function in `linkfinder.py` (403 lines) has one counterpart, under the JavaScript spelling of its name.
++
++| `linkfinder.py` | Port |
++| --- | --- |
++| `regex_str` | [`src/regex.js`](src/regex.js) → `regexStr` (copied verbatim, SHA-256 identical) |
++| `parser_error()` | [`src/errors.js`](src/errors.js) → `parserError()` |
++| `parser_input()` | [`src/input.js`](src/input.js) → `parserInput()` |
++| `send_request()` | [`src/request.js`](src/request.js) → `sendRequest()` |
++| `getContext()` | [`src/parser.js`](src/parser.js) → `getContext()` |
++| `parser_file()` | [`src/parser.js`](src/parser.js) → `parserFile()` |
++| `cli_output()` | [`src/output.js`](src/output.js) → `cliOutput()` |
++| `html_save()` | [`src/output.js`](src/output.js) → `htmlSave()` |
++| `check_url()` | [`src/output.js`](src/output.js) → `checkUrl()` |
++| `if __name__ == "__main__"` | [`linkfinder.js`](linkfinder.js) → `main()` |
++| `template.html` | unchanged |
++
++The Python standard library did the rest of the work. Node has no equivalent for most of it, so each piece is reimplemented against CPython's observed behaviour rather than approximated with the nearest npm package:
+ 
+-`pytest test_parser.py`
++| Python standard library | Port |
++| --- | --- |
++| `re.VERBOSE` pattern compilation | [`src/regex.js`](src/regex.js) → `verboseToPattern()` |
++| `argparse` | [`src/args.js`](src/args.js) |
++| `html.escape`, `string.Template`, `.encode('ascii','ignore')` | [`src/pyhtml.js`](src/pyhtml.js) |
++| `glob.glob`, `fnmatch`, `posixpath` | [`src/pyglob.js`](src/pyglob.js) |
++| `xml.etree.ElementTree.fromstring` | [`src/xml.js`](src/xml.js) |
++| `urllib.parse.unquote`, `url2pathname`, FTP URL splitting | [`src/pyurl.js`](src/pyurl.js) |
++| `urllib.request.FTPHandler`, `ftplib` | [`src/ftp.js`](src/ftp.js) |
++| `urllib.request.urlopen`, `gzip`, `ssl` | [`src/request.js`](src/request.js) |
++
++### Dependency accounting
++
++| Original | Port |
++| --- | --- |
++| `jsbeautifier` (`requirements.txt`) | `js-beautify` — the same upstream project, pinned to the matching `2.0.3` |
++| `argparse` (README, stdlib since Python 3.2) | `src/args.js` |
++| `pytest` (`README.md`, Unit-test) | `node:test`, built in |
++| `setup.py`, `setuptools` | `package.json` |
++
++### Test figures
++
++| | Original | Port |
++| --- | --- | --- |
++| Test files | 1 (`test_parser.py`) | 5 (`test/parser.test.js`, `test/port.test.js`, `test/transport.test.js`, `test/cli.test.js`, `test/input.test.js`) |
++| Cases | 3 | 40 |
++| Skipped | 0 | 0 |
++| Function coverage | — | 100% (77/77) |
++| Statement coverage | — | 94.9% |
++
++`test/parser.test.js` is `test_parser.py` ported one for one: the same 3 cases, same names, same order, same inputs, all 36 assertions. The other 37 cases are **added**. They cover the standard-library reimplementations listed above, which the original had no need to test because CPython shipped them, plus the transports (`http`, gzip and deflate bodies, redirects, timeouts, `file://`, `ftp://` against a local server), the argparse rendering and exit codes, the browser launcher, and the `-d` crawl and HTML report driven end to end. Counts are taken from the runner, not from the source text; coverage is from `c8`.
++
++## Parity
++
++The port was validated against the Python original (CPython 3.9, `jsbeautifier` 2.0.3) with a differential harness over 4168 inputs — the upstream test assertions, hand-written edge cases, 4000 fuzzed strings and 60 real-world `.js` files — in CLI mode, CLI mode with a `-r` filter, and beautified mode. All three produced **zero mismatches**.
++
++End-to-end runs of both implementations were also compared and produced identical stdout, identical exit codes and byte-identical HTML for: local files, wildcards, `file://`, `view-source:`, HTTP, gzip-encoded responses, 302 redirects, `ftp://`, Burp XML input, `-d` domain crawling, `-r` filtering, >1MB inputs (the non-beautified fast path), `--help`, and argparse error cases. Outgoing request headers are byte-identical.
++
++Both implementations were also driven through 14 identical command lines in matched containers (`python:3.12-slim` against `node:24-bookworm`), using only inputs that exist byte-identically in both repositories. **All 14 agreed on exit code**, and the 7 that produce endpoint output agreed on that output byte for byte. The other 7 are error and help paths, which are compared on exit code alone because their text necessarily names the interpreter and the script — upstream prints `linkfinder.py` from `sys.argv[0]` where the port prints `linkfinder.js` from `process.argv[1]`, and renaming the entry point *is* the migration.
++
++`js-beautify` is pinned to `^2.0.3` deliberately: it is the version that corresponds to the Python `jsbeautifier` 2.0.3 release, and it produces identical formatting. Version 1.15.4 crashes on some inputs (`")/"` is enough) that the Python package handles.
++
++### Preserved upstream quirks
++
++These look like bugs and are bugs, but they are reproduced so output matches:
++
++- Request headers contain runs of spaces (`x64)         AppleWebKit`), an artefact of the original's backslash line continuations. These are genuinely sent on the wire by the Python tool.
++- `parser_error` exits with status **0**, not a failure code.
++- The wildcard failure message contains nine spaces: `Input with wildcard does         not match any files.`
++- The browser is launched with a quadruple-slash URL (`file:////abs/path`) because upstream formats `"file:///%s"` against an already absolute path.
++- Endpoint links are HTML-escaped twice in the report.
++- The context line for a match on the **first line** of the content loses its first character.
++- With `-d`, the trailing `<h1>File: ...</h1>` header shows the last discovered endpoint rather than the file being processed, because the original reassigns its loop variable.
++
++### Deliberate deviations
++
++- **Error prefix.** `parser_error` prints `Usage: node <script> ...` instead of `Usage: python <script> ...`.
++- **Status line visibility.** `html_save` prints `URL to access output:` normally. The original points file descriptor 1 at `/dev/null` for the whole function to silence the browser launcher, which also swallows its own status line when stdout is a terminal. Here only the child process's output is discarded.
++- **`deflate` responses** are actually inflated. Upstream's `deflate` branch calls `.read()` on a `bytes` object and always raises.
++- **Wildcard ordering.** Files from a wildcard are processed in alphabetical order because libuv sorts directory entries; CPython uses raw directory order. The set of files and endpoints is the same, only the order of the output blocks differs.
++- **Unexpected exceptions** exit 1, matching an uncaught Python exception rather than being funnelled into `parser_error`.
++- **Help text** prints `optional arguments:`, matching Python 3.9's argparse. Python 3.10+ prints `options:` instead.
++- **`ftps://`** is rejected with `<urlopen error unknown url type: ftps>` — identical to `urllib`, which has no FTPS handler either.
+ 
+ ## Final remarks
+-- This is the first time I publicly release a tool. Contributions are much appreciated!
++
+ - LinkFinder is published under the [MIT License](https://github.com/GerbenJavado/LinkFinder/blob/master/LICENSE).
+-- Thanks to [@jackhcable](https://twitter.com/jackhcable) for providing me with feedback.
+-- Special thanks [@edoverflow](https://twitter.com/edoverflow) for making this project a lot cleaner and awesome.
++- Original tool by [Gerben Javado](https://github.com/GerbenJavado). Thanks to [@jackhcable](https://twitter.com/jackhcable) for providing feedback and [@edoverflow](https://twitter.com/edoverflow) for making the project cleaner.
+diff --git a/linkfinder.js b/linkfinder.js
+new file mode 100644
+index 0000000..8c238e7
+--- /dev/null
++++ b/linkfinder.js
+@@ -0,0 +1,145 @@
++#!/usr/bin/env node
++'use strict';
++
++// LinkFinder
++// By Gerben_Javado
++//
++// JavaScript port of linkfinder.py. The control flow below mirrors the
++// original's __main__ block statement for statement.
++
++const { parseArgsOrExit } = require('./src/args');
++const { parserInput } = require('./src/input');
++const { sendRequest } = require('./src/request');
++const { parserFile } = require('./src/parser');
++const { regexStr } = require('./src/regex');
++const { cliOutput, htmlSave, checkUrl } = require('./src/output');
++const { htmlEscape, asciiIgnore } = require('./src/pyhtml');
++const { parserError } = require('./src/errors');
++
++/** Render an exception the way Python's `"%s" % e` would. */
++function reasonOf(error) {
++  return error instanceof Error ? error.message : String(error);
++}
++
++async function main() {
++  // Parse command line
++  const args = parseArgsOrExit();
++
++  if (args.input.slice(-1) === '/') {
++    args.input = args.input.slice(0, -1);
++  }
++
++  let mode = 1;
++  if (args.output === 'cli') {
++    mode = 0;
++  }
++
++  // Convert input to URLs or JS files
++  const urls = parserInput(args.input, args);
++  const requestOptions = { cookies: args.cookies, timeout: args.timeout };
++
++  // Convert URLs to JS
++  let output = '';
++  for (let url of urls) {
++    let file;
++
++    if (!args.burp) {
++      try {
++        file = await sendRequest(url, requestOptions);
++      } catch (error) {
++        parserError(`invalid input defined or SSL error: ${reasonOf(error)}`);
++      }
++    } else {
++      file = url.js;
++      url = url.url;
++    }
++
++    const endpoints = parserFile(file, regexStr, mode, args.regex);
++
++    if (args.domain) {
++      for (let endpoint of endpoints) {
++        endpoint = asciiIgnore(htmlEscape(endpoint.link));
++        endpoint = checkUrl(endpoint, args);
++        if (endpoint === false) {
++          continue;
++        }
++        console.log('Running against: ' + endpoint);
++        console.log('');
++        try {
++          file = await sendRequest(endpoint, requestOptions);
++          const newEndpoints = parserFile(file, regexStr, mode, args.regex);
++          if (args.output === 'cli') {
++            cliOutput(newEndpoints);
++          } else {
++            output +=
++              '\n                        <h1>File: <a href="' +
++              htmlEscape(endpoint) +
++              '" target="_blank" rel="nofollow noopener noreferrer">' +
++              htmlEscape(endpoint) +
++              '</a></h1>\n                        ';
++
++            for (const endpoint2 of newEndpoints) {
++              // Reassigning `url` here shadows the outer loop variable, which
++              // is what upstream does; the trailing <h1> below reflects it.
++              url = htmlEscape(endpoint2.link);
++              const header =
++                "<div><a href='" + htmlEscape(url) + "' class='text'>" + htmlEscape(url);
++              let body =
++                "</a><div class='container'>" + htmlEscape(endpoint2.context) + '</div></div>';
++              const mark2 =
++                "<span style='background-color:yellow'>" + htmlEscape(endpoint2.link) + '</span>';
++              body = body.replaceAll(htmlEscape(endpoint2.link), () => mark2);
++              output += header + body;
++            }
++          }
++        } catch (error) {
++          console.log('Invalid input defined or SSL error for: ' + endpoint);
++          continue;
++        }
++      }
++    }
++
++    if (args.output === 'cli') {
++      cliOutput(endpoints);
++    } else {
++      output +=
++        '\n                <h1>File: <a href="' +
++        htmlEscape(url) +
++        '" target="_blank" rel="nofollow noopener noreferrer">' +
++        htmlEscape(url) +
++        '</a></h1>\n                ';
++
++      for (const endpoint of endpoints) {
++        url = htmlEscape(endpoint.link);
++        const header =
++          "<div><a href='" + htmlEscape(url) + "' class='text'>" + htmlEscape(url);
++        let body =
++          "</a><div class='container'>" + htmlEscape(endpoint.context) + '</div></div>';
++        const mark = "<span style='background-color:yellow'>" + htmlEscape(endpoint.link) + '</span>';
++        body = body.replaceAll(htmlEscape(endpoint.link), () => mark);
++
++        output += header + body;
++      }
++    }
++  }
++
++  if (args.output !== 'cli') {
++    htmlSave(output, args);
++  }
++}
++
++if (require.main === module) {
++  main().catch((error) => {
++    // Unexpected failures surface as a non-zero exit, the way an uncaught
++    // exception ends the Python original. An error that stands for a Python
++    // exception ends standard error with the line CPython prints for it.
++    if (error && error.pythonType) {
++      console.error(`${error.pythonType}: ${error.message}`);
++    } else {
++      console.error(error);
++    }
++    process.exit(1);
++  });
++}
++
++module.exports = { main };
+diff --git a/linkfinder.py b/linkfinder.py
+deleted file mode 100755
+index 6675322..0000000
+--- a/linkfinder.py
++++ /dev/null
+@@ -1,403 +0,0 @@
+-#!/usr/bin/env python
+-# Python 3
+-# LinkFinder
+-# By Gerben_Javado
+-
+-# Fix webbrowser bug for MacOS
+-import os
+-os.environ["BROWSER"] = "open"
+-
+-# Import libraries
+-import re, sys, glob, html, argparse, jsbeautifier, webbrowser, subprocess, base64, ssl, xml.etree.ElementTree
+-
+-from gzip import GzipFile
+-from string import Template
+-
+-try:
+-    from StringIO import StringIO
+-    readBytesCustom = StringIO
+-except ImportError:
+-    from io import BytesIO
+-    readBytesCustom = BytesIO
+-
+-try:
+-    from urllib.request import Request, urlopen
+-except ImportError:
+-    from urllib2 import Request, urlopen
+-
+-# Regex used
+-regex_str = r"""
+-
+-  (?:"|')                               # Start newline delimiter
+-
+-  (
+-    ((?:[a-zA-Z]{1,10}://|//)           # Match a scheme [a-Z]*1-10 or //
+-    [^"'/]{1,}\.                        # Match a domainname (any character + dot)
+-    [a-zA-Z]{2,}[^"']{0,})              # The domainextension and/or path
+-
+-    |
+-
+-    ((?:/|\.\./|\./)                    # Start with /,../,./
+-    [^"'><,;| *()(%%$^/\\\[\]]          # Next character can't be...
+-    [^"'><,;|()]{1,})                   # Rest of the characters can't be
+-
+-    |
+-
+-    ([a-zA-Z0-9_\-/]{1,}/               # Relative endpoint with /
+-    [a-zA-Z0-9_\-/.]{1,}                # Resource name
+-    \.(?:[a-zA-Z]{1,4}|action)          # Rest + extension (length 1-4 or action)
+-    (?:[\?|#][^"|']{0,}|))              # ? or # mark with parameters
+-
+-    |
+-
+-    ([a-zA-Z0-9_\-/]{1,}/               # REST API (no extension) with /
+-    [a-zA-Z0-9_\-/]{3,}                 # Proper REST endpoints usually have 3+ chars
+-    (?:[\?|#][^"|']{0,}|))              # ? or # mark with parameters
+-
+-    |
+-
+-    ([a-zA-Z0-9_\-]{1,}                 # filename
+-    \.(?:php|asp|aspx|jsp|json|
+-         action|html|js|txt|xml)        # . + extension
+-    (?:[\?|#][^"|']{0,}|))              # ? or # mark with parameters
+-
+-  )
+-
+-  (?:"|')                               # End newline delimiter
+-
+-"""
+-
+-context_delimiter_str = "\n"
+-
+-def parser_error(errmsg):
+-    '''
+-    Error Messages
+-    '''
+-    print("Usage: python %s [Options] use -h for help" % sys.argv[0])
+-    print("Error: %s" % errmsg)
+-    sys.exit()
+-
+-
+-def parser_input(input):
+-    '''
+-    Parse Input
+-    '''
+-
+-    # Method 1 - URL
+-    if input.startswith(('http://', 'https://',
+-                         'file://', 'ftp://', 'ftps://')):
+-        return [input]
+-
+-    # Method 2 - URL Inspector Firefox
+-    if input.startswith('view-source:'):
+-        return [input[12:]]
+-
+-    # Method 3 - Burp file
+-    if args.burp:
+-        jsfiles = []
+-        items = xml.etree.ElementTree.fromstring(open(args.input, "r").read())
+-
+-        for item in items:
+-            jsfiles.append({"js":base64.b64decode(item.find('response').text).decode('utf-8',"replace"), "url":item.find('url').text})
+-        return jsfiles
+-
+-    # Method 4 - Folder with a wildcard
+-    if "*" in input:
+-        paths = glob.glob(os.path.abspath(input))
+-        file_paths = [p for p in paths if os.path.isfile(p)]
+-        for index, path in enumerate(file_paths):
+-            file_paths[index] = "file://%s" % path
+-        return (file_paths if len(file_paths) > 0 else parser_error('Input with wildcard does \
+-        not match any files.'))
+-
+-    # Method 5 - Local file
+-    path = "file://%s" % os.path.abspath(input)
+-    return [path if os.path.exists(input) else parser_error("file could not \
+-be found (maybe you forgot to add http/https).")]
+-
+-
+-def send_request(url):
+-    '''
+-    Send requests with Requests
+-    '''
+-    q = Request(url)
+-
+-    q.add_header('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) \
+-        AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.36')
+-    q.add_header('Accept', 'text/html,\
+-        application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8')
+-    q.add_header('Accept-Language', 'en-US,en;q=0.8')
+-    q.add_header('Accept-Encoding', 'gzip')
+-    q.add_header('Cookie', args.cookies)
+-
+-    try:
+-        sslcontext = ssl.create_default_context()
+-        response = urlopen(q, timeout=args.timeout, context=sslcontext)
+-    except:
+-        sslcontext = ssl.create_default_context()
+-        response = urlopen(q, timeout=args.timeout, context=sslcontext)
+-
+-    if response.info().get('Content-Encoding') == 'gzip':
+-        data = GzipFile(fileobj=readBytesCustom(response.read())).read()
+-    elif response.info().get('Content-Encoding') == 'deflate':
+-        data = response.read().read()
+-    else:
+-        data = response.read()
+-
+-    return data.decode('utf-8', 'replace')
+-
+-def getContext(list_matches, content, include_delimiter=0, context_delimiter_str="\n"):
+-    '''
+-    Parse Input
+-    list_matches:       list of tuple (link, start_index, end_index)
+-    content:            content to search for the context
+-    include_delimiter   Set 1 to include delimiter in context
+-    '''
+-    items = []
+-    for m in list_matches:
+-        match_str = m[0]
+-        match_start = m[1]
+-        match_end = m[2]
+-        context_start_index = match_start
+-        context_end_index = match_end
+-        delimiter_len = len(context_delimiter_str)
+-        content_max_index = len(content) - 1
+-
+-        while content[context_start_index] != context_delimiter_str and context_start_index > 0:
+-            context_start_index = context_start_index - 1
+-
+-        while content[context_end_index] != context_delimiter_str and context_end_index < content_max_index:
+-            context_end_index = context_end_index + 1
+-
+-        if include_delimiter:
+-            context = content[context_start_index: context_end_index]
+-        else:
+-            context = content[context_start_index + delimiter_len: context_end_index]
+-
+-        item = {
+-            "link": match_str,
+-            "context": context
+-        }
+-        items.append(item)
+-
+-    return items
+-
+-def parser_file(content, regex_str, mode=1, more_regex=None, no_dup=1):
+-    '''
+-    Parse Input
+-    content:    string of content to be searched
+-    regex_str:  string of regex (The link should be in the group(1))
+-    mode:       mode of parsing. Set 1 to include surrounding contexts in the result
+-    more_regex: string of regex to filter the result
+-    no_dup:     remove duplicated link (context is NOT counted)
+-
+-    Return the list of ["link": link, "context": context]
+-    The context is optional if mode=1 is provided.
+-    '''
+-    global context_delimiter_str
+-
+-    if mode == 1:
+-        # Beautify
+-        if len(content) > 1000000:
+-            content = content.replace(";",";\r\n").replace(",",",\r\n")
+-        else:
+-            content = jsbeautifier.beautify(content)
+-
+-    regex = re.compile(regex_str, re.VERBOSE)
+-
+-    if mode == 1:
+-        all_matches = [(m.group(1), m.start(0), m.end(0)) for m in re.finditer(regex, content)]
+-        items = getContext(all_matches, content, context_delimiter_str=context_delimiter_str)
+-    else:
+-        items = [{"link": m.group(1)} for m in re.finditer(regex, content)]
+-
+-    if no_dup:
+-        # Remove duplication
+-        all_links = set()
+-        no_dup_items = []
+-        for item in items:
+-            if item["link"] not in all_links:
+-                all_links.add(item["link"])
+-                no_dup_items.append(item)
+-        items = no_dup_items
+-
+-    # Match Regex
+-    filtered_items = []
+-    for item in items:
+-        # Remove other capture groups from regex results
+-        if more_regex:
+-            if re.search(more_regex, item["link"]):
+-                filtered_items.append(item)
+-        else:
+-            filtered_items.append(item)
+-
+-    return filtered_items
+-
+-def cli_output(endpoints):
+-    '''
+-    Output to CLI
+-    '''
+-    for endpoint in endpoints:
+-        print(html.escape(endpoint["link"]).encode(
+-            'ascii', 'ignore').decode('utf8'))
+-
+-def html_save(html):
+-    '''
+-    Save as HTML file and open in the browser
+-    '''
+-    hide = os.dup(1)
+-    os.close(1)
+-    os.open(os.devnull, os.O_RDWR)
+-    try:
+-        s = Template(open('%s/template.html' % sys.path[0], 'r').read())
+-
+-        text_file = open(args.output, "wb")
+-        text_file.write(s.substitute(content=html).encode('utf8'))
+-        text_file.close()
+-
+-        print("URL to access output: file://%s" % os.path.abspath(args.output))
+-        file = "file:///%s" % os.path.abspath(args.output)
+-        if sys.platform == 'linux' or sys.platform == 'linux2':
+-            subprocess.call(["xdg-open", file])
+-        else:
+-            webbrowser.open(file)
+-    except Exception as e:
+-        print("Output can't be saved in %s \
+-            due to exception: %s" % (args.output, e))
+-    finally:
+-        os.dup2(hide, 1)
+-
+-def check_url(url):
+-    nopelist = ["node_modules", "jquery.js"]
+-    if url[-3:] == ".js":
+-        words = url.split("/")
+-        for word in words:
+-            if word in nopelist:
+-                return False
+-        if url[:2] == "//":
+-            url = "https:" + url
+-        if url[:4] != "http":
+-            if url[:1] == "/":
+-                url = args.input + url
+-            else:
+-                url = args.input + "/" + url
+-        return url
+-    else:
+-        return False
+-
+-if __name__ == "__main__":
+-    # Parse command line
+-    parser = argparse.ArgumentParser()
+-    parser.add_argument("-d", "--domain",
+-                        help="Input a domain to recursively parse all javascript located in a page",
+-                        action="store_true")
+-    parser.add_argument("-i", "--input",
+-                        help="Input a: URL, file or folder. \
+-                        For folders a wildcard can be used (e.g. '/*.js').",
+-                        required="True", action="store")
+-    parser.add_argument("-o", "--output",
+-                        help="Where to save the file, \
+-                        including file name. Default: output.html",
+-                        action="store", default="output.html")
+-    parser.add_argument("-r", "--regex",
+-                        help="RegEx for filtering purposes \
+-                        against found endpoint (e.g. ^/api/)",
+-                        action="store")
+-    parser.add_argument("-b", "--burp",
+-                        help="",
+-                        action="store_true")
+-    parser.add_argument("-c", "--cookies",
+-                        help="Add cookies for authenticated JS files",
+-                        action="store", default="")
+-    default_timeout = 10
+-    parser.add_argument("-t", "--timeout",
+-                        help="How many seconds to wait for the server to send data before giving up (default: " + str(default_timeout) + " seconds)",
+-                        default=default_timeout, type=int, metavar="<seconds>")
+-    args = parser.parse_args()
+-
+-    if args.input[-1:] == "/":
+-        args.input = args.input[:-1]
+-
+-    mode = 1
+-    if args.output == "cli":
+-        mode = 0
+-
+-    # Convert input to URLs or JS files
+-    urls = parser_input(args.input)
+-
+-    # Convert URLs to JS
+-    output = ''
+-    for url in urls:
+-        if not args.burp:
+-            try:
+-                file = send_request(url)
+-            except Exception as e:
+-                parser_error("invalid input defined or SSL error: %s" % e)
+-        else:
+-            file = url['js']
+-            url = url['url']
+-
+-        endpoints = parser_file(file, regex_str, mode, args.regex)
+-        if args.domain:
+-            for endpoint in endpoints:
+-                endpoint = html.escape(endpoint["link"]).encode('ascii', 'ignore').decode('utf8')
+-                endpoint = check_url(endpoint)
+-                if endpoint is False:
+-                    continue
+-                print("Running against: " + endpoint)
+-                print("")
+-                try:
+-                    file = send_request(endpoint)
+-                    new_endpoints = parser_file(file, regex_str, mode, args.regex)
+-                    if args.output == 'cli':
+-                        cli_output(new_endpoints)
+-                    else:
+-                        output += '''
+-                        <h1>File: <a href="%s" target="_blank" rel="nofollow noopener noreferrer">%s</a></h1>
+-                        ''' % (html.escape(endpoint), html.escape(endpoint))
+-
+-                        for endpoint2 in new_endpoints:
+-                            url = html.escape(endpoint2["link"])
+-                            header = "<div><a href='%s' class='text'>%s" % (
+-                                html.escape(url),
+-                                html.escape(url)
+-                            )
+-                            body = "</a><div class='container'>%s</div></div>" % html.escape(
+-                                endpoint2["context"]
+-                            )
+-                            body = body.replace(
+-                                html.escape(endpoint2["link"]),
+-                                "<span style='background-color:yellow'>%s</span>" %
+-                                html.escape(endpoint2["link"])
+-                            )
+-                            output += header + body
+-                except Exception as e:
+-                    print("Invalid input defined or SSL error for: " + endpoint)
+-                    continue
+-
+-        if args.output == 'cli':
+-            cli_output(endpoints)
+-        else:
+-            output += '''
+-                <h1>File: <a href="%s" target="_blank" rel="nofollow noopener noreferrer">%s</a></h1>
+-                ''' % (html.escape(url), html.escape(url))
+-
+-            for endpoint in endpoints:
+-                url = html.escape(endpoint["link"])
+-                header = "<div><a href='%s' class='text'>%s" % (
+-                    html.escape(url),
+-                    html.escape(url)
+-                )
+-                body = "</a><div class='container'>%s</div></div>" % html.escape(
+-                    endpoint["context"]
+-                )
+-                body = body.replace(
+-                    html.escape(endpoint["link"]),
+-                    "<span style='background-color:yellow'>%s</span>" %
+-                    html.escape(endpoint["link"])
+-                )
+-
+-                output += header + body
+-
+-    if args.output != 'cli':
+-        html_save(output)
+diff --git a/package-lock.json b/package-lock.json
+new file mode 100644
+index 0000000..cf4d9e3
+--- /dev/null
++++ b/package-lock.json
+@@ -0,0 +1,227 @@
++{
++  "name": "linkfinder-js",
++  "version": "1.0.0",
++  "lockfileVersion": 3,
++  "requires": true,
++  "packages": {
++    "": {
++      "name": "linkfinder-js",
++      "version": "1.0.0",
++      "license": "MIT",
++      "dependencies": {
++        "js-beautify": "2.0.3"
++      },
++      "bin": {
++        "linkfinder": "linkfinder.js"
++      },
++      "engines": {
++        "node": "22.x"
++      }
++    },
++    "node_modules/@one-ini/wasm": {
++      "version": "0.2.1",
++      "resolved": "https://registry.npmjs.org/@one-ini/wasm/-/wasm-0.2.1.tgz",
++      "integrity": "sha512-TUqERXGNTifZ9y2g3wPxQrw3HpHv/02DsW3D90T9x0hhonrL1ZqpSmNrU2XkoIq0fP1N6gZfVQzy2Fw1ZvGBNg==",
++      "license": "MIT"
++    },
++    "node_modules/abbrev": {
++      "version": "5.0.0",
++      "resolved": "https://registry.npmjs.org/abbrev/-/abbrev-5.0.0.tgz",
++      "integrity": "sha512-/XrFJgzQQQHpti1raDJC6m4ws6aNktmjBlhk8Fdlk7LwCEuDoieEJJY9OFHjfiFJFFRM2tK+Ky/IsfbbmlMu1w==",
++      "license": "ISC",
++      "engines": {
++        "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
++      }
++    },
++    "node_modules/balanced-match": {
++      "version": "4.0.4",
++      "resolved": "https://registry.npmjs.org/balanced-match/-/balanced-match-4.0.4.tgz",
++      "integrity": "sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==",
++      "license": "MIT",
++      "engines": {
++        "node": "18 || 20 || >=22"
++      }
++    },
++    "node_modules/brace-expansion": {
++      "version": "5.0.12",
++      "resolved": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.12.tgz",
++      "integrity": "sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ==",
++      "license": "MIT",
++      "dependencies": {
++        "balanced-match": "^4.0.2"
++      },
++      "engines": {
++        "node": "20 || >=22"
++      }
++    },
++    "node_modules/commander": {
++      "version": "14.0.3",
++      "resolved": "https://registry.npmjs.org/commander/-/commander-14.0.3.tgz",
++      "integrity": "sha512-H+y0Jo/T1RZ9qPP4Eh1pkcQcLRglraJaSLoyOtHxu6AapkjWVCy2Sit1QQ4x3Dng8qDlSsZEet7g5Pq06MvTgw==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=20"
++      }
++    },
++    "node_modules/config-chain": {
++      "version": "1.1.13",
++      "resolved": "https://registry.npmjs.org/config-chain/-/config-chain-1.1.13.tgz",
++      "integrity": "sha512-qj+f8APARXHrM0hraqXYb2/bOVSV4PvJQlNZ/DVj0QrmNM2q2euizkeuVckQ57J+W0mRH6Hvi+k50M4Jul2VRQ==",
++      "license": "MIT",
++      "dependencies": {
++        "ini": "^1.3.4",
++        "proto-list": "~1.2.1"
++      }
++    },
++    "node_modules/editorconfig": {
++      "version": "3.0.2",
++      "resolved": "https://registry.npmjs.org/editorconfig/-/editorconfig-3.0.2.tgz",
++      "integrity": "sha512-T0ix8GhtxyKVfUFEcvdNDt3YGqlwkFHbD4/5bgFUDgFmxhI/cSRAeJ87/Sz//Cq8Eam6JX/e23RkoFO71P7aAA==",
++      "license": "MIT",
++      "dependencies": {
++        "@one-ini/wasm": "0.2.1",
++        "commander": "^14.0.3",
++        "minimatch": "~10.2.4",
++        "semver": "^7.7.4"
++      },
++      "bin": {
++        "editorconfig": "bin/editorconfig"
++      },
++      "engines": {
++        "node": ">=20"
++      }
++    },
++    "node_modules/glob": {
++      "version": "13.0.6",
++      "resolved": "https://registry.npmjs.org/glob/-/glob-13.0.6.tgz",
++      "integrity": "sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==",
++      "license": "BlueOak-1.0.0",
++      "dependencies": {
++        "minimatch": "^10.2.2",
++        "minipass": "^7.1.3",
++        "path-scurry": "^2.0.2"
++      },
++      "engines": {
++        "node": "18 || 20 || >=22"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/isaacs"
++      }
++    },
++    "node_modules/ini": {
++      "version": "1.3.8",
++      "resolved": "https://registry.npmjs.org/ini/-/ini-1.3.8.tgz",
++      "integrity": "sha512-JV/yugV2uzW5iMRSiZAyDtQd+nxtUnjeLt0acNdw98kKLrvuRVyB80tsREOE7yvGVgalhZ6RNXCmEHkUKBKxew==",
++      "license": "ISC"
++    },
++    "node_modules/js-beautify": {
++      "version": "2.0.3",
++      "resolved": "https://registry.npmjs.org/js-beautify/-/js-beautify-2.0.3.tgz",
++      "integrity": "sha512-cyFbh3tkPhknnTD/0bLf0T0yy2ZIbqL05mttzbt4y1Zfr7NxqXQZ62dkBLKs3oHH/lpjmDRAnciJiSUyOy8XwQ==",
++      "license": "MIT",
++      "dependencies": {
++        "config-chain": "^1.1.13",
++        "editorconfig": "^3.0.2",
++        "glob": "^13.0.6",
++        "js-cookie": "^3.0.8",
++        "nopt": "^10.0.1"
++      },
++      "bin": {
++        "css-beautify": "js/bin/css-beautify.js",
++        "html-beautify": "js/bin/html-beautify.js",
++        "js-beautify": "js/bin/js-beautify.js"
++      },
++      "engines": {
++        "node": ">=14"
++      }
++    },
++    "node_modules/js-cookie": {
++      "version": "3.0.8",
++      "resolved": "https://registry.npmjs.org/js-cookie/-/js-cookie-3.0.8.tgz",
++      "integrity": "sha512-yeJd4aNAdYZQjaon2bpD/Gb0B/omw7HQOsynXXcOiWVCacbBcPlgn8S/d1X6blFSaHao7ozqtW7NZW19xpCtIw==",
++      "license": "MIT"
++    },
++    "node_modules/lru-cache": {
++      "version": "11.5.3",
++      "resolved": "https://registry.npmjs.org/lru-cache/-/lru-cache-11.5.3.tgz",
++      "integrity": "sha512-U4N8FgzmWxc8k1VH8Kr6lQg18U7Fjvby6wXHVRX/ZZ7IwWbRMgrRbP0Wrb5q5NVinryp4SQampHKdvtecItxUg==",
++      "license": "BlueOak-1.0.0",
++      "engines": {
++        "node": "20 || >=22"
++      }
++    },
++    "node_modules/minimatch": {
++      "version": "10.2.6",
++      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-10.2.6.tgz",
++      "integrity": "sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==",
++      "license": "BlueOak-1.0.0",
++      "dependencies": {
++        "brace-expansion": "^5.0.8"
++      },
++      "engines": {
++        "node": "18 || 20 || >=22"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/isaacs"
++      }
++    },
++    "node_modules/minipass": {
++      "version": "7.1.3",
++      "resolved": "https://registry.npmjs.org/minipass/-/minipass-7.1.3.tgz",
++      "integrity": "sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==",
++      "license": "BlueOak-1.0.0",
++      "engines": {
++        "node": ">=16 || 14 >=14.17"
++      }
++    },
++    "node_modules/nopt": {
++      "version": "10.0.1",
++      "resolved": "https://registry.npmjs.org/nopt/-/nopt-10.0.1.tgz",
++      "integrity": "sha512-df3sBr/6ax9hSGuC3CspvLlbnX8cP5L5nZwXF8cGN8l0zSWR6BvzmQ6jPUKjvo6+/xdpkNvEcucBNUdBeeV13g==",
++      "license": "ISC",
++      "dependencies": {
++        "abbrev": "^5.0.0"
++      },
++      "bin": {
++        "nopt": "bin/nopt.js"
++      },
++      "engines": {
++        "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
++      }
++    },
++    "node_modules/path-scurry": {
++      "version": "2.0.2",
++      "resolved": "https://registry.npmjs.org/path-scurry/-/path-scurry-2.0.2.tgz",
++      "integrity": "sha512-3O/iVVsJAPsOnpwWIeD+d6z/7PmqApyQePUtCndjatj/9I5LylHvt5qluFaBT3I5h3r1ejfR056c+FCv+NnNXg==",
++      "license": "BlueOak-1.0.0",
++      "dependencies": {
++        "lru-cache": "^11.0.0",
++        "minipass": "^7.1.2"
++      },
++      "engines": {
++        "node": "18 || 20 || >=22"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/isaacs"
++      }
++    },
++    "node_modules/proto-list": {
++      "version": "1.2.4",
++      "resolved": "https://registry.npmjs.org/proto-list/-/proto-list-1.2.4.tgz",
++      "integrity": "sha512-vtK/94akxsTMhe0/cbfpR+syPuszcuwhqVjJq26CuNDgFGj682oRBXOP5MJpv2r7JtE8MsiepGIqvvOTBwn2vA==",
++      "license": "ISC"
++    },
++    "node_modules/semver": {
++      "version": "7.8.5",
++      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz",
++      "integrity": "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==",
++      "license": "ISC",
++      "bin": {
++        "semver": "bin/semver.js"
++      },
++      "engines": {
++        "node": ">=10"
++      }
++    }
++  }
++}
+diff --git a/package.json b/package.json
+new file mode 100644
+index 0000000..fd0ee4d
+--- /dev/null
++++ b/package.json
+@@ -0,0 +1,41 @@
++{
++  "name": "linkfinder-js",
++  "version": "1.0.0",
++  "description": "A Node.js script that finds endpoints in JavaScript files. JavaScript port of GerbenJavado/LinkFinder.",
++  "main": "src/index.js",
++  "type": "commonjs",
++  "bin": {
++    "linkfinder": "linkfinder.js"
++  },
++  "scripts": {
++    "test": "node --test"
++  },
++  "files": [
++    "linkfinder.js",
++    "src/",
++    "template.html",
++    "LICENSE",
++    "README.md"
++  ],
++  "keywords": [
++    "linkfinder",
++    "endpoints",
++    "javascript",
++    "security",
++    "pentest",
++    "bugbounty",
++    "recon"
++  ],
++  "author": "Gerben Javado (original Python), JavaScript port",
++  "license": "MIT",
++  "repository": {
++    "type": "git",
++    "url": "https://github.com/GerbenJavado/LinkFinder"
++  },
++  "engines": {
++    "node": "22.x"
++  },
++  "dependencies": {
++    "js-beautify": "2.0.3"
++  }
++}
+diff --git a/requirements.txt b/requirements.txt
+deleted file mode 100644
+index fb0d438..0000000
+--- a/requirements.txt
++++ /dev/null
+@@ -1 +0,0 @@
+-jsbeautifier
+diff --git a/setup.py b/setup.py
+deleted file mode 100644
+index 68c72a5..0000000
+--- a/setup.py
++++ /dev/null
+@@ -1,14 +0,0 @@
+-#!/usr/bin/env python
+-from setuptools import setup, find_packages
+-
+-setup(
+-    name='LinkFinder',
+-    packages=find_packages(),
+-    version='1.0',
+-    description="A python script that finds endpoints in JavaScript files.",
+-    long_description=open('README.md').read(),
+-    author='Gerben Javado',
+-    url='https://github.com/GerbenJavado/LinkFinder',
+-    py_modules=['linkfinder'],
+-    install_requires=['jsbeautifier'],
+-)
+diff --git a/src/args.js b/src/args.js
+new file mode 100644
+index 0000000..4af64b3
+--- /dev/null
++++ b/src/args.js
+@@ -0,0 +1,428 @@
++'use strict';
++
++const path = require('path');
++
++/*
++ * An argparse-compatible parser for the exact option set linkfinder.py
++ * declares. Usage/help layout, error wording and exit codes follow CPython's
++ * argparse so scripts wrapping the tool keep working.
++ *
++ * Help strings are copied verbatim from the original, including the runs of
++ * spaces left by its line continuations; argparse collapses whitespace when
++ * rendering help, and so does the formatter below.
++ */
++
++const DEFAULT_TIMEOUT = 10;
++
++const OPTIONS = [
++  {
++    flags: ['-h', '--help'],
++    dest: 'help',
++    action: 'help',
++    help: 'show this help message and exit',
++  },
++  {
++    flags: ['-d', '--domain'],
++    dest: 'domain',
++    action: 'store_true',
++    help: 'Input a domain to recursively parse all javascript located in a page',
++  },
++  {
++    flags: ['-i', '--input'],
++    dest: 'input',
++    action: 'store',
++    required: true,
++    help:
++      "Input a: URL, file or folder.                         " +
++      "For folders a wildcard can be used (e.g. '/*.js').",
++  },
++  {
++    flags: ['-o', '--output'],
++    dest: 'output',
++    action: 'store',
++    default: 'output.html',
++    help:
++      'Where to save the file,                         ' +
++      'including file name. Default: output.html',
++  },
++  {
++    flags: ['-r', '--regex'],
++    dest: 'regex',
++    action: 'store',
++    default: null,
++    help:
++      'RegEx for filtering purposes                         ' +
++      'against found endpoint (e.g. ^/api/)',
++  },
++  {
++    flags: ['-b', '--burp'],
++    dest: 'burp',
++    action: 'store_true',
++    help: '',
++  },
++  {
++    flags: ['-c', '--cookies'],
++    dest: 'cookies',
++    action: 'store',
++    default: '',
++    help: 'Add cookies for authenticated JS files',
++  },
++  {
++    flags: ['-t', '--timeout'],
++    dest: 'timeout',
++    action: 'store',
++    type: 'int',
++    default: DEFAULT_TIMEOUT,
++    metavar: '<seconds>',
++    help:
++      'How many seconds to wait for the server to send data before giving up (default: ' +
++      DEFAULT_TIMEOUT +
++      ' seconds)',
++  },
++];
++
++/** Terminal width the way argparse derives it: COLUMNS, then the tty, then 80. */
++function terminalWidth() {
++  const fromEnv = Number.parseInt(process.env.COLUMNS ?? '', 10);
++  if (Number.isFinite(fromEnv) && fromEnv > 0) return fromEnv - 2;
++  const fromTty = process.stdout.columns;
++  if (Number.isFinite(fromTty) && fromTty > 0) return fromTty - 2;
++  return 80 - 2;
++}
++
++/** @param {{dest: string, metavar?: string}} option */
++function metavarOf(option) {
++  return option.metavar ?? option.dest.toUpperCase();
++}
++
++/** @param {object} option */
++function takesValue(option) {
++  return option.action === 'store';
++}
++
++/** `-i INPUT, --input INPUT` or `-d, --domain` */
++function formatInvocation(option) {
++  if (!takesValue(option)) return option.flags.join(', ');
++  const metavar = metavarOf(option);
++  return option.flags.map((flag) => `${flag} ${metavar}`).join(', ');
++}
++
++/** The bracketed fragment an option contributes to the usage line. */
++function formatUsagePart(option) {
++  const body = takesValue(option) ? `${option.flags[0]} ${metavarOf(option)}` : option.flags[0];
++  return option.required ? body : `[${body}]`;
++}
++
++/** textwrap.wrap(): greedy fill, breaking words longer than the width. */
++function wrapText(text, width) {
++  const collapsed = text.replace(/\s+/g, ' ').trim();
++  if (collapsed === '') return [];
++
++  const lines = [];
++  let line = '';
++
++  for (let word of collapsed.split(' ')) {
++    while (word.length > width) {
++      if (line !== '') {
++        lines.push(line);
++        line = '';
++      }
++      lines.push(word.slice(0, width));
++      word = word.slice(width);
++    }
++    if (line === '') line = word;
++    else if (line.length + 1 + word.length <= width) line += ' ' + word;
++    else {
++      lines.push(line);
++      line = word;
++    }
++  }
++
++  if (line !== '') lines.push(line);
++  return lines;
++}
++
++/**
++ * Render the `usage:` block, wrapping option parts under the prog name.
++ *
++ * @param {string} prog
++ * @returns {string}
++ */
++function formatUsage(prog) {
++  const prefix = 'usage: ';
++  const optUsage = OPTIONS.map(formatUsagePart).join(' ');
++  const parts = optUsage.match(/\(.*?\)+(?=\s|$)|\[.*?\]+(?=\s|$)|\S+/g) || [];
++  const flat = `${prefix}${prog} ${optUsage}`;
++  const textWidth = terminalWidth();
++
++  if (flat.length <= textWidth) return flat + '\n';
++
++  const indent = ' '.repeat(prefix.length + prog.length + 1);
++  const lines = [];
++  let line = [];
++  let lineLen = prefix.length - 1;
++
++  for (const part of [prog, ...parts]) {
++    if (lineLen + 1 + part.length > textWidth && line.length > 0) {
++      lines.push(indent + line.join(' '));
++      line = [];
++      lineLen = indent.length - 1;
++    }
++    line.push(part);
++    lineLen += 1 + part.length;
++  }
++  if (line.length > 0) lines.push(indent + line.join(' '));
++
++  lines[0] = lines[0].slice(indent.length);
++  return prefix + lines.join('\n') + '\n';
++}
++
++/**
++ * Render the full `--help` text.
++ *
++ * @param {string} prog
++ * @returns {string}
++ */
++function formatHelp(prog) {
++  const width = terminalWidth();
++  const currentIndent = 2;
++  const maxHelpPosition = Math.min(24, Math.max(width - 20, 2 * currentIndent));
++
++  const actionMaxLength = Math.max(
++    ...OPTIONS.map((option) => formatInvocation(option).length + currentIndent)
++  );
++  const helpPosition = Math.min(actionMaxLength + 2, maxHelpPosition);
++  const helpWidth = Math.max(width - helpPosition, 11);
++  const actionWidth = helpPosition - currentIndent - 2;
++
++  let out = formatUsage(prog) + '\noptional arguments:\n';
++
++  for (const option of OPTIONS) {
++    const invocation = formatInvocation(option);
++
++    if (!option.help) {
++      out += ' '.repeat(currentIndent) + invocation + '\n';
++      continue;
++    }
++
++    let indentFirst;
++    if (invocation.length <= actionWidth) {
++      out += ' '.repeat(currentIndent) + invocation.padEnd(actionWidth) + '  ';
++      indentFirst = 0;
++    } else {
++      out += ' '.repeat(currentIndent) + invocation + '\n';
++      indentFirst = helpPosition;
++    }
++
++    const helpLines = wrapText(option.help, helpWidth);
++    out += ' '.repeat(indentFirst) + helpLines[0] + '\n';
++    for (const line of helpLines.slice(1)) {
++      out += ' '.repeat(helpPosition) + line + '\n';
++    }
++  }
++
++  return out;
++}
++
++/** Python's int(): optional sign, digits, underscores allowed between digits. */
++function parseInt10(raw) {
++  const text = raw.trim();
++  if (!/^[+-]?\d(?:_?\d)*$/.test(text)) return null;
++  const value = Number.parseInt(text.replaceAll('_', ''), 10);
++  return Number.isFinite(value) ? value : null;
++}
++
++class ArgumentError extends Error {}
++
++/**
++ * Parse argv the way argparse would.
++ *
++ * @param {string[]} argv arguments after the script name
++ * @param {string} prog program name used in messages
++ * @returns {{domain: boolean, input: string, output: string, regex: string|null,
++ *            burp: boolean, cookies: string, timeout: number}}
++ */
++function parseArgs(argv, prog) {
++  const byFlag = new Map();
++  for (const option of OPTIONS) {
++    for (const flag of option.flags) byFlag.set(flag, option);
++  }
++
++  const values = {};
++  for (const option of OPTIONS) {
++    if (option.action === 'store_true') values[option.dest] = false;
++    else if (option.action === 'store') values[option.dest] = option.default ?? null;
++  }
++
++  const seen = new Set();
++  const extras = [];
++
++  const fail = (message) => {
++    throw new ArgumentError(message);
++  };
++
++  /** Resolve a long option, allowing unambiguous abbreviations. */
++  const resolveLong = (name) => {
++    if (byFlag.has(name)) return byFlag.get(name);
++    const candidates = [...byFlag.keys()].filter(
++      (flag) => flag.startsWith('--') && flag.startsWith(name)
++    );
++    const unique = new Set(candidates.map((flag) => byFlag.get(flag)));
++    if (unique.size === 1) return byFlag.get(candidates[0]);
++    if (unique.size > 1) {
++      fail(`ambiguous option: ${name} could match ${candidates.join(', ')}`);
++    }
++    return null;
++  };
++
++  const store = (option, raw) => {
++    if (option.type === 'int') {
++      const parsed = parseInt10(raw);
++      if (parsed === null) {
++        fail(
++          `argument ${option.flags.join('/')}: invalid int value: '${raw}'`
++        );
++      }
++      values[option.dest] = parsed;
++    } else {
++      values[option.dest] = raw;
++    }
++    seen.add(option.dest);
++  };
++
++  let index = 0;
++  let onlyPositional = false;
++
++  while (index < argv.length) {
++    const token = argv[index];
++    index += 1;
++
++    if (onlyPositional || token === '-' || !token.startsWith('-')) {
++      extras.push(token);
++      continue;
++    }
++
++    if (token === '--') {
++      // With no positionals declared there is nothing to absorb the separator,
++      // so argparse leaves it behind and reports it as unrecognized.
++      extras.push(token);
++      onlyPositional = true;
++      continue;
++    }
++
++    if (token.startsWith('--')) {
++      const eq = token.indexOf('=');
++      const name = eq === -1 ? token : token.slice(0, eq);
++      const option = resolveLong(name);
++
++      if (option === null) {
++        extras.push(token);
++        continue;
++      }
++      if (option.action === 'help') return { help: true };
++      if (option.action === 'store_true') {
++        if (eq !== -1) fail(`argument ${option.flags.join('/')}: ignored explicit argument`);
++        values[option.dest] = true;
++        seen.add(option.dest);
++        continue;
++      }
++
++      if (eq !== -1) {
++        store(option, token.slice(eq + 1));
++      } else if (index < argv.length) {
++        store(option, argv[index]);
++        index += 1;
++      } else {
++        fail(`argument ${option.flags.join('/')}: expected one argument`);
++      }
++      continue;
++    }
++
++    // A short-option cluster: flags run together until one takes a value.
++    let cursor = 1;
++    let consumed = true;
++    while (cursor < token.length) {
++      const flag = '-' + token[cursor];
++      const option = byFlag.get(flag);
++
++      if (option === undefined) {
++        extras.push(token);
++        consumed = false;
++        break;
++      }
++      if (option.action === 'help') return { help: true };
++
++      cursor += 1;
++      if (option.action === 'store_true') {
++        values[option.dest] = true;
++        seen.add(option.dest);
++        continue;
++      }
++
++      // The remainder of the cluster is the value, else the next argument.
++      if (cursor < token.length) {
++        let raw = token.slice(cursor);
++        if (raw.startsWith('=')) raw = raw.slice(1);
++        store(option, raw);
++      } else if (index < argv.length) {
++        store(option, argv[index]);
++        index += 1;
++      } else {
++        fail(`argument ${option.flags.join('/')}: expected one argument`);
++      }
++      cursor = token.length;
++    }
++    void consumed;
++  }
++
++  // argparse raises the missing-required error while parsing and only reports
++  // leftovers afterwards, so the required check has to come first.
++  const missing = OPTIONS.filter((option) => option.required && !seen.has(option.dest));
++  if (missing.length > 0) {
++    fail(
++      `the following arguments are required: ${missing
++        .map((option) => option.flags.join('/'))
++        .join(', ')}`
++    );
++  }
++
++  if (extras.length > 0) fail(`unrecognized arguments: ${extras.join(' ')}`);
++
++  return values;
++}
++
++/**
++ * Front door used by the CLI: parses argv, handling `-h` and errors the way
++ * argparse does (help on stdout with status 0, errors on stderr with status 2).
++ *
++ * @param {string[]} [argv=process.argv.slice(2)]
++ * @param {string} [prog]
++ */
++function parseArgsOrExit(argv = process.argv.slice(2), prog = path.basename(process.argv[1] ?? 'linkfinder.js')) {
++  let parsed;
++  try {
++    parsed = parseArgs(argv, prog);
++  } catch (error) {
++    if (!(error instanceof ArgumentError)) throw error;
++    process.stderr.write(formatUsage(prog));
++    process.stderr.write(`${prog}: error: ${error.message}\n`);
++    process.exit(2);
++  }
++
++  if (parsed.help) {
++    process.stdout.write(formatHelp(prog));
++    process.exit(0);
++  }
++
++  return parsed;
++}
++
++module.exports = {
++  parseArgs,
++  parseArgsOrExit,
++  formatHelp,
++  formatUsage,
++  OPTIONS,
++  DEFAULT_TIMEOUT,
++  ArgumentError,
++};
+diff --git a/src/errors.js b/src/errors.js
+new file mode 100644
+index 0000000..b2d6177
+--- /dev/null
++++ b/src/errors.js
+@@ -0,0 +1,19 @@
++'use strict';
++
++/**
++ * Port of parser_error(): report the problem and stop.
++ *
++ * Upstream calls `sys.exit()` with no argument, so the process ends with
++ * status 0 even on this failure path. That is preserved so wrapper scripts
++ * relying on the current exit code keep behaving the same way.
++ *
++ * @param {string} errmsg
++ * @returns {never}
++ */
++function parserError(errmsg) {
++  console.log(`Usage: node ${process.argv[1]} [Options] use -h for help`);
++  console.log(`Error: ${errmsg}`);
++  process.exit(0);
++}
++
++module.exports = { parserError };
+diff --git a/src/ftp.js b/src/ftp.js
+new file mode 100644
+index 0000000..d7ca243
+--- /dev/null
++++ b/src/ftp.js
+@@ -0,0 +1,185 @@
++'use strict';
++
++const net = require('net');
++const { parseFtpUrl } = require('./pyurl');
++
++/*
++ * A minimal passive-mode FTP client covering what urllib's FTPHandler does for
++ * a plain `ftp://` retrieval: anonymous login, TYPE I, CWD into each path
++ * component and RETR the file. Node has no FTP transport of its own.
++ *
++ * Note that CPython's urllib has no `ftps://` handler either, so that scheme
++ * is rejected here the same way urlopen rejects it.
++ */
++
++const PASV_RE = /(\d+),(\d+),(\d+),(\d+),(\d+),(\d+)/;
++
++/**
++ * Attach a reply reader to a control connection.
++ *
++ * @param {net.Socket} socket
++ * @returns {() => Promise<{code: string, text: string}>}
++ */
++function createReplyReader(socket) {
++  let buffer = '';
++  let pending = null;
++  let failure = null;
++
++  const takeReply = () => {
++    const lines = [];
++    let index = 0;
++
++    for (;;) {
++      const newline = buffer.indexOf('\n', index);
++      if (newline === -1) return null;
++
++      const line = buffer.slice(index, newline).replace(/\r$/, '');
++      lines.push(line);
++      index = newline + 1;
++
++      const code = lines[0].slice(0, 3);
++      const multiline = lines[0][3] === '-';
++      const terminates = !multiline || (line.slice(0, 3) === code && line[3] === ' ');
++
++      if (terminates) {
++        buffer = buffer.slice(index);
++        return { code, text: lines.join('\n') };
++      }
++    }
++  };
++
++  const settle = () => {
++    if (pending === null) return;
++    if (failure !== null) {
++      const waiter = pending;
++      pending = null;
++      waiter.reject(failure);
++      return;
++    }
++    const reply = takeReply();
++    if (reply !== null) {
++      const waiter = pending;
++      pending = null;
++      waiter.resolve(reply);
++    }
++  };
++
++  socket.on('data', (chunk) => {
++    buffer += chunk.toString('latin1');
++    settle();
++  });
++  socket.on('error', (err) => {
++    failure = err;
++    settle();
++  });
++  socket.on('close', () => {
++    if (failure === null) failure = new Error('ftp: control connection closed unexpectedly');
++    settle();
++  });
++
++  return () =>
++    new Promise((resolve, reject) => {
++      pending = { resolve, reject };
++      settle();
++    });
++}
++
++/**
++ * @param {string} host
++ * @param {number} port
++ * @param {number} timeoutMs
++ * @returns {Promise<net.Socket>}
++ */
++function connect(host, port, timeoutMs) {
++  return new Promise((resolve, reject) => {
++    const socket = net.createConnection({ host, port });
++    socket.setTimeout(timeoutMs, () => {
++      socket.destroy(new Error('ftp: timed out'));
++    });
++    socket.once('connect', () => resolve(socket));
++    socket.once('error', reject);
++  });
++}
++
++/**
++ * Retrieve a file over FTP.
++ *
++ * @param {string} url an `ftp://` URL
++ * @param {number} timeoutSec
++ * @returns {Promise<Buffer>}
++ */
++async function ftpRetrieve(url, timeoutSec) {
++  const target = parseFtpUrl(url);
++  const timeoutMs = timeoutSec * 1000;
++
++  const control = await connect(target.host, target.port, timeoutMs);
++  const readReply = createReplyReader(control);
++
++  const send = (line) => {
++    control.write(line + '\r\n', 'latin1');
++    return readReply();
++  };
++
++  const expect = (reply, prefix, what) => {
++    if (!reply.code.startsWith(prefix)) {
++      throw new Error(`ftp error: ${what} failed: ${reply.text}`);
++    }
++    return reply;
++  };
++
++  let dataSocket = null;
++  try {
++    expect(await readReply(), '2', 'connect');
++
++    // ftplib.login() defaults: anonymous with an "anonymous@" password.
++    const user = target.user || 'anonymous';
++    let passwd = target.passwd;
++    if (user === 'anonymous' && (passwd === '' || passwd === '-')) passwd += 'anonymous@';
++
++    const userReply = await send(`USER ${user}`);
++    if (userReply.code.startsWith('3')) {
++      expect(await send(`PASS ${passwd}`), '2', 'login');
++    } else {
++      expect(userReply, '2', 'login');
++    }
++
++    expect(await send('TYPE I'), '2', 'TYPE I');
++
++    for (const dir of target.dirs) {
++      if (dir === '') continue;
++      expect(await send(`CWD ${dir}`), '2', `CWD ${dir}`);
++    }
++
++    const pasv = expect(await send('PASV'), '2', 'PASV');
++    const match = PASV_RE.exec(pasv.text);
++    if (match === null) throw new Error(`ftp error: malformed PASV reply: ${pasv.text}`);
++
++    const dataHost = match.slice(1, 5).join('.');
++    const dataPort = Number(match[5]) * 256 + Number(match[6]);
++
++    // The data connection is opened before RETR, matching ftplib.ntransfercmd.
++    dataSocket = await connect(dataHost, dataPort, timeoutMs);
++
++    const retr = await send(`RETR ${target.file}`);
++    if (!retr.code.startsWith('1') && !retr.code.startsWith('2')) {
++      throw new Error(`ftp error: RETR ${target.file} failed: ${retr.text}`);
++    }
++
++    const chunks = [];
++    await new Promise((resolve, reject) => {
++      dataSocket.on('data', (chunk) => chunks.push(chunk));
++      dataSocket.on('end', resolve);
++      dataSocket.on('error', reject);
++    });
++
++    expect(await readReply(), '2', 'transfer');
++
++    control.write('QUIT\r\n', 'latin1');
++    return Buffer.concat(chunks);
++  } finally {
++    if (dataSocket !== null) dataSocket.destroy();
++    control.destroy();
++  }
++}
++
++module.exports = { ftpRetrieve };
+diff --git a/src/index.js b/src/index.js
+new file mode 100644
+index 0000000..628bc51
+--- /dev/null
++++ b/src/index.js
+@@ -0,0 +1,45 @@
++'use strict';
++
++/*
++ * Programmatic entry point.
++ *
++ * The Python original is importable as a module (its test suite does
++ * `from linkfinder import regex_str, parser_file`), so the same surface is
++ * exported here under JavaScript naming.
++ */
++
++const { regexStr, verboseToPattern, compileRegex, finditer } = require('./regex');
++const { getContext, parserFile, contextDelimiterStr } = require('./parser');
++const { parserInput } = require('./input');
++const { sendRequest } = require('./request');
++const { cliOutput, htmlSave, checkUrl } = require('./output');
++const { htmlEscape, asciiIgnore, Template } = require('./pyhtml');
++const { glob } = require('./pyglob');
++const { fromstring } = require('./xml');
++const { parseArgs, parseArgsOrExit, formatHelp, formatUsage } = require('./args');
++const { parserError } = require('./errors');
++
++module.exports = {
++  regexStr,
++  verboseToPattern,
++  compileRegex,
++  finditer,
++  getContext,
++  parserFile,
++  contextDelimiterStr,
++  parserInput,
++  sendRequest,
++  cliOutput,
++  htmlSave,
++  checkUrl,
++  htmlEscape,
++  asciiIgnore,
++  Template,
++  glob,
++  fromstring,
++  parseArgs,
++  parseArgsOrExit,
++  formatHelp,
++  formatUsage,
++  parserError,
++};
+diff --git a/src/input.js b/src/input.js
+new file mode 100644
+index 0000000..f740024
+--- /dev/null
++++ b/src/input.js
+@@ -0,0 +1,81 @@
++'use strict';
++
++const fs = require('fs');
++const path = require('path');
++const { glob } = require('./pyglob');
++const { fromstring } = require('./xml');
++const { parserError } = require('./errors');
++
++const URL_SCHEMES = ['http://', 'https://', 'file://', 'ftp://', 'ftps://'];
++
++/** @param {string} p */
++function isFile(p) {
++  try {
++    return fs.statSync(p).isFile();
++  } catch {
++    return false;
++  }
++}
++
++/**
++ * Port of parser_input(): turn the `-i` value into a list of things to fetch.
++ *
++ * Returns URL strings, except for Burp input where each entry is an already
++ * decoded `{js, url}` pair.
++ *
++ * @param {string} input the `-i/--input` value
++ * @param {{burp: boolean, input: string}} args parsed CLI arguments
++ * @returns {string[]|Array<{js: string, url: string|null}>}
++ */
++function parserInput(input, args) {
++  // Method 1 - URL
++  if (URL_SCHEMES.some((scheme) => input.startsWith(scheme))) {
++    return [input];
++  }
++
++  // Method 2 - URL Inspector Firefox
++  if (input.startsWith('view-source:')) {
++    return [input.slice(12)];
++  }
++
++  // Method 3 - Burp file
++  if (args.burp) {
++    const jsfiles = [];
++    const items = fromstring(fs.readFileSync(args.input, 'utf8'));
++
++    for (const item of items) {
++      const response = item.find('response');
++      const url = item.find('url');
++      if (response === null || url === null) {
++        throw new Error(
++          `burp item <${item.tag}> is missing a 'response' or 'url' element`
++        );
++      }
++      jsfiles.push({
++        js: Buffer.from(response.text ?? '', 'base64').toString('utf8'),
++        url: url.text,
++      });
++    }
++
++    return jsfiles;
++  }
++
++  // Method 4 - Folder with a wildcard
++  if (input.includes('*')) {
++    const paths = glob(path.resolve(input));
++    const filePaths = paths.filter(isFile).map((p) => `file://${p}`);
++    return filePaths.length > 0
++      ? filePaths
++      : parserError('Input with wildcard does         not match any files.');
++  }
++
++  // Method 5 - Local file
++  const resolved = `file://${path.resolve(input)}`;
++  return [
++    fs.existsSync(input)
++      ? resolved
++      : parserError('file could not be found (maybe you forgot to add http/https).'),
++  ];
++}
++
++module.exports = { parserInput };
+diff --git a/src/output.js b/src/output.js
+new file mode 100644
+index 0000000..c22261f
+--- /dev/null
++++ b/src/output.js
+@@ -0,0 +1,93 @@
++'use strict';
++
++const fs = require('fs');
++const path = require('path');
++const { spawnSync } = require('child_process');
++const { htmlEscape, asciiIgnore, Template } = require('./pyhtml');
++
++const TEMPLATE_PATH = path.join(__dirname, '..', 'template.html');
++
++/**
++ * Port of cli_output(): print one endpoint per line.
++ *
++ * @param {Array<{link: string}>} endpoints
++ */
++function cliOutput(endpoints) {
++  for (const endpoint of endpoints) {
++    console.log(asciiIgnore(htmlEscape(endpoint.link)));
++  }
++}
++
++/**
++ * Hand a URL to the platform's browser launcher.
++ *
++ * linkfinder.py forces `BROWSER=open` and lets `webbrowser` shell out, taking
++ * the xdg-open path on Linux; the same three commands are used here.
++ *
++ * @param {string} url
++ */
++function openBrowser(url) {
++  // Upstream points fd 1 at /dev/null around the launch to keep the browser
++  // quiet. Ignoring only the child's stdio has the same effect without also
++  // swallowing LinkFinder's own status line (see README, Deviations).
++  const options = { stdio: 'ignore' };
++
++  if (process.platform === 'linux') return spawnSync('xdg-open', [url], options);
++  if (process.platform === 'win32') return spawnSync('cmd', ['/c', 'start', '', url], options);
++  return spawnSync('open', [url], options);
++}
++
++/**
++ * Port of html_save(): render the report and open it.
++ *
++ * @param {string} htmlContent body to drop into template.html
++ * @param {{output: string}} args parsed CLI arguments
++ */
++function htmlSave(htmlContent, args) {
++  try {
++    const template = new Template(fs.readFileSync(TEMPLATE_PATH, 'utf8'));
++    fs.writeFileSync(
++      args.output,
++      Buffer.from(template.substitute({ content: htmlContent }), 'utf8')
++    );
++
++    console.log(`URL to access output: file://${path.resolve(args.output)}`);
++
++    // Upstream formats this as "file:///%s" against an already absolute path,
++    // producing a leading triple slash. Kept so the launched URL matches.
++    openBrowser(`file:///${path.resolve(args.output)}`);
++  } catch (error) {
++    const reason = error instanceof Error ? error.message : String(error);
++    console.log(
++      `Output can't be saved in ${args.output}             due to exception: ${reason}`
++    );
++  }
++}
++
++/**
++ * Port of check_url(): decide whether a discovered endpoint is a JS file worth
++ * crawling in `-d` mode, resolving it against the input domain.
++ *
++ * @param {string} url
++ * @param {{input: string}} args
++ * @returns {string|false} the absolute URL, or false to skip it
++ */
++function checkUrl(url, args) {
++  const nopelist = ['node_modules', 'jquery.js'];
++
++  if (url.slice(-3) === '.js') {
++    for (const word of url.split('/')) {
++      if (nopelist.includes(word)) return false;
++    }
++    if (url.slice(0, 2) === '//') url = 'https:' + url;
++    if (url.slice(0, 4) !== 'http') {
++      if (url.slice(0, 1) === '/') url = args.input + url;
++      else url = args.input + '/' + url;
++    }
++    return url;
++  }
++
++  return false;
++}
++
++module.exports = { cliOutput, htmlSave, checkUrl, openBrowser, TEMPLATE_PATH };
+diff --git a/src/parser.js b/src/parser.js
+new file mode 100644
+index 0000000..5f8d327
+--- /dev/null
++++ b/src/parser.js
+@@ -0,0 +1,142 @@
++'use strict';
++
++const beautify = require('js-beautify').js;
++const { compileRegex, finditer } = require('./regex');
++const { compilePython } = require('./pyre');
++
++const contextDelimiterStr = '\n';
++
++/** The IndexError CPython raises when a string is indexed past its end. */
++class PyIndexError extends Error {
++  constructor(message) {
++    super(message);
++    this.name = 'IndexError';
++    this.pythonType = 'IndexError';
++  }
++}
++
++/**
++ * Translate the handful of Python-only regex constructs that a user might
++ * reasonably pass to `-r/--regex`. Everything else is already common syntax.
++ *
++ * @param {string} pattern
++ * @returns {string}
++ */
++function pyRegexToJs(pattern) {
++  return pattern.replace(/\(\?P</g, '(?<').replace(/\(\?P=(\w+)\)/g, '\\k<$1>');
++}
++
++/**
++ * Pull the surrounding line out of `content` for each match.
++ *
++ * @param {Array<[string, number, number]>} listMatches tuples of (link, start, end)
++ * @param {string} content content the matches were found in
++ * @param {number} [includeDelimiter=0] set 1 to keep the delimiter in the context
++ * @param {string} [delimiter='\n']
++ * @returns {Array<{link: string, context: string}>}
++ */
++function getContext(listMatches, content, includeDelimiter = 0, delimiter = '\n') {
++  const items = [];
++
++  for (const m of listMatches) {
++    const matchStr = m[0];
++    const matchStart = m[1];
++    const matchEnd = m[2];
++    let contextStartIndex = matchStart;
++    let contextEndIndex = matchEnd;
++    const delimiterLen = delimiter.length;
++    const contentMaxIndex = content.length - 1;
++
++    while (content[contextStartIndex] !== delimiter && contextStartIndex > 0) {
++      contextStartIndex = contextStartIndex - 1;
++    }
++
++    // Python's content[i] raises when i is past the end, which happens when a
++    // match ends exactly at the end of the content.
++    if (contextEndIndex >= content.length) {
++      throw new PyIndexError('string index out of range');
++    }
++    while (content[contextEndIndex] !== delimiter && contextEndIndex < contentMaxIndex) {
++      contextEndIndex = contextEndIndex + 1;
++    }
++
++    let context;
++    if (includeDelimiter) {
++      context = content.slice(contextStartIndex, contextEndIndex);
++    } else {
++      // Upstream always skips one delimiter width, so a match on the very
++      // first line loses its first character. Preserved for output parity.
++      context = content.slice(contextStartIndex + delimiterLen, contextEndIndex);
++    }
++
++    items.push({ link: matchStr, context });
++  }
++
++  return items;
++}
++
++/**
++ * Find every endpoint in `content`.
++ *
++ * @param {string} content content to be searched
++ * @param {string} pattern verbose-mode regex; the link must be in group 1
++ * @param {number} [mode=1] 1 to beautify and include surrounding context
++ * @param {string|null} [moreRegex=null] extra regex the link must also match
++ * @param {number} [noDup=1] drop links already seen (context is not compared)
++ * @returns {Array<{link: string, context?: string}>}
++ */
++function parserFile(content, pattern, mode = 1, moreRegex = null, noDup = 1) {
++  if (mode === 1) {
++    // Beautify
++    if (content.length > 1000000) {
++      content = content.replaceAll(';', ';\r\n').replaceAll(',', ',\r\n');
++    } else {
++      content = beautify(content);
++    }
++  }
++
++  const regex = compileRegex(pattern, 'g');
++
++  let items;
++  if (mode === 1) {
++    const allMatches = [];
++    for (const m of finditer(regex, content)) {
++      allMatches.push([m[1], m.index, m.index + m[0].length]);
++    }
++    items = getContext(allMatches, content, 0, contextDelimiterStr);
++  } else {
++    items = [];
++    for (const m of finditer(regex, content)) {
++      items.push({ link: m[1] });
++    }
++  }
++
++  if (noDup) {
++    // Remove duplication
++    const allLinks = new Set();
++    const noDupItems = [];
++    for (const item of items) {
++      if (!allLinks.has(item.link)) {
++        allLinks.add(item.link);
++        noDupItems.push(item);
++      }
++    }
++    items = noDupItems;
++  }
++
++  // Match Regex
++  const filteredItems = [];
++  let filter = null;
++  for (const item of items) {
++    if (moreRegex) {
++      if (filter === null) filter = compilePython(moreRegex);
++      if (filter.test(item.link)) filteredItems.push(item);
++    } else {
++      filteredItems.push(item);
++    }
++  }
++
++  return filteredItems;
++}
++
++module.exports = { getContext, parserFile, contextDelimiterStr, pyRegexToJs };
+diff --git a/src/pyglob.js b/src/pyglob.js
+new file mode 100644
+index 0000000..6b5526f
+--- /dev/null
++++ b/src/pyglob.js
+@@ -0,0 +1,233 @@
++'use strict';
++
++const fs = require('fs');
++
++/*
++ * A port of the parts of CPython's `glob` / `fnmatch` / `posixpath` modules
++ * that linkfinder.py depends on.
++ *
++ * Node 22+ ships `fs.globSync`, but it follows minimatch semantics: `**`
++ * recurses and dotfile handling differs. `glob.glob(pattern)` in Python is
++ * non-recursive by default and hides dotfiles unless the pattern asks for
++ * them, so the behaviour is reimplemented here rather than approximated.
++ */
++
++const SEP = '/';
++const MAGIC_CHECK = /[*?[]/;
++
++/** @param {string} s */
++function hasMagic(s) {
++  return MAGIC_CHECK.test(s);
++}
++
++/** @param {string} p */
++function isHidden(p) {
++  return p.startsWith('.');
++}
++
++/**
++ * posixpath.split()
++ *
++ * @param {string} p
++ * @returns {[string, string]} [head, tail]
++ */
++function pathSplit(p) {
++  const i = p.lastIndexOf(SEP) + 1;
++  let head = p.slice(0, i);
++  const tail = p.slice(i);
++  if (head && head !== SEP.repeat(head.length)) {
++    head = head.replace(/\/+$/, '');
++  }
++  return [head, tail];
++}
++
++/**
++ * posixpath.join()
++ *
++ * @param {string} a
++ * @param {...string} rest
++ * @returns {string}
++ */
++function pathJoin(a, ...rest) {
++  let out = a;
++  for (const b of rest) {
++    if (b.startsWith(SEP)) out = b;
++    else if (out === '' || out.endsWith(SEP)) out += b;
++    else out += SEP + b;
++  }
++  return out;
++}
++
++/** @param {string} p */
++function lexists(p) {
++  try {
++    fs.lstatSync(p);
++    return true;
++  } catch {
++    return false;
++  }
++}
++
++/** @param {string} p */
++function isDir(p) {
++  try {
++    return fs.statSync(p).isDirectory();
++  } catch {
++    return false;
++  }
++}
++
++/**
++ * Escape a character for literal use inside a regular expression.
++ *
++ * @param {string} ch
++ */
++function reEscape(ch) {
++  return /[a-zA-Z0-9_]/.test(ch) ? ch : '\\' + ch;
++}
++
++/**
++ * fnmatch.translate(): turn a shell pattern into a regex source.
++ *
++ * Consecutive `*` collapse into one, `?` matches any single character and
++ * `[seq]` / `[!seq]` become character classes. The exotic hyphen-range
++ * normalisation CPython performs inside classes is not reproduced; well
++ * formed ranges behave identically in both engines.
++ *
++ * @param {string} pat
++ * @returns {string}
++ */
++function fnTranslate(pat) {
++  const STAR = Symbol('star');
++  const res = [];
++  let i = 0;
++  const n = pat.length;
++
++  while (i < n) {
++    const c = pat[i];
++    i += 1;
++
++    if (c === '*') {
++      if (res.length === 0 || res[res.length - 1] !== STAR) res.push(STAR);
++    } else if (c === '?') {
++      res.push('.');
++    } else if (c === '[') {
++      let j = i;
++      if (j < n && pat[j] === '!') j += 1;
++      if (j < n && pat[j] === ']') j += 1;
++      while (j < n && pat[j] !== ']') j += 1;
++      if (j >= n) {
++        res.push('\\[');
++      } else {
++        let stuff = pat.slice(i, j).replaceAll('\\', '\\\\');
++        i = j + 1;
++        if (stuff[0] === '!') stuff = '^' + stuff.slice(1);
++        else if (stuff[0] === '^' || stuff[0] === '[') stuff = '\\' + stuff;
++        res.push(`[${stuff}]`);
++      }
++    } else {
++      res.push(reEscape(c));
++    }
++  }
++
++  // CPython turns the STAR placeholders into `.*` with the leading/trailing
++  // ones simplified; `(?s:...)\Z` becomes the `s` flag plus an anchor here.
++  const body = res.map((x) => (x === STAR ? '.*' : x)).join('');
++  return `^(?:${body})$`;
++}
++
++/**
++ * @param {string} pattern
++ * @returns {(name: string) => boolean}
++ */
++function fnMatcher(pattern) {
++  const re = new RegExp(fnTranslate(pattern), 's');
++  return (name) => re.test(name);
++}
++
++/**
++ * @param {string} dirname
++ * @param {boolean} dirOnly
++ * @returns {string[]}
++ */
++function listdir(dirname, dirOnly) {
++  try {
++    const entries = fs.readdirSync(dirname === '' ? '.' : dirname, { withFileTypes: true });
++    const names = [];
++    for (const e of entries) {
++      if (dirOnly && !e.isDirectory()) continue;
++      names.push(e.name);
++    }
++    return names;
++  } catch {
++    return [];
++  }
++}
++
++/** glob._glob1: expand a magic component against a directory. */
++function glob1(dirname, pattern, dirOnly) {
++  let names = listdir(dirname, dirOnly);
++  if (!isHidden(pattern)) names = names.filter((x) => !isHidden(x));
++  const matches = fnMatcher(pattern);
++  return names.filter(matches);
++}
++
++/** glob._glob0: a literal component, kept only when it exists. */
++function glob0(dirname, basename, dirOnly) {
++  if (basename) {
++    if (lexists(pathJoin(dirname, basename))) return [basename];
++  } else if (isDir(dirname)) {
++    // A pattern ending in a slash matches directories only.
++    return [basename];
++  }
++  return [];
++}
++
++/**
++ * @param {string} pathname
++ * @param {boolean} dirOnly
++ * @returns {string[]}
++ */
++function iglob(pathname, dirOnly) {
++  const [dirname, basename] = pathSplit(pathname);
++
++  if (!hasMagic(pathname)) {
++    if (basename) {
++      return lexists(pathname) ? [pathname] : [];
++    }
++    return isDir(dirname) ? [pathname] : [];
++  }
++
++  if (!dirname) {
++    return glob1(dirname, basename, dirOnly);
++  }
++
++  let dirs;
++  if (dirname !== pathname && hasMagic(dirname)) {
++    dirs = iglob(dirname, true);
++  } else {
++    dirs = [dirname];
++  }
++
++  const globInDir = hasMagic(basename) ? glob1 : glob0;
++
++  const out = [];
++  for (const d of dirs) {
++    for (const name of globInDir(d, basename, dirOnly)) {
++      out.push(pathJoin(d, name));
++    }
++  }
++  return out;
++}
++
++/**
++ * Equivalent of Python's glob.glob(pathname) with recursive=False.
++ *
++ * @param {string} pathname
++ * @returns {string[]}
++ */
++function glob(pathname) {
++  return iglob(pathname, false);
++}
++
++module.exports = { glob, hasMagic, fnTranslate, pathSplit, pathJoin, isDir, lexists };
+diff --git a/src/pyhtml.js b/src/pyhtml.js
+new file mode 100644
+index 0000000..63e4a3b
+--- /dev/null
++++ b/src/pyhtml.js
+@@ -0,0 +1,125 @@
++'use strict';
++
++/*
++ * Small reimplementations of the CPython standard library helpers that
++ * linkfinder.py relies on: html.escape, string.Template and the
++ * `.encode('ascii', 'ignore').decode('utf8')` idiom.
++ */
++
++/**
++ * Equivalent of Python's html.escape().
++ *
++ * The replacement order matters: `&` must be escaped first so the ampersands
++ * introduced by later replacements are not escaped twice.
++ *
++ * @param {string} s
++ * @param {boolean} [quote=true] also escape `"` and `'`
++ * @returns {string}
++ */
++function htmlEscape(s, quote = true) {
++  let out = String(s)
++    .replaceAll('&', '&amp;')
++    .replaceAll('<', '&lt;')
++    .replaceAll('>', '&gt;');
++  if (quote) {
++    out = out.replaceAll('"', '&quot;').replaceAll("'", '&#x27;');
++  }
++  return out;
++}
++
++/**
++ * Equivalent of Python's `s.encode('ascii', 'ignore').decode('utf8')`:
++ * drop every non-ASCII character.
++ *
++ * Astral characters are a surrogate pair in JavaScript, but both halves are
++ * above U+007F so the pair is dropped as a unit, matching Python.
++ *
++ * @param {string} s
++ * @returns {string}
++ */
++function asciiIgnore(s) {
++  return String(s).replace(/[^\x00-\x7F]/g, '');
++}
++
++// string.Template: `$$` escapes, `$name` and `${name}` substitute.
++// idpattern is `[_a-z][_a-z0-9]*` compiled with IGNORECASE and ASCII.
++const TEMPLATE_PATTERN = /\$(?:(\$)|([_a-zA-Z][_a-zA-Z0-9]*)|\{([_a-zA-Z][_a-zA-Z0-9]*)\}|())/g;
++
++/**
++ * Equivalent of Python's string.Template.
++ */
++class Template {
++  /** @param {string} template */
++  constructor(template) {
++    this.template = template;
++  }
++
++  /**
++   * Substitute every placeholder, throwing on unknown or malformed ones.
++   *
++   * @param {Record<string, unknown>} mapping
++   * @returns {string}
++   */
++  substitute(mapping) {
++    return this.#expand(mapping, false);
++  }
++
++  /**
++   * Substitute what is known and leave the rest of the text untouched.
++   *
++   * @param {Record<string, unknown>} mapping
++   * @returns {string}
++   */
++  safeSubstitute(mapping) {
++    return this.#expand(mapping, true);
++  }
++
++  #expand(mapping, safe) {
++    const template = this.template;
++    let out = '';
++    let last = 0;
++    let m;
++
++    TEMPLATE_PATTERN.lastIndex = 0;
++    while ((m = TEMPLATE_PATTERN.exec(template)) !== null) {
++      const [whole, escaped, named, braced, invalid] = m;
++      out += template.slice(last, m.index);
++      last = m.index + whole.length;
++
++      if (escaped !== undefined) {
++        out += '$';
++        continue;
++      }
++
++      const key = named !== undefined ? named : braced;
++      if (key !== undefined) {
++        if (Object.prototype.hasOwnProperty.call(mapping, key)) {
++          out += String(mapping[key]);
++        } else if (safe) {
++          out += whole;
++        } else {
++          throw new Error(`KeyError: ${JSON.stringify(key)}`);
++        }
++        continue;
++      }
++
++      if (invalid !== undefined) {
++        if (safe) {
++          out += whole;
++          continue;
++        }
++        const upto = template.slice(0, m.index);
++        const lines = upto.split('\n');
++        const lineno = lines.length;
++        const colno = lines[lines.length - 1].length + 1;
++        throw new Error(
++          `ValueError: Invalid placeholder in string: line ${lineno}, col ${colno}`
++        );
++      }
++    }
++
++    return out + template.slice(last);
++  }
++}
++
++module.exports = { htmlEscape, asciiIgnore, Template };
+diff --git a/src/pyre.js b/src/pyre.js
+new file mode 100644
+index 0000000..ac443ca
+--- /dev/null
++++ b/src/pyre.js
+@@ -0,0 +1,430 @@
++'use strict';
++
++/*
++ * Python `re` patterns (CPython 3.9 sre_parse semantics, str patterns) compiled
++ * to an equivalent JavaScript RegExp, for the `-r/--regex` filter.
++ *
++ * JavaScript and Python disagree on much of the syntax that both accept:
++ * `\w`, `\d`, `\s` and `\b` are Unicode-aware in Python, `.` stops only at
++ * `\n`, `$` also matches before a final newline, `{` is a literal unless it
++ * forms a valid repeat, `[]...]` starts a class with a literal `]`, inline
++ * flags may appear anywhere and apply to the whole pattern, and an invalid
++ * pattern raises `re.error` with the position sre_parse reports.
++ */
++
++class PyReError extends Error {
++  constructor(msg, pos) {
++    super(pos === undefined || pos === null ? msg : `${msg} at position ${pos}`);
++    this.name = 'error';
++    this.pythonType = 're.error';
++  }
++}
++
++const MAXREPEAT = Infinity;
++const DIGITS = '0123456789';
++const OCTDIGITS = '01234567';
++const HEXDIGITS = '0123456789abcdefABCDEF';
++const ASCIILETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
++const WHITESPACE = ' \t\n\r\v\f';
++const FLAG_CHARS = 'aiLmsux';
++
++const OUT_SYNTAX = new Set('^$\\.*+?()[]{}|/');
++const CLASS_SYNTAX = new Set('^$\\.*+?()[]{}|/&-!#%,:;<=>@`~');
++
++const UNI_WORD = '\\p{L}\\p{N}_';
++const UNI_DIGIT = '\\p{Nd}';
++const UNI_SPACE = '\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
++const ASCII_WORD = 'a-zA-Z0-9_';
++const ASCII_DIGIT = '0-9';
++const ASCII_SPACE = ' \\t\\n\\r\\f\\v';
++
++function isIdentifier(name) {
++  return /^[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}]*$/u.test(name);
++}
++
++function litOut(cp) {
++  const ch = String.fromCodePoint(cp);
++  return OUT_SYNTAX.has(ch) ? '\\' + ch : ch;
++}
++
++function litClass(cp) {
++  const ch = String.fromCodePoint(cp);
++  return CLASS_SYNTAX.has(ch) ? '\\' + ch : ch;
++}
++
++class Parser {
++  constructor(pattern, flags) {
++    this.s = Array.from(pattern);
++    this.i = 0;
++    this.flags = flags;
++    this.found = new Set();
++    this.groups = 1;
++    this.names = new Map();
++    this.widths = [];
++    this.open = new Set();
++  }
++
++  get next() {
++    return this.i < this.s.length ? this.s[this.i] : null;
++  }
++
++  get(n = 1) {
++    if (this.i >= this.s.length) return null;
++    const c = this.s[this.i];
++    if (c === '\\') {
++      if (this.i + 1 >= this.s.length) {
++        throw new PyReError('bad escape (end of pattern)', this.i);
++      }
++      this.i += 2;
++      return '\\' + this.s[this.i - 1];
++    }
++    this.i += n;
++    return c;
++  }
++
++  match(ch) {
++    if (this.s[this.i] === ch) {
++      this.i++;
++      return true;
++    }
++    return false;
++  }
++
++  cat(kind) {
++    const ascii = this.flags.has('a');
++    const word = ascii ? ASCII_WORD : UNI_WORD;
++    const digit = ascii ? ASCII_DIGIT : UNI_DIGIT;
++    const space = ascii ? ASCII_SPACE : UNI_SPACE;
++    return { w: [word, false], W: [word, true], d: [digit, false], D: [digit, true],
++      s: [space, false], S: [space, true] }[kind];
++  }
++
++  wordBoundary(negate) {
++    const [w] = this.cat('w');
++    const W = `[${w}]`;
++    return negate
++      ? `(?:(?<=${W})(?=${W})|(?<!${W})(?!${W}))`
++      : `(?:(?<=${W})(?!${W})|(?<!${W})(?=${W}))`;
++  }
++
++  codeEscape(escape, inClass) {
++    const c = escape.slice(1);
++    const start = this.i - escape.length;
++    const simple = { a: 7, f: 12, n: 10, r: 13, t: 9, v: 11, '\\': 92 };
++    if (inClass && c === 'b') return 8;
++    if (c in simple) return simple[c];
++    if (c === 'x' || c === 'u' || c === 'U') {
++      const n = { x: 2, u: 4, U: 8 }[c];
++      let text = escape;
++      while (text.length < n + 2 && this.next !== null && HEXDIGITS.includes(this.next)) {
++        text += this.s[this.i++];
++      }
++      if (text.length !== n + 2) throw new PyReError(`incomplete escape ${text}`, start);
++      const value = parseInt(text.slice(2), 16);
++      if (value > 0x10ffff) throw new PyReError(`bad escape ${text}`, start);
++      return value;
++    }
++    if (c === '0' || (inClass && c.length === 1 && OCTDIGITS.includes(c))) {
++      let text = escape;
++      while (text.length < 4 && this.next !== null && OCTDIGITS.includes(this.next)) {
++        text += this.s[this.i++];
++      }
++      const value = parseInt(text.slice(1), 8);
++      if (value > 0o377) {
++        throw new PyReError(`octal escape value ${text} outside of range 0-0o377`, start);
++      }
++      return value;
++    }
++    if (c.length === 1 && (ASCIILETTERS.includes(c) || DIGITS.includes(c))) {
++      throw new PyReError(`bad escape ${escape}`, start);
++    }
++    return c.codePointAt(0);
++  }
++
++  classItem(escape) {
++    if (escape.length === 2 && escape[0] === '\\' && 'wWdDsS'.includes(escape[1])) {
++      return { cat: this.cat(escape[1]) };
++    }
++    if (escape[0] === '\\') return { cp: this.codeEscape(escape, true) };
++    return { cp: escape.codePointAt(0) };
++  }
++
++  parseClass(here) {
++    let negate = false;
++    if (this.match('^')) negate = true;
++    const start = this.i;
++    const parts = [];
++    for (;;) {
++      if (this.i >= this.s.length) throw new PyReError('unterminated character set', here);
++      const tokStart = this.i;
++      const tok = this.get();
++      if (tok === ']' && tokStart !== start) break;
++      const code1 = this.classItem(tok);
++      if (this.match('-')) {
++        if (this.i >= this.s.length) throw new PyReError('unterminated character set', here);
++        if (this.next === ']') {
++          if (code1.cat) parts.push(code1.cat);
++          else parts.push(litClass(code1.cp));
++          parts.push('\\-');
++          continue;
++        }
++        const tok2 = this.get();
++        const code2 = this.classItem(tok2);
++        if (code1.cat || code2.cat) {
++          throw new PyReError(`bad character range ${tok}-${tok2}`, tokStart);
++        }
++        if (code2.cp < code1.cp) {
++          throw new PyReError(`bad character range ${tok}-${tok2}`, tokStart);
++        }
++        parts.push(`${litClass(code1.cp)}-${litClass(code2.cp)}`);
++      } else if (code1.cat) {
++        parts.push(code1.cat);
++      } else {
++        parts.push(litClass(code1.cp));
++      }
++    }
++    const body = parts.map((p) => (Array.isArray(p) ? (p[1] ? `[^${p[0]}]` : p[0]) : p)).join('');
++    return (negate ? '[^' : '[') + body + ']';
++  }
++
++  skipVerbose() {
++    if (!this.flags.has('x')) return;
++    for (;;) {
++      while (this.next !== null && WHITESPACE.includes(this.next)) this.i++;
++      if (this.next !== '#') return;
++      while (this.next !== null && this.next !== '\n') this.i++;
++    }
++  }
++
++  parseAlternation(nested) {
++    const branches = [];
++    for (;;) {
++      branches.push(this.parseSequence(nested));
++      if (!this.match('|')) break;
++    }
++    let lo = Infinity;
++    let hi = 0;
++    for (const b of branches) {
++      lo = Math.min(lo, b.lo);
++      hi = Math.max(hi, b.hi);
++    }
++    const src = branches.length === 1 ? branches[0].src : branches.map((b) => b.src).join('|');
++    return { src, lo, hi };
++  }
++
++  parseSequence(nested) {
++    const items = [];
++    for (;;) {
++      this.skipVerbose();
++      const c = this.next;
++      if (c === null) break;
++      if (c === '|') break;
++      if (c === ')') {
++        if (nested) break;
++        throw new PyReError('unbalanced parenthesis', this.i);
++      }
++      const here = this.i;
++      const tok = this.get();
++      if ('*+?{'.includes(tok)) {
++        this.repeat(tok, here, items);
++        continue;
++      }
++      items.push(this.atom(tok, here));
++    }
++    let lo = 0;
++    let hi = 0;
++    for (const it of items) {
++      lo += it.lo;
++      hi += it.hi;
++    }
++    return { src: items.map((it) => it.src).join(''), lo, hi };
++  }
++
++  repeat(tok, start, items) {
++    let min;
++    let max;
++    let text = '';
++    if (tok === '?') [min, max] = [0, 1];
++    else if (tok === '*') [min, max] = [0, MAXREPEAT];
++    else if (tok === '+') [min, max] = [1, MAXREPEAT];
++    else {
++      if (this.next === '}') {
++        items.push({ src: '\\{', lo: 1, hi: 1 });
++        return;
++      }
++      const back = this.i;
++      let lo = '';
++      let hi = '';
++      while (this.next !== null && DIGITS.includes(this.next)) lo += this.s[this.i++];
++      if (this.match(',')) {
++        while (this.next !== null && DIGITS.includes(this.next)) hi += this.s[this.i++];
++      } else {
++        hi = lo;
++      }
++      if (!this.match('}')) {
++        items.push({ src: '\\{', lo: 1, hi: 1 });
++        this.i = back;
++        return;
++      }
++      min = lo ? parseInt(lo, 10) : 0;
++      max = hi ? parseInt(hi, 10) : MAXREPEAT;
++      if (max < min) throw new PyReError('min repeat greater than max repeat', back);
++      text = `{${min},${max === MAXREPEAT ? '' : max}}`;
++    }
++    const prev = items[items.length - 1];
++    if (!prev || prev.anchor) throw new PyReError('nothing to repeat', start);
++    if (prev.repeat) throw new PyReError('multiple repeat', start);
++    let q = text || tok;
++    if (this.match('?')) q += '?';
++    items[items.length - 1] = {
++      src: `(?:${prev.src})${q}`,
++      lo: prev.lo * min,
++      hi: max === MAXREPEAT ? (prev.hi === 0 ? 0 : MAXREPEAT) : prev.hi * max,
++      repeat: true,
++    };
++  }
++
++  atom(tok, here) {
++    const m = this.flags.has('m');
++    if (tok === '[') return { src: this.parseClass(here), lo: 1, hi: 1 };
++    if (tok === '.') return { src: this.flags.has('s') ? '[\\s\\S]' : '[^\\n]', lo: 1, hi: 1 };
++    if (tok === '^') return { src: m ? '(?<![^\\n])' : '(?<![\\s\\S])', lo: 0, hi: 0, anchor: true };
++    if (tok === '$') {
++      return { src: m ? '(?=\\n|(?![\\s\\S]))' : '(?=\\n?(?![\\s\\S]))', lo: 0, hi: 0, anchor: true };
++    }
++    if (tok === '(') return this.group(here);
++    if (tok[0] === '\\' && tok.length >= 2) return this.escapeAtom(tok, here);
++    return { src: litOut(tok.codePointAt(0)), lo: 1, hi: 1 };
++  }
++
++  escapeAtom(escape, here) {
++    const c = escape.slice(1);
++    if (c === 'A') return { src: '(?<![\\s\\S])', lo: 0, hi: 0, anchor: true };
++    if (c === 'Z') return { src: '(?![\\s\\S])', lo: 0, hi: 0, anchor: true };
++    if (c === 'b' || c === 'B') return { src: this.wordBoundary(c === 'B'), lo: 0, hi: 0, anchor: true };
++    if (c.length === 1 && 'wWdDsS'.includes(c)) {
++      const [body, neg] = this.cat(c);
++      return { src: (neg ? '[^' : '[') + body + ']', lo: 1, hi: 1 };
++    }
++    if (c.length === 1 && DIGITS.includes(c) && c !== '0') {
++      let text = escape;
++      if (this.next !== null && DIGITS.includes(this.next)) {
++        if (OCTDIGITS.includes(c) && OCTDIGITS.includes(this.next) && this.i + 1 < this.s.length
++            && OCTDIGITS.includes(this.s[this.i + 1])) {
++          text += this.s[this.i++] + this.s[this.i++];
++          const value = parseInt(text.slice(1), 8);
++          if (value > 0o377) {
++            throw new PyReError(`octal escape value ${text} outside of range 0-0o377`, here);
++          }
++          return { src: litOut(value), lo: 1, hi: 1 };
++        }
++        text += this.s[this.i++];
++      }
++      const group = parseInt(text.slice(1), 10);
++      if (group >= this.groups) throw new PyReError(`invalid group reference ${group}`, here + 1);
++      if (this.open.has(group)) throw new PyReError('cannot refer to an open group', here);
++      const [lo, hi] = this.widths[group];
++      return { src: `(?:\\${group})`, lo, hi };
++    }
++    return { src: litOut(this.codeEscape(escape, false)), lo: 1, hi: 1 };
++  }
++
++  capture(here, name) {
++    const gid = this.groups++;
++    if (name !== undefined) this.names.set(name, gid);
++    this.open.add(gid);
++    const inner = this.parseAlternation(true);
++    if (!this.match(')')) throw new PyReError('missing ), unterminated subpattern', here);
++    this.open.delete(gid);
++    this.widths[gid] = [inner.lo, inner.hi];
++    return { src: `(${inner.src})`, lo: inner.lo, hi: inner.hi };
++  }
++
++  group(here) {
++    if (!this.match('?')) return this.capture(here);
++    const c = this.get();
++    if (c === null) throw new PyReError('unexpected end of pattern', this.i);
++    if (c === ':' || c === '=' || c === '!') {
++      const inner = this.parseAlternation(true);
++      if (!this.match(')')) throw new PyReError('missing ), unterminated subpattern', here);
++      if (c === ':') return { src: `(?:${inner.src})`, lo: inner.lo, hi: inner.hi };
++      return { src: `(?${c}${inner.src})`, lo: 0, hi: 0 };
++    }
++    if (c === '<' && (this.next === '=' || this.next === '!')) {
++      const d = this.s[this.i++];
++      const inner = this.parseAlternation(true);
++      if (!this.match(')')) throw new PyReError('missing ), unterminated subpattern', here);
++      if (inner.lo !== inner.hi) throw new PyReError('look-behind requires fixed-width pattern');
++      return { src: `(?<${d}${inner.src})`, lo: 0, hi: 0 };
++    }
++    if (c === '#') {
++      for (;;) {
++        if (this.next === null) throw new PyReError('missing ), unterminated comment', here);
++        if (this.get() === ')') break;
++      }
++      return { src: '', lo: 0, hi: 0 };
++    }
++    if (c === 'P') {
++      const kind = this.get();
++      if (kind === '<' || kind === '=') {
++        const term = kind === '<' ? '>' : ')';
++        const nameStart = this.i;
++        let name = '';
++        for (;;) {
++          const ch = this.get();
++          if (ch === null) throw new PyReError(`missing ${term}, unterminated name`, nameStart);
++          if (ch === term) break;
++          name += ch;
++        }
++        if (!name) throw new PyReError('missing group name', nameStart);
++        if (!isIdentifier(name)) {
++          throw new PyReError(`bad character in group name '${name}'`, nameStart);
++        }
++        if (kind === '<') return this.capture(here, name);
++        const gid = this.names.get(name);
++        if (gid === undefined) throw new PyReError(`unknown group name '${name}'`, nameStart);
++        if (this.open.has(gid)) throw new PyReError('cannot refer to an open group', nameStart);
++        const [lo, hi] = this.widths[gid];
++        return { src: `(?:\\${gid})`, lo, hi };
++      }
++      if (kind === null) throw new PyReError('unexpected end of pattern', this.i);
++      throw new PyReError(`unknown extension ?P${kind}`, here + 1);
++    }
++    if (FLAG_CHARS.includes(c) && this.next !== null) {
++      let flags = c;
++      while (this.next !== null && FLAG_CHARS.includes(this.next)) flags += this.s[this.i++];
++      if (this.match(')')) {
++        for (const f of flags) this.found.add(f);
++        return { src: '', lo: 0, hi: 0 };
++      }
++    }
++    throw new PyReError(`unknown extension ?${c}`, here + 1);
++  }
++}
++
++const cache = new Map();
++
++/**
++ * Compile a Python regular expression into a RegExp with the same search
++ * behaviour. Throws PyReError with sre_parse's message for an invalid pattern.
++ *
++ * @param {string} pattern
++ * @returns {RegExp}
++ */
++function compilePython(pattern) {
++  if (cache.has(pattern)) return cache.get(pattern);
++  let flags = new Set();
++  let parser;
++  for (;;) {
++    parser = new Parser(pattern, flags);
++    parser.result = parser.parseAlternation(false);
++    const merged = new Set([...flags, ...parser.found]);
++    if (merged.size === flags.size) break;
++    flags = merged;
++  }
++  const re = new RegExp(parser.result.src, 'v' + (flags.has('i') ? 'i' : ''));
++  cache.set(pattern, re);
++  return re;
++}
++
++module.exports = { compilePython, PyReError };
+diff --git a/src/pyurl.js b/src/pyurl.js
+new file mode 100644
+index 0000000..8782dfd
+--- /dev/null
++++ b/src/pyurl.js
+@@ -0,0 +1,126 @@
++'use strict';
++
++/*
++ * The `urllib.parse` / `urllib.request` helpers linkfinder.py reaches through
++ * urlopen(). Node has no `file://` or `ftp://` transport, so the URL-to-path
++ * translation CPython performs has to be reproduced here.
++ */
++
++const HEX_PAIR = /^[0-9a-fA-F]{2}$/;
++
++/**
++ * Equivalent of urllib.parse.unquote(s, encoding='utf-8', errors='replace').
++ *
++ * Percent escapes are decoded to bytes and the byte string is then decoded as
++ * UTF-8; a `%` that is not followed by two hex digits is left alone, exactly
++ * as CPython does.
++ *
++ * @param {string} s
++ * @returns {string}
++ */
++function unquote(s) {
++  if (!s.includes('%')) return s;
++
++  const parts = s.split('%');
++  const bytes = [];
++  const pushText = (text) => {
++    for (const byte of Buffer.from(text, 'utf8')) bytes.push(byte);
++  };
++
++  pushText(parts[0]);
++  for (let i = 1; i < parts.length; i++) {
++    const part = parts[i];
++    if (HEX_PAIR.test(part.slice(0, 2))) {
++      bytes.push(parseInt(part.slice(0, 2), 16));
++      pushText(part.slice(2));
++    } else {
++      pushText('%' + part);
++    }
++  }
++
++  return Buffer.from(bytes).toString('utf8');
++}
++
++/**
++ * Equivalent of urllib.request.FileHandler's URL handling: split off the host
++ * and run the remainder through url2pathname (which is plain unquote on POSIX).
++ *
++ * @param {string} url a `file://` URL
++ * @returns {string} a local filesystem path
++ */
++function fileUrlToPath(url) {
++  let rest = url.slice('file:'.length);
++  let host = '';
++
++  if (rest.startsWith('//')) {
++    rest = rest.slice(2);
++    const slash = rest.indexOf('/');
++    if (slash === -1) {
++      host = rest;
++      rest = '';
++    } else {
++      host = rest.slice(0, slash);
++      rest = rest.slice(slash);
++    }
++  }
++
++  if (host !== '' && host !== 'localhost' && host !== '127.0.0.1') {
++    throw new Error(`<urlopen error file:// scheme is supported only on localhost>`);
++  }
++
++  // Drop a query/fragment the way splitting on the selector would.
++  return unquote(rest);
++}
++
++/**
++ * Split an `ftp://` URL into the pieces urllib's FTPHandler works with.
++ *
++ * @param {string} url
++ * @returns {{host: string, port: number, user: string, passwd: string, dirs: string[], file: string}}
++ */
++function parseFtpUrl(url) {
++  let rest = url.slice('ftp://'.length);
++
++  const slash = rest.indexOf('/');
++  let authority = rest;
++  let selector = '';
++  if (slash !== -1) {
++    authority = rest.slice(0, slash);
++    selector = rest.slice(slash + 1);
++  }
++
++  let user = '';
++  let passwd = '';
++  const at = authority.lastIndexOf('@');
++  if (at !== -1) {
++    const credentials = authority.slice(0, at);
++    authority = authority.slice(at + 1);
++    const colon = credentials.indexOf(':');
++    if (colon === -1) {
++      user = credentials;
++    } else {
++      user = credentials.slice(0, colon);
++      passwd = credentials.slice(colon + 1);
++    }
++  }
++
++  let host = authority;
++  let port = 21;
++  const portColon = authority.lastIndexOf(':');
++  if (portColon !== -1) {
++    host = authority.slice(0, portColon);
++    port = parseInt(authority.slice(portColon + 1), 10) || 21;
++  }
++
++  // urllib strips `;type=a` style attributes before splitting the path.
++  const semicolon = selector.indexOf(';');
++  if (semicolon !== -1) selector = selector.slice(0, semicolon);
++
++  const parts = selector.split('/').map(unquote);
++  const file = parts.pop() ?? '';
++  const dirs = parts.filter((segment, index) => !(index === 0 && segment === ''));
++
++  return { host: unquote(host), port, user: unquote(user), passwd: unquote(passwd), dirs, file };
++}
++
++module.exports = { unquote, fileUrlToPath, parseFtpUrl };
+diff --git a/src/regex.js b/src/regex.js
+new file mode 100644
+index 0000000..a94485a
+--- /dev/null
++++ b/src/regex.js
+@@ -0,0 +1,147 @@
++'use strict';
++
++/*
++ * The LinkFinder regular expression.
++ *
++ * This is a byte-for-byte copy of `regex_str` from the original linkfinder.py.
++ * It is written for Python's `re.VERBOSE` mode, which JavaScript's RegExp does
++ * not support, so `verboseToPattern()` below performs the same source rewrite
++ * that Python's parser does before compiling (strip insignificant whitespace
++ * and `#` comments). Keeping the source verbatim means the pattern can be
++ * diffed against upstream directly.
++ */
++const regexStr = String.raw`
++
++  (?:"|')                               # Start newline delimiter
++
++  (
++    ((?:[a-zA-Z]{1,10}://|//)           # Match a scheme [a-Z]*1-10 or //
++    [^"'/]{1,}\.                        # Match a domainname (any character + dot)
++    [a-zA-Z]{2,}[^"']{0,})              # The domainextension and/or path
++
++    |
++
++    ((?:/|\.\./|\./)                    # Start with /,../,./
++    [^"'><,;| *()(%%$^/\\\[\]]          # Next character can't be...
++    [^"'><,;|()]{1,})                   # Rest of the characters can't be
++
++    |
++
++    ([a-zA-Z0-9_\-/]{1,}/               # Relative endpoint with /
++    [a-zA-Z0-9_\-/.]{1,}                # Resource name
++    \.(?:[a-zA-Z]{1,4}|action)          # Rest + extension (length 1-4 or action)
++    (?:[\?|#][^"|']{0,}|))              # ? or # mark with parameters
++
++    |
++
++    ([a-zA-Z0-9_\-/]{1,}/               # REST API (no extension) with /
++    [a-zA-Z0-9_\-/]{3,}                 # Proper REST endpoints usually have 3+ chars
++    (?:[\?|#][^"|']{0,}|))              # ? or # mark with parameters
++
++    |
++
++    ([a-zA-Z0-9_\-]{1,}                 # filename
++    \.(?:php|asp|aspx|jsp|json|
++         action|html|js|txt|xml)        # . + extension
++    (?:[\?|#][^"|']{0,}|))              # ? or # mark with parameters
++
++  )
++
++  (?:"|')                               # End newline delimiter
++
++`;
++
++/*
++ * Python's sre_parse treats exactly these characters as whitespace when
++ * re.VERBOSE is set (sre_parse.WHITESPACE). JavaScript's \s is a wider set,
++ * so the set is spelled out to avoid stripping characters Python would keep.
++ */
++const PY_WHITESPACE = new Set([' ', '\t', '\n', '\r', '\v', '\f']);
++
++/**
++ * Rewrite a Python `re.VERBOSE` pattern into an equivalent plain pattern.
++ *
++ * Mirrors sre_parse: whitespace and `#` comments are insignificant, except
++ * when escaped with a backslash or when inside a character class.
++ *
++ * @param {string} pattern verbose-mode pattern source
++ * @returns {string} pattern with comments and insignificant whitespace removed
++ */
++function verboseToPattern(pattern) {
++  let out = '';
++  let inClass = false;
++
++  for (let i = 0; i < pattern.length; i++) {
++    const ch = pattern[i];
++
++    if (ch === '\\') {
++      // An escaped character is always literal, so `\ ` and `\#` survive.
++      out += ch;
++      if (i + 1 < pattern.length) out += pattern[++i];
++      continue;
++    }
++
++    if (inClass) {
++      out += ch;
++      if (ch === ']') inClass = false;
++      continue;
++    }
++
++    if (ch === '[') {
++      inClass = true;
++      out += ch;
++      continue;
++    }
++
++    if (ch === '#') {
++      while (i < pattern.length && pattern[i] !== '\n') i++;
++      continue;
++    }
++
++    if (PY_WHITESPACE.has(ch)) continue;
++
++    out += ch;
++  }
++
++  return out;
++}
++
++const patternCache = new Map();
++
++/**
++ * Compile a verbose-mode pattern into a fresh global RegExp.
++ *
++ * A new object is returned on every call because `lastIndex` is stateful and
++ * the caller drives it with exec().
++ *
++ * @param {string} verbosePattern verbose-mode pattern source
++ * @param {string} [flags='g']
++ * @returns {RegExp}
++ */
++function compileRegex(verbosePattern, flags = 'g') {
++  let compiled = patternCache.get(verbosePattern);
++  if (compiled === undefined) {
++    compiled = verboseToPattern(verbosePattern);
++    patternCache.set(verbosePattern, compiled);
++  }
++  return new RegExp(compiled, flags);
++}
++
++/**
++ * Iterate non-overlapping matches, the way Python's re.finditer does.
++ *
++ * @param {RegExp} regex a RegExp carrying the `g` flag
++ * @param {string} content
++ * @yields {RegExpExecArray}
++ */
++function* finditer(regex, content) {
++  regex.lastIndex = 0;
++  let m;
++  while ((m = regex.exec(content)) !== null) {
++    yield m;
++    // Guard against an empty match pinning lastIndex in place.
++    if (m[0].length === 0) regex.lastIndex++;
++  }
++}
++
++module.exports = { regexStr, verboseToPattern, compileRegex, finditer };
+diff --git a/src/request.js b/src/request.js
+new file mode 100644
+index 0000000..3360c06
+--- /dev/null
++++ b/src/request.js
+@@ -0,0 +1,186 @@
++'use strict';
++
++const http = require('http');
++const https = require('https');
++const zlib = require('zlib');
++const fsp = require('fs/promises');
++const { fileUrlToPath } = require('./pyurl');
++const { ftpRetrieve } = require('./ftp');
++
++/*
++ * The request headers below reproduce the literal strings from linkfinder.py.
++ * The runs of spaces are an artefact of the backslash line continuations in
++ * the original source and are genuinely sent on the wire by the Python tool,
++ * so they are preserved here to keep requests byte-identical.
++ */
++const USER_AGENT =
++  'Mozilla/5.0 (Windows NT 10.0; Win64; x64)         ' +
++  'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.36';
++
++const ACCEPT =
++  'text/html,        application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8';
++
++const ACCEPT_LANGUAGE = 'en-US,en;q=0.8';
++const ACCEPT_ENCODING = 'gzip';
++
++// The status codes urllib's HTTPRedirectHandler follows, and its cap.
++const REDIRECT_CODES = new Set([301, 302, 303, 307]);
++const MAX_REDIRECTIONS = 10;
++
++/**
++ * Drain a readable stream.
++ *
++ * @param {import('stream').Readable} stream
++ * @returns {Promise<Buffer>}
++ */
++function readStream(stream) {
++  return new Promise((resolve, reject) => {
++    const chunks = [];
++    stream.on('data', (chunk) => chunks.push(chunk));
++    stream.on('end', () => resolve(Buffer.concat(chunks)));
++    stream.on('error', reject);
++  });
++}
++
++/**
++ * Perform one HTTP(S) exchange, following redirects.
++ *
++ * @returns {Promise<{headers: Record<string, string|string[]|undefined>, read: () => Promise<Buffer>}>}
++ */
++function openHttp(url, cookies, timeoutSec, redirectsLeft = MAX_REDIRECTIONS) {
++  return new Promise((resolve, reject) => {
++    let target;
++    try {
++      target = new URL(url);
++    } catch {
++      reject(new Error(`<urlopen error unknown url type: ${url}>`));
++      return;
++    }
++
++    const transport = target.protocol === 'https:' ? https : http;
++    const request = transport.request(
++      target,
++      {
++        method: 'GET',
++        headers: {
++          'User-Agent': USER_AGENT,
++          Accept: ACCEPT,
++          'Accept-Language': ACCEPT_LANGUAGE,
++          'Accept-Encoding': ACCEPT_ENCODING,
++          Cookie: cookies,
++          // urllib sets this itself; Node would otherwise default to keep-alive.
++          Connection: 'close',
++        },
++      },
++      (response) => {
++        const status = response.statusCode ?? 0;
++
++        if (REDIRECT_CODES.has(status) && response.headers.location) {
++          response.resume();
++          if (redirectsLeft <= 0) {
++            reject(new Error(`HTTP Error ${status}: redirect count exceeded`));
++            return;
++          }
++          const next = new URL(response.headers.location, target).toString();
++          openHttp(next, cookies, timeoutSec, redirectsLeft - 1).then(resolve, reject);
++          return;
++        }
++
++        if (status < 200 || status >= 300) {
++          response.resume();
++          reject(new Error(`HTTP Error ${status}: ${response.statusMessage ?? ''}`));
++          return;
++        }
++
++        resolve({ headers: response.headers, read: () => readStream(response) });
++      }
++    );
++
++    request.setTimeout(timeoutSec * 1000, () => {
++      request.destroy(new Error('<urlopen error timed out>'));
++    });
++    request.on('error', reject);
++    request.end();
++  });
++}
++
++/**
++ * Open a URL, mirroring what urlopen() accepts.
++ *
++ * @param {string} url
++ * @param {string} cookies
++ * @param {number} timeoutSec
++ */
++async function openUrl(url, cookies, timeoutSec) {
++  if (url.startsWith('http://') || url.startsWith('https://')) {
++    return openHttp(url, cookies, timeoutSec);
++  }
++
++  if (url.startsWith('file://') || url.startsWith('file:')) {
++    const path = fileUrlToPath(url);
++    // Opening here means a missing file fails at the same point urlopen fails.
++    const handle = await fsp.open(path, 'r');
++    return {
++      headers: {},
++      read: async () => {
++        try {
++          return await handle.readFile();
++        } finally {
++          await handle.close();
++        }
++      },
++    };
++  }
++
++  if (url.startsWith('ftp://')) {
++    const data = await ftpRetrieve(url, timeoutSec);
++    return { headers: {}, read: async () => data };
++  }
++
++  const scheme = url.split(':', 1)[0];
++  throw new Error(`<urlopen error unknown url type: ${scheme}>`);
++}
++
++/**
++ * Fetch a URL and decode the body as UTF-8.
++ *
++ * @param {string} url
++ * @param {{cookies?: string, timeout?: number}} [options]
++ * @returns {Promise<string>}
++ */
++async function sendRequest(url, options = {}) {
++  const cookies = options.cookies ?? '';
++  const timeout = options.timeout ?? 10;
++
++  // The original wraps urlopen in a bare try/except that repeats the identical
++  // call, so a first failure gets exactly one retry before propagating.
++  let response;
++  try {
++    response = await openUrl(url, cookies, timeout);
++  } catch {
++    response = await openUrl(url, cookies, timeout);
++  }
++
++  const raw = await response.read();
++  const encoding = response.headers['content-encoding'];
++
++  let data;
++  if (encoding === 'gzip') {
++    data = zlib.gunzipSync(raw);
++  } else if (encoding === 'deflate') {
++    // Upstream's deflate branch calls .read() on a bytes object and always
++    // raises; inflating is what was clearly meant. Raw deflate is accepted as
++    // a fallback because some servers omit the zlib wrapper.
++    try {
++      data = zlib.inflateSync(raw);
++    } catch {
++      data = zlib.inflateRawSync(raw);
++    }
++  } else {
++    data = raw;
++  }
++
++  return data.toString('utf8');
++}
++
++module.exports = { sendRequest, openUrl, USER_AGENT, ACCEPT };
+diff --git a/src/xml.js b/src/xml.js
+new file mode 100644
+index 0000000..7f3e7b0
+--- /dev/null
++++ b/src/xml.js
+@@ -0,0 +1,447 @@
++'use strict';
++
++/*
++ * A small XML reader standing in for `xml.etree.ElementTree.fromstring`.
++ *
++ * Only the surface linkfinder.py uses is provided: iterate the root's
++ * children, `find(tag)` a direct child and read its `.text`. Element text
++ * follows ElementTree semantics, where `.text` is the character data before
++ * the first child element (CDATA sections included) and anything after a
++ * child element lands in that child's `.tail`.
++ */
++
++const NAMED_ENTITIES = {
++  amp: '&',
++  lt: '<',
++  gt: '>',
++  quot: '"',
++  apos: "'",
++};
++
++/**
++ * The error `xml.etree.ElementTree.fromstring` raises for a document expat
++ * rejects. Its message is expat's reason followed by the 1-based line and
++ * 0-based column expat reports, e.g. `mismatched tag: line 1, column 41`.
++ */
++class ParseError extends Error {
++  /**
++   * @param {string} reason expat's error text
++   * @param {string} text the whole document
++   * @param {number} offset index in `text` where expat reports the error
++   */
++  constructor(reason, text, offset) {
++    const line = countNewlines(text, offset) + 1;
++    const lineStart = offset === 0 ? 0 : text.lastIndexOf('\n', offset - 1) + 1;
++    const column = offset - lineStart;
++    super(`${reason}: line ${line}, column ${column}`);
++    this.name = 'ParseError';
++    this.pythonType = 'xml.etree.ElementTree.ParseError';
++    this.position = [line, column];
++  }
++}
++
++function countNewlines(text, end) {
++  let count = 0;
++  for (let i = 0; i < end; i++) if (text[i] === '\n') count++;
++  return count;
++}
++
++const isNameStart = (c) => c !== undefined && /[A-Za-z_:\u00C0-\uFFFF]/.test(c);
++const isNameChar = (c) => c !== undefined && /[A-Za-z0-9_:.\-\u00B7\u00C0-\uFFFF]/.test(c);
++const isSpace = (c) => c === ' ' || c === '\t' || c === '\n' || c === '\r';
++
++/** Whether `code` is a character XML 1.0 allows in a character reference. */
++function isXmlChar(code) {
++  return (
++    code === 0x9 ||
++    code === 0xa ||
++    code === 0xd ||
++    (code >= 0x20 && code <= 0xd7ff) ||
++    (code >= 0xe000 && code <= 0xfffd) ||
++    (code >= 0x10000 && code <= 0x10ffff)
++  );
++}
++
++/**
++ * Reject a document the way expat does, raising a ParseError at the first
++ * problem expat reports and at the position it reports it. A well-formed
++ * document returns normally and is then built into a tree by fromstring().
++ *
++ * @param {string} text
++ */
++function checkWellFormed(text) {
++  const n = text.length;
++  const fail = (reason, offset) => {
++    throw new ParseError(reason, text, offset);
++  };
++  const open = [];
++  const scopes = [new Set(['xml'])];
++  let sawRoot = false;
++  let rootClosed = false;
++  let i = 0;
++
++  const readName = (start) => {
++    let k = start;
++    while (isNameChar(text[k])) k++;
++    return k;
++  };
++  const prefixOf = (name) => (name.includes(':') ? name.slice(0, name.indexOf(':')) : null);
++
++  while (i < n) {
++    const c = text[i];
++
++    if (c === '<') {
++      if (text.startsWith('<?', i)) {
++        const targetEnd = readName(i + 2);
++        if (text.slice(i + 2, targetEnd).toLowerCase() === 'xml' && i !== 0) {
++          fail('XML or text declaration not at start of entity', i);
++        }
++        const end = text.indexOf('?>', i + 2);
++        if (end === -1) fail('unclosed token', i);
++        i = end + 2;
++        continue;
++      }
++      if (text.startsWith('<!--', i)) {
++        const end = text.indexOf('-->', i + 4);
++        if (end === -1) fail('unclosed token', i);
++        i = end + 3;
++        continue;
++      }
++      if (text.startsWith('<![CDATA[', i)) {
++        const end = text.indexOf(']]>', i + 9);
++        if (end === -1) fail('unclosed CDATA section', n);
++        i = end + 3;
++        continue;
++      }
++      if (text.startsWith('<!', i)) {
++        i = skipDeclaration(text, i);
++        continue;
++      }
++      if (text.startsWith('</', i)) {
++        const nameStart = i + 2;
++        if (nameStart >= n) fail('unclosed token', i);
++        if (!isNameStart(text[nameStart])) fail('not well-formed (invalid token)', nameStart);
++        let k = readName(nameStart);
++        const name = text.slice(nameStart, k);
++        while (isSpace(text[k])) k++;
++        if (k >= n) fail('unclosed token', i);
++        if (text[k] !== '>') fail('not well-formed (invalid token)', k);
++        const top = open.pop();
++        if (top === undefined || top !== name) fail('mismatched tag', nameStart);
++        scopes.pop();
++        if (open.length === 0) rootClosed = true;
++        i = k + 1;
++        continue;
++      }
++
++      if (rootClosed) fail('junk after document element', i);
++      const nameStart = i + 1;
++      if (nameStart >= n) fail('unclosed token', i);
++      if (!isNameStart(text[nameStart])) fail('not well-formed (invalid token)', nameStart);
++      let k = readName(nameStart);
++      const tag = text.slice(nameStart, k);
++      const attrs = new Map();
++      let selfClosing = false;
++      for (;;) {
++        while (isSpace(text[k])) k++;
++        if (k >= n) fail('unclosed token', i);
++        if (text[k] === '>') {
++          k++;
++          break;
++        }
++        if (text.startsWith('/>', k)) {
++          selfClosing = true;
++          k += 2;
++          break;
++        }
++        if (!isNameStart(text[k])) fail('not well-formed (invalid token)', k);
++        const attrStart = k;
++        k = readName(k);
++        const attr = text.slice(attrStart, k);
++        while (isSpace(text[k])) k++;
++        if (k >= n) fail('unclosed token', i);
++        if (text[k] !== '=') fail('not well-formed (invalid token)', k);
++        k++;
++        while (isSpace(text[k])) k++;
++        if (k >= n) fail('unclosed token', i);
++        const quote = text[k];
++        if (quote !== '"' && quote !== "'") fail('not well-formed (invalid token)', k);
++        const close = text.indexOf(quote, k + 1);
++        if (close === -1) fail('unclosed token', i);
++        if (attrs.has(attr)) fail('duplicate attribute', attrStart);
++        attrs.set(attr, text.slice(k + 1, close));
++        k = close + 1;
++      }
++
++      const scope = new Set(scopes[scopes.length - 1]);
++      for (const attr of attrs.keys()) {
++        if (attr.startsWith('xmlns:')) scope.add(attr.slice(6));
++      }
++      for (const name of [tag, ...attrs.keys()]) {
++        const prefix = prefixOf(name);
++        if (prefix !== null && prefix !== 'xmlns' && !scope.has(prefix)) {
++          fail('unbound prefix', i);
++        }
++      }
++
++      sawRoot = true;
++      if (selfClosing) {
++        if (open.length === 0) rootClosed = true;
++      } else {
++        open.push(tag);
++        scopes.push(scope);
++      }
++      i = k;
++      continue;
++    }
++
++    if (c === '&' && open.length > 0) {
++      if (text[i + 1] === '#') {
++        let k = i + 2;
++        const hex = text[k] === 'x';
++        if (hex) k++;
++        const digitsStart = k;
++        while (hex ? /[0-9a-fA-F]/.test(text[k] ?? '') : /[0-9]/.test(text[k] ?? '')) k++;
++        if (k === digitsStart || text[k] !== ';') fail('not well-formed (invalid token)', k);
++        const code = parseInt(text.slice(digitsStart, k), hex ? 16 : 10);
++        if (!isXmlChar(code)) fail('reference to invalid character number', i);
++        i = k + 1;
++        continue;
++      }
++      if (!isNameStart(text[i + 1])) fail('not well-formed (invalid token)', i + 1);
++      const k = readName(i + 1);
++      if (text[k] !== ';') fail('not well-formed (invalid token)', k);
++      if (!(text.slice(i + 1, k) in NAMED_ENTITIES)) fail('undefined entity', i);
++      i = k + 1;
++      continue;
++    }
++
++    if (open.length === 0 && !isSpace(c)) {
++      fail(rootClosed ? 'junk after document element' : 'syntax error', i);
++    }
++    i++;
++  }
++
++  if (!sawRoot || open.length > 0) fail('no element found', n);
++}
++
++/**
++ * Expand the entity references XML defines by default.
++ *
++ * @param {string} s
++ * @returns {string}
++ */
++function decodeEntities(s) {
++  if (!s.includes('&')) return s;
++  return s.replace(/&(#[0-9]+|#[xX][0-9a-fA-F]+|[^;&\s]+);/g, (whole, body) => {
++    if (body[0] === '#') {
++      const code =
++        body[1] === 'x' || body[1] === 'X'
++          ? parseInt(body.slice(2), 16)
++          : parseInt(body.slice(1), 10);
++      if (!Number.isFinite(code)) return whole;
++      try {
++        return String.fromCodePoint(code);
++      } catch {
++        return whole;
++      }
++    }
++    const named = NAMED_ENTITIES[body];
++    return named === undefined ? whole : named;
++  });
++}
++
++class Element {
++  /**
++   * @param {string} tag
++   * @param {Record<string, string>} attrib
++   */
++  constructor(tag, attrib) {
++    this.tag = tag;
++    this.attrib = attrib;
++    this.text = null;
++    this.tail = null;
++    this.children = [];
++  }
++
++  /**
++   * First direct child carrying `tag`, or null.
++   *
++   * @param {string} tag
++   * @returns {Element|null}
++   */
++  find(tag) {
++    for (const child of this.children) {
++      if (child.tag === tag) return child;
++    }
++    return null;
++  }
++
++  /**
++   * Every direct child carrying `tag`.
++   *
++   * @param {string} tag
++   * @returns {Element[]}
++   */
++  findall(tag) {
++    return this.children.filter((child) => child.tag === tag);
++  }
++
++  /**
++   * Text of the first direct child carrying `tag`, or null.
++   *
++   * @param {string} tag
++   * @returns {string|null}
++   */
++  findtext(tag) {
++    const child = this.find(tag);
++    return child === null ? null : child.text;
++  }
++
++  [Symbol.iterator]() {
++    return this.children[Symbol.iterator]();
++  }
++}
++
++/** Scan past `<!...>`, allowing `>` inside a DOCTYPE internal subset. */
++function skipDeclaration(text, start) {
++  let i = start + 2;
++  let depth = 0;
++  while (i < text.length) {
++    const ch = text[i];
++    if (ch === '[') depth++;
++    else if (ch === ']') depth--;
++    else if (ch === '"' || ch === "'") {
++      const close = text.indexOf(ch, i + 1);
++      if (close === -1) throw new Error('ParseError: unterminated string in declaration');
++      i = close;
++    } else if (ch === '>' && depth <= 0) {
++      return i + 1;
++    }
++    i++;
++  }
++  throw new Error('ParseError: unterminated declaration');
++}
++
++/** Index of the `>` closing a start tag, skipping quoted attribute values. */
++function findTagEnd(text, start) {
++  let i = start + 1;
++  while (i < text.length) {
++    const ch = text[i];
++    if (ch === '"' || ch === "'") {
++      const close = text.indexOf(ch, i + 1);
++      if (close === -1) throw new Error('ParseError: unterminated attribute value');
++      i = close + 1;
++      continue;
++    }
++    if (ch === '>') return i;
++    i++;
++  }
++  throw new Error('ParseError: unterminated start tag');
++}
++
++const ATTR_RE = /([^\s=/>]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
++
++/** Split a start tag's interior into a name and an attribute map. */
++function parseStartTag(body) {
++  const nameMatch = /^([^\s/>]+)/.exec(body);
++  if (nameMatch === null) throw new Error('ParseError: malformed start tag');
++  const tag = nameMatch[1];
++
++  const attrib = {};
++  ATTR_RE.lastIndex = nameMatch[0].length;
++  let m;
++  while ((m = ATTR_RE.exec(body)) !== null) {
++    const raw = m[3] !== undefined ? m[3] : m[4] !== undefined ? m[4] : m[5];
++    attrib[m[1]] = decodeEntities(raw);
++  }
++
++  return { tag, attrib };
++}
++
++/**
++ * Parse an XML document into an Element tree.
++ *
++ * @param {string} text
++ * @returns {Element} the root element
++ */
++function fromstring(text) {
++  checkWellFormed(text);
++  const stack = [];
++  let root = null;
++  let i = 0;
++
++  const addText = (chunk, decode) => {
++    if (chunk === '') return;
++    const value = decode ? decodeEntities(chunk) : chunk;
++    const parent = stack[stack.length - 1];
++    if (parent === undefined) return; // character data outside the root element
++    if (parent.children.length > 0) {
++      const last = parent.children[parent.children.length - 1];
++      last.tail = (last.tail ?? '') + value;
++    } else {
++      parent.text = (parent.text ?? '') + value;
++    }
++  };
++
++  while (i < text.length) {
++    const lt = text.indexOf('<', i);
++    if (lt === -1) {
++      addText(text.slice(i), true);
++      break;
++    }
++    if (lt > i) addText(text.slice(i, lt), true);
++
++    if (text.startsWith('<!--', lt)) {
++      const end = text.indexOf('-->', lt + 4);
++      if (end === -1) throw new Error('ParseError: unterminated comment');
++      i = end + 3;
++    } else if (text.startsWith('<![CDATA[', lt)) {
++      const end = text.indexOf(']]>', lt + 9);
++      if (end === -1) throw new Error('ParseError: unterminated CDATA section');
++      addText(text.slice(lt + 9, end), false);
++      i = end + 3;
++    } else if (text.startsWith('<!', lt)) {
++      i = skipDeclaration(text, lt);
++    } else if (text.startsWith('<?', lt)) {
++      const end = text.indexOf('?>', lt + 2);
++      if (end === -1) throw new Error('ParseError: unterminated processing instruction');
++      i = end + 2;
++    } else if (text.startsWith('</', lt)) {
++      const end = text.indexOf('>', lt + 2);
++      if (end === -1) throw new Error('ParseError: unterminated end tag');
++      const tag = text.slice(lt + 2, end).trim();
++      const open = stack.pop();
++      if (open === undefined) throw new Error(`ParseError: unexpected end tag: ${tag}`);
++      if (open.tag !== tag) {
++        throw new Error(`ParseError: mismatched tag: expected ${open.tag}, got ${tag}`);
++      }
++      i = end + 1;
++    } else {
++      const end = findTagEnd(text, lt);
++      let body = text.slice(lt + 1, end);
++      const selfClosing = body.endsWith('/');
++      if (selfClosing) body = body.slice(0, -1);
++
++      const { tag, attrib } = parseStartTag(body);
++      const element = new Element(tag, attrib);
++
++      const parent = stack[stack.length - 1];
++      if (parent !== undefined) parent.children.push(element);
++      else if (root === null) root = element;
++      else throw new Error('ParseError: junk after document element');
++
++      if (!selfClosing) stack.push(element);
++      i = end + 1;
++    }
++  }
++
++  if (stack.length > 0) {
++    throw new Error(`ParseError: no element found closing ${stack[stack.length - 1].tag}`);
++  }
++  if (root === null) throw new Error('ParseError: no element found');
++
++  return root;
++}
++
++module.exports = { fromstring, checkWellFormed, ParseError, Element, decodeEntities };
+diff --git a/test/cli.test.js b/test/cli.test.js
+new file mode 100644
+index 0000000..c5a89fc
+--- /dev/null
++++ b/test/cli.test.js
+@@ -0,0 +1,418 @@
++'use strict';
++
++const test = require('node:test');
++const assert = require('node:assert');
++const fs = require('node:fs');
++const os = require('node:os');
++const http = require('node:http');
++const path = require('node:path');
++const { spawn, spawnSync } = require('node:child_process');
++
++const { formatHelp, formatUsage, parseArgs } = require('../src/args');
++const { cliOutput, htmlSave, checkUrl, TEMPLATE_PATH } = require('../src/output');
++
++const ROOT = path.join(__dirname, '..');
++const ENTRY = path.join(ROOT, 'linkfinder.js');
++
++const EXPECTED_HELP = `usage: linkfinder.py [-h] [-d] -i INPUT [-o OUTPUT] [-r REGEX] [-b]
++                     [-c COOKIES] [-t <seconds>]
++
++optional arguments:
++  -h, --help            show this help message and exit
++  -d, --domain          Input a domain to recursively parse all javascript
++                        located in a page
++  -i INPUT, --input INPUT
++                        Input a: URL, file or folder. For folders a wildcard
++                        can be used (e.g. '/*.js').
++  -o OUTPUT, --output OUTPUT
++                        Where to save the file, including file name. Default:
++                        output.html
++  -r REGEX, --regex REGEX
++                        RegEx for filtering purposes against found endpoint
++                        (e.g. ^/api/)
++  -b, --burp
++  -c COOKIES, --cookies COOKIES
++                        Add cookies for authenticated JS files
++  -t <seconds>, --timeout <seconds>
++                        How many seconds to wait for the server to send data
++                        before giving up (default: 10 seconds)
++`;
++
++function withColumns(columns, fn) {
++  const previous = process.env.COLUMNS;
++  process.env.COLUMNS = columns;
++  try {
++    return fn();
++  } finally {
++    if (previous === undefined) delete process.env.COLUMNS;
++    else process.env.COLUMNS = previous;
++  }
++}
++
++function runNode(script, options = {}) {
++  return spawnSync(process.execPath, ['-e', script], {
++    encoding: 'utf8',
++    cwd: options.cwd ?? ROOT,
++    env: { ...process.env, ...(options.env ?? {}) },
++  });
++}
++
++// spawnSync would block the event loop, and a test server living in this same
++// process could then never accept the child's connection.
++function runCliAsync(argv, options = {}) {
++  return new Promise((resolve) => {
++    const child = spawn(process.execPath, [ENTRY, ...argv], {
++      cwd: options.cwd ?? ROOT,
++      env: { ...process.env, ...(options.env ?? {}) },
++    });
++    let stdout = '';
++    let stderr = '';
++    child.stdout.on('data', (chunk) => (stdout += chunk));
++    child.stderr.on('data', (chunk) => (stderr += chunk));
++    child.on('close', (status) => resolve({ status, stdout, stderr }));
++  });
++}
++
++/*
++ * Stand-ins for the platform browser launchers, so a test never opens a real
++ * browser and the URL html_save hands over can be asserted. All three names
++ * exist because src/output.js picks one per platform.
++ */
++function makeLauncherStubs(dir) {
++  const log = path.join(dir, 'launched.txt');
++  for (const name of ['open', 'xdg-open', 'cmd']) {
++    const stub = path.join(dir, name);
++    fs.writeFileSync(stub, `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\n`);
++    fs.chmodSync(stub, 0o755);
++  }
++  return log;
++}
++
++test('formatUsage and formatHelp reproduce the argparse rendering', () => {
++  withColumns('80', () => {
++    const usage = formatUsage('linkfinder.py');
++    const help = formatHelp('linkfinder.py');
++
++    assert.strictEqual(
++      usage,
++      'usage: linkfinder.py [-h] [-d] -i INPUT [-o OUTPUT] [-r REGEX] [-b]\n' +
++        '                     [-c COOKIES] [-t <seconds>]\n'
++    );
++    assert.strictEqual(help, EXPECTED_HELP);
++    assert.ok(help.startsWith(usage));
++    assert.ok(help.includes('\noptional arguments:\n'));
++    assert.ok(help.includes('  -b, --burp\n'));
++    assert.ok(help.includes('-i INPUT, --input INPUT\n'));
++    assert.ok(help.includes('-t <seconds>, --timeout <seconds>\n'));
++    assert.ok(!/[ \t]+$/m.test(help));
++  });
++});
++
++test('help rendering tracks the terminal width argparse would use', () => {
++  const narrow = withColumns('80', () => formatUsage('linkfinder.py'));
++  const wide = withColumns('200', () => formatUsage('linkfinder.py'));
++
++  assert.strictEqual(narrow.trimEnd().split('\n').length, 2);
++  assert.strictEqual(wide.trimEnd().split('\n').length, 1);
++  assert.ok(wide.includes('[-c COOKIES] [-t <seconds>]'));
++  assert.ok(narrow.split('\n')[1].startsWith('                     ['));
++
++  for (const line of withColumns('80', () => formatHelp('linkfinder.py')).split('\n')) {
++    assert.ok(line.length <= 78, `line exceeds the wrap width: ${JSON.stringify(line)}`);
++  }
++});
++
++test('parseArgsOrExit prints help and exits the way argparse does', () => {
++  const help = runNode(
++    "process.env.COLUMNS='80';require('./src/args').parseArgsOrExit(['--help'],'linkfinder.py')"
++  );
++  assert.strictEqual(help.status, 0);
++  assert.strictEqual(help.stdout, EXPECTED_HELP);
++  assert.strictEqual(help.stderr, '');
++
++  const missing = runNode(
++    "process.env.COLUMNS='80';require('./src/args').parseArgsOrExit([],'linkfinder.py')"
++  );
++  assert.strictEqual(missing.status, 2);
++  assert.strictEqual(missing.stdout, '');
++  assert.match(missing.stderr, /^usage: linkfinder\.py/);
++  assert.match(
++    missing.stderr,
++    /linkfinder\.py: error: the following arguments are required: -i\/--input\n$/
++  );
++
++  const unknown = runNode(
++    "process.env.COLUMNS='80';require('./src/args').parseArgsOrExit(['-i','x','--nope'],'linkfinder.py')"
++  );
++  assert.strictEqual(unknown.status, 2);
++  assert.match(unknown.stderr, /error: unrecognized arguments: --nope\n$/);
++
++  const badInt = runNode(
++    "process.env.COLUMNS='80';require('./src/args').parseArgsOrExit(['-i','x','-t','abc'],'linkfinder.py')"
++  );
++  assert.strictEqual(badInt.status, 2);
++  assert.match(
++    badInt.stderr,
++    /error: argument -t\/--timeout: invalid int value: 'abc'\n$/
++  );
++});
++
++test('parserError reports and exits zero the way a bare sys.exit does', () => {
++  const result = runNode(
++    "require('./src/errors').parserError('file could not be found (maybe you forgot to add http/https).')"
++  );
++
++  assert.strictEqual(result.status, 0);
++  assert.strictEqual(result.stderr, '');
++
++  const lines = result.stdout.split('\n');
++  assert.strictEqual(lines.length, 3);
++  assert.match(lines[0], /^Usage: node .* \[Options\] use -h for help$/);
++  assert.strictEqual(
++    lines[1],
++    'Error: file could not be found (maybe you forgot to add http/https).'
++  );
++  assert.strictEqual(lines[2], '');
++});
++
++test('cliOutput escapes and drops non-ASCII exactly once per endpoint', () => {
++  const written = [];
++  const original = console.log;
++  console.log = (line) => written.push(line);
++  try {
++    cliOutput([
++      { link: '/api/v1/users' },
++      { link: '/search?a=1&b=2' },
++      { link: '/caf\u00e9/men\u00fc.json' },
++      { link: '/<script>.js' },
++      { link: "/it's.js" },
++    ]);
++  } finally {
++    console.log = original;
++  }
++
++  assert.deepStrictEqual(written, [
++    '/api/v1/users',
++    '/search?a=1&amp;b=2',
++    '/caf/men.json',
++    '/&lt;script&gt;.js',
++    '/it&#x27;s.js',
++  ]);
++});
++
++test('htmlSave writes the report and hands the URL to the browser launcher', () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lf-html-'));
++  const log = makeLauncherStubs(dir);
++  const report = path.join(dir, 'report.html');
++
++  try {
++    const result = runNode(
++      `require(${JSON.stringify(path.join(ROOT, 'src', 'output.js'))})` +
++        `.htmlSave('<h1>BODY</h1>', {output: ${JSON.stringify(report)}})`,
++      { env: { PATH: dir } }
++    );
++
++    assert.strictEqual(result.status, 0);
++    assert.strictEqual(result.stdout, `URL to access output: file://${report}\n`);
++
++    const html = fs.readFileSync(report, 'utf8');
++    const template = fs.readFileSync(TEMPLATE_PATH, 'utf8');
++    assert.ok(html.includes('<h1>BODY</h1>'));
++    assert.ok(html.includes('<title>LinkFinder Output</title>'));
++    assert.ok(!html.includes('$content'));
++    assert.strictEqual(html, template.replace('$content', '<h1>BODY</h1>'));
++
++    assert.strictEqual(fs.readFileSync(log, 'utf8'), `file:///${report}\n`);
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('htmlSave reports an unwritable destination instead of throwing', () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lf-html-fail-'));
++  const log = makeLauncherStubs(dir);
++  const target = path.join(dir, 'missing-dir', 'report.html');
++
++  try {
++    const result = runNode(
++      `require(${JSON.stringify(path.join(ROOT, 'src', 'output.js'))})` +
++        `.htmlSave('<h1>BODY</h1>', {output: ${JSON.stringify(target)}})`,
++      { env: { PATH: dir } }
++    );
++
++    assert.strictEqual(result.status, 0);
++    assert.match(result.stdout, /^Output can't be saved in .*due to exception: /);
++    assert.ok(!fs.existsSync(target));
++    assert.ok(!fs.existsSync(log));
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('the command line runs end to end against a local file', () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lf-e2e-'));
++  const script = path.join(dir, 'app.js');
++  fs.writeFileSync(
++    script,
++    'var a = "/api/v1/users";\nvar b = "admin/panel.php?id=1";\nvar c = "UserModel.name";\n'
++  );
++
++  try {
++    const plain = spawnSync(process.execPath, [ENTRY, '-i', script, '-o', 'cli'], {
++      encoding: 'utf8',
++      cwd: dir,
++    });
++    assert.strictEqual(plain.status, 0);
++    assert.deepStrictEqual(plain.stdout.trimEnd().split('\n').sort(), [
++      '/api/v1/users',
++      'admin/panel.php?id=1',
++    ]);
++
++    const filtered = spawnSync(
++      process.execPath,
++      [ENTRY, '-i', script, '-o', 'cli', '-r', '^/api/'],
++      { encoding: 'utf8', cwd: dir }
++    );
++    assert.strictEqual(filtered.status, 0);
++    assert.strictEqual(filtered.stdout, '/api/v1/users\n');
++
++    const wildcard = spawnSync(
++      process.execPath,
++      [ENTRY, '-i', path.join(dir, '*.js'), '-o', 'cli', '-r', 'php$'],
++      { encoding: 'utf8', cwd: dir }
++    );
++    assert.strictEqual(wildcard.status, 0);
++    assert.strictEqual(wildcard.stdout, '');
++
++    const missing = spawnSync(process.execPath, [ENTRY, '-i', 'nope.js', '-o', 'cli'], {
++      encoding: 'utf8',
++      cwd: dir,
++    });
++    assert.strictEqual(missing.status, 0);
++    assert.match(
++      missing.stdout,
++      /Error: file could not be found \(maybe you forgot to add http\/https\)\.\n$/
++    );
++
++    const noMatch = spawnSync(process.execPath, [ENTRY, '-i', '*.nomatch', '-o', 'cli'], {
++      encoding: 'utf8',
++      cwd: dir,
++    });
++    assert.strictEqual(noMatch.status, 0);
++    assert.match(noMatch.stdout, /Error: Input with wildcard does {9}not match any files\.\n$/);
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('a fetch that fails is reported through the same error path as bad input', () => {
++  const unreachable = spawnSync(
++    process.execPath,
++    [ENTRY, '-i', 'http://127.0.0.1:1/x.js', '-o', 'cli'],
++    { encoding: 'utf8', cwd: ROOT }
++  );
++
++  assert.strictEqual(unreachable.status, 0);
++  assert.strictEqual(unreachable.stderr, '');
++  const lines = unreachable.stdout.split('\n');
++  assert.match(lines[0], /^Usage: node .* \[Options\] use -h for help$/);
++  assert.match(lines[1], /^Error: invalid input defined or SSL error: /);
++  assert.ok(lines[1].length > 'Error: invalid input defined or SSL error: '.length);
++});
++
++test('the -d crawl and the HTML report run end to end against a server', async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lf-domain-'));
++  const log = makeLauncherStubs(dir);
++  const report = path.join(dir, 'report.html');
++
++  const server = http.createServer((req, res) => {
++    if (req.url === '/') {
++      res.setHeader('Content-Type', 'text/html');
++      res.end(
++        '<html><body>\n' +
++          '<script src="/static/app.js"></script>\n' +
++          '<script src="/static/vendor/jquery.js"></script>\n' +
++          '<script src="/node_modules/left-pad/index.js"></script>\n' +
++          '<script src="/static/missing.js"></script>\n' +
++          '<a href="/not-a-script.php">x</a>\n' +
++          '</body></html>\n'
++      );
++    } else if (req.url === '/static/app.js') {
++      res.end('var a = "/api/v1/users";\nvar b = "orders/create.php?id=7";\n');
++    } else {
++      res.writeHead(404, 'Not Found');
++      res.end('missing');
++    }
++  });
++
++  const port = await new Promise((resolve) =>
++    server.listen(0, '127.0.0.1', () => resolve(server.address().port))
++  );
++  const base = `http://127.0.0.1:${port}`;
++
++  try {
++    const crawl = await runCliAsync(['-i', base, '-d', '-o', 'cli'], { cwd: dir });
++
++    assert.strictEqual(crawl.status, 0);
++    assert.ok(crawl.stdout.includes(`Running against: ${base}/static/app.js`));
++    assert.ok(crawl.stdout.includes('/api/v1/users'));
++    assert.ok(crawl.stdout.includes('orders/create.php?id=7'));
++    assert.ok(
++      crawl.stdout.includes(`Invalid input defined or SSL error for: ${base}/static/missing.js`)
++    );
++    // check_url skips these, but they are still listed as endpoints of the page
++    // they were found on - the nopelist governs crawling, not reporting.
++    assert.ok(!crawl.stdout.includes(`Running against: ${base}/static/vendor/jquery.js`));
++    assert.ok(!crawl.stdout.includes(`Running against: ${base}/node_modules/left-pad/index.js`));
++    assert.ok(!crawl.stdout.includes(`Running against: ${base}/not-a-script.php`));
++    assert.ok(crawl.stdout.includes('/static/vendor/jquery.js'));
++    assert.ok(crawl.stdout.includes('/node_modules/left-pad/index.js'));
++    assert.ok(crawl.stdout.includes('/not-a-script.php'));
++
++    const html = await runCliAsync(['-i', `${base}/static/app.js`, '-o', report], {
++      cwd: dir,
++      env: { PATH: dir },
++    });
++
++    assert.strictEqual(html.status, 0);
++    assert.strictEqual(html.stdout, `URL to access output: file://${report}\n`);
++
++    const rendered = fs.readFileSync(report, 'utf8');
++    assert.ok(rendered.includes('<title>LinkFinder Output</title>'));
++    assert.ok(rendered.includes(`<h1>File: <a href="${base}/static/app.js"`));
++    assert.ok(rendered.includes('/api/v1/users'));
++    assert.ok(rendered.includes("background-color:yellow"));
++    assert.strictEqual(fs.readFileSync(log, 'utf8'), `file:///${report}\n`);
++  } finally {
++    server.closeAllConnections();
++    await new Promise((resolve) => server.close(resolve));
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('checkUrl resolves against the input domain and skips what upstream skips', () => {
++  const args = { input: 'https://example.com' };
++
++  assert.strictEqual(checkUrl('/static/app.js', args), 'https://example.com/static/app.js');
++  assert.strictEqual(checkUrl('static/app.js', args), 'https://example.com/static/app.js');
++  assert.strictEqual(checkUrl('//cdn.example.org/x.js', args), 'https://cdn.example.org/x.js');
++  assert.strictEqual(checkUrl('http://other.test/x.js', args), 'http://other.test/x.js');
++  assert.strictEqual(checkUrl('/node_modules/left-pad/index.js', args), false);
++  assert.strictEqual(checkUrl('/static/jquery.js', args), false);
++  assert.strictEqual(checkUrl('/not-a-script.php', args), false);
++  assert.strictEqual(checkUrl('', args), false);
++});
++
++test('parseArgs strips one trailing slash from the input the way main does', () => {
++  const parsed = parseArgs(['-i', 'https://example.com/', '-o', 'cli'], 'linkfinder.js');
++  assert.strictEqual(parsed.input, 'https://example.com/');
++
++  const trimmed = parsed.input.endsWith('/') ? parsed.input.slice(0, -1) : parsed.input;
++  assert.strictEqual(trimmed, 'https://example.com');
++  assert.strictEqual(parsed.output, 'cli');
++  assert.strictEqual(parsed.timeout, 10);
++  assert.strictEqual(parsed.cookies, '');
++  assert.strictEqual(parsed.domain, false);
++  assert.strictEqual(parsed.burp, false);
++  assert.strictEqual(parsed.regex, null);
++});
+diff --git a/test/input.test.js b/test/input.test.js
+new file mode 100644
+index 0000000..841a419
+--- /dev/null
++++ b/test/input.test.js
+@@ -0,0 +1,185 @@
++'use strict';
++
++const test = require('node:test');
++const assert = require('node:assert');
++const fs = require('node:fs');
++const os = require('node:os');
++const path = require('node:path');
++
++const { parserInput } = require('../src/input');
++const { parserFile, pyRegexToJs } = require('../src/parser');
++const { regexStr } = require('../src/regex');
++const { glob, isDir, lexists } = require('../src/pyglob');
++const { fromstring } = require('../src/xml');
++
++function tempTree() {
++  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lf-input-')));
++  fs.mkdirSync(path.join(dir, 'sub'));
++  fs.writeFileSync(path.join(dir, 'a.js'), 'var a = "/api/a";');
++  fs.writeFileSync(path.join(dir, 'b.js'), 'var b = "/api/b";');
++  fs.writeFileSync(path.join(dir, 'notes.txt'), 'plain');
++  fs.writeFileSync(path.join(dir, 'sub', 'target.js'), 'var c = "/api/c";');
++  return dir;
++}
++
++function burpDocument(entries) {
++  const items = entries
++    .map(
++      (entry) =>
++        '  <item>\n' +
++        `    <url>${entry.url}</url>\n` +
++        `    <response base64="true">${Buffer.from(entry.js, 'utf8').toString('base64')}</response>\n` +
++        '  </item>'
++    )
++    .join('\n');
++  return `<?xml version="1.0"?>\n<items>\n${items}\n</items>\n`;
++}
++
++test('parserInput passes every URL scheme urlopen accepts straight through', () => {
++  const args = { burp: false, input: '' };
++
++  for (const url of [
++    'http://example.com/1.js',
++    'https://example.com/1.js',
++    'file:///tmp/1.js',
++    'ftp://example.com/1.js',
++    'ftps://example.com/1.js',
++  ]) {
++    assert.deepStrictEqual(parserInput(url, { ...args, input: url }), [url]);
++  }
++
++  assert.deepStrictEqual(
++    parserInput('view-source:https://example.com/1.js', args),
++    ['https://example.com/1.js']
++  );
++  assert.deepStrictEqual(parserInput('view-source:', args), ['']);
++});
++
++test('parserInput resolves a local file and a wildcard to file:// URLs', () => {
++  const dir = tempTree();
++
++  try {
++    const single = parserInput(path.join(dir, 'a.js'), { burp: false, input: '' });
++    assert.deepStrictEqual(single, [`file://${path.join(dir, 'a.js')}`]);
++
++    const wild = parserInput(path.join(dir, '*.js'), { burp: false, input: '' });
++    assert.deepStrictEqual(wild.slice().sort(), [
++      `file://${path.join(dir, 'a.js')}`,
++      `file://${path.join(dir, 'b.js')}`,
++    ]);
++
++    const nested = parserInput(path.join(dir, '*', 'target.js'), { burp: false, input: '' });
++    assert.deepStrictEqual(nested, [`file://${path.join(dir, 'sub', 'target.js')}`]);
++
++    const everything = parserInput(path.join(dir, '*'), { burp: false, input: '' });
++    assert.strictEqual(everything.length, 3);
++    assert.ok(!everything.some((entry) => entry.endsWith('/sub')));
++    assert.ok(everything.includes(`file://${path.join(dir, 'notes.txt')}`));
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('parserInput decodes a Burp save file into js/url pairs', () => {
++  const dir = tempTree();
++  const burpFile = path.join(dir, 'burp.xml');
++  fs.writeFileSync(
++    burpFile,
++    burpDocument([
++      { url: 'https://example.com/one.js', js: 'var a = "/api/burp/one";' },
++      { url: 'https://example.com/two.js', js: 'var b = "burp/two.json";' },
++    ])
++  );
++
++  try {
++    const items = parserInput(burpFile, { burp: true, input: burpFile });
++
++    assert.strictEqual(items.length, 2);
++    assert.strictEqual(items[0].url, 'https://example.com/one.js');
++    assert.strictEqual(items[0].js, 'var a = "/api/burp/one";');
++    assert.strictEqual(items[1].url, 'https://example.com/two.js');
++    assert.strictEqual(items[1].js, 'var b = "burp/two.json";');
++
++    assert.deepStrictEqual(parserFile(items[0].js, regexStr, 0), [{ link: '/api/burp/one' }]);
++    assert.deepStrictEqual(parserFile(items[1].js, regexStr, 0), [{ link: 'burp/two.json' }]);
++
++    fs.writeFileSync(path.join(dir, 'bad.xml'), '<items><item><url>x</url></item></items>');
++    assert.throws(
++      () => parserInput(path.join(dir, 'bad.xml'), { burp: true, input: path.join(dir, 'bad.xml') }),
++      /missing a 'response' or 'url' element/
++    );
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('the XML reader exposes the accessors ElementTree offers', () => {
++  const root = fromstring(
++    burpDocument([{ url: 'https://example.com/one.js', js: 'var a = "/api/x";' }])
++  );
++
++  assert.strictEqual(root.tag, 'items');
++  assert.strictEqual(root.findall('item').length, 1);
++  assert.deepStrictEqual(root.findall('missing'), []);
++
++  const item = root.find('item');
++  assert.strictEqual(item.tag, 'item');
++  assert.strictEqual(item.findtext('url'), 'https://example.com/one.js');
++  assert.strictEqual(item.findtext('missing'), null);
++  assert.strictEqual(item.findall('response').length, 1);
++  assert.strictEqual(item.findall('response')[0].attrib.base64, 'true');
++  assert.strictEqual(
++    Buffer.from(item.findtext('response'), 'base64').toString('utf8'),
++    'var a = "/api/x";'
++  );
++
++  const escaped = fromstring('<r><v>a &amp; b &lt;c&gt; &quot;d&quot;</v></r>');
++  assert.strictEqual(escaped.findtext('v'), 'a & b <c> "d"');
++  assert.deepStrictEqual(escaped.findall('v').length, 1);
++});
++
++test('glob follows CPython for literal, magic and directory-only components', () => {
++  const dir = tempTree();
++
++  try {
++    assert.deepStrictEqual(glob(path.join(dir, '*', 'target.js')), [
++      path.join(dir, 'sub', 'target.js'),
++    ]);
++    assert.deepStrictEqual(glob(path.join(dir, '*', 'absent.js')), []);
++    assert.deepStrictEqual(glob(path.join(dir, 'sub', 'target.js')), [
++      path.join(dir, 'sub', 'target.js'),
++    ]);
++    assert.deepStrictEqual(glob(path.join(dir, 'sub') + '/'), [path.join(dir, 'sub') + '/']);
++    assert.deepStrictEqual(glob(path.join(dir, 'absent') + '/'), []);
++    assert.deepStrictEqual(glob(path.join(dir, '*.txt')), [path.join(dir, 'notes.txt')]);
++
++    assert.strictEqual(isDir(dir), true);
++    assert.strictEqual(isDir(path.join(dir, 'sub')), true);
++    assert.strictEqual(isDir(path.join(dir, 'a.js')), false);
++    assert.strictEqual(isDir(path.join(dir, 'absent')), false);
++    assert.strictEqual(lexists(path.join(dir, 'a.js')), true);
++    assert.strictEqual(lexists(path.join(dir, 'absent')), false);
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('an -r filter is translated from Python regex syntax before it is applied', () => {
++  assert.strictEqual(pyRegexToJs('^/api/'), '^/api/');
++  assert.strictEqual(pyRegexToJs('(?P<name>\\w+)'), '(?<name>\\w+)');
++  assert.strictEqual(pyRegexToJs('(?P<a>x)(?P=a)'), '(?<a>x)\\k<a>');
++
++  const content = 'var a = "/api/v1/users"; var b = "admin/panel.php"; var c = "main.js";';
++
++  assert.deepStrictEqual(parserFile(content, regexStr, 0, '^/api/'), [
++    { link: '/api/v1/users' },
++  ]);
++  assert.deepStrictEqual(parserFile(content, regexStr, 0, 'php$'), [
++    { link: 'admin/panel.php' },
++  ]);
++  assert.deepStrictEqual(parserFile(content, regexStr, 0, '(?P<ext>js)$'), [
++    { link: 'main.js' },
++  ]);
++  assert.strictEqual(parserFile(content, regexStr, 0, '^nothing$').length, 0);
++  assert.strictEqual(parserFile(content, regexStr, 0).length, 3);
++});
+diff --git a/test/parser.test.js b/test/parser.test.js
+new file mode 100644
+index 0000000..5ca8abf
+--- /dev/null
++++ b/test/parser.test.js
+@@ -0,0 +1,100 @@
++'use strict';
++
++const test = require('node:test');
++const assert = require('node:assert');
++
++const { regexStr, parserFile } = require('../src/index');
++
++// Imitate cli_output function
++function getParseCli(str) {
++  const endpoints = parserFile(str, regexStr, 0);
++  const ret = [];
++  for (const endpoint of endpoints) {
++    ret.push(endpoint.link);
++  }
++  return ret;
++}
++
++test('test_parser_cli', () => {
++  assert.deepStrictEqual(getParseCli('"http://example.com"'), ['http://example.com']);
++  assert.deepStrictEqual(getParseCli('"smb://example.com"'), ['smb://example.com']);
++  assert.deepStrictEqual(getParseCli('"https://www.example.co.us"'), [
++    'https://www.example.co.us',
++  ]);
++
++  assert.deepStrictEqual(getParseCli('"/path/to/file"'), ['/path/to/file']);
++  assert.deepStrictEqual(getParseCli('"../path/to/file"'), ['../path/to/file']);
++  assert.deepStrictEqual(getParseCli('"./path/to/file"'), ['./path/to/file']);
++  assert.deepStrictEqual(getParseCli('"/user/create.action?user=Test"'), [
++    '/user/create.action?user=Test',
++  ]);
++  assert.deepStrictEqual(getParseCli('"/api/create.php?user=test&pass=test#home"'), [
++    '/api/create.php?user=test&pass=test#home',
++  ]);
++  assert.deepStrictEqual(getParseCli('"/wrong/file/test<>b"'), []);
++
++  assert.deepStrictEqual(getParseCli('"api/create.php"'), ['api/create.php']);
++  assert.deepStrictEqual(getParseCli('"api/create.php?user=test"'), ['api/create.php?user=test']);
++  assert.deepStrictEqual(getParseCli('"api/create.php?user=test&pass=test"'), [
++    'api/create.php?user=test&pass=test',
++  ]);
++  assert.deepStrictEqual(getParseCli('"api/create.php?user=test#home"'), [
++    'api/create.php?user=test#home',
++  ]);
++  assert.deepStrictEqual(getParseCli('"user/create.action?user=Test"'), [
++    'user/create.action?user=Test',
++  ]);
++  assert.deepStrictEqual(getParseCli('"user/create.notaext?user=Test"'), []);
++
++  assert.deepStrictEqual(getParseCli('"/path/to/file"'), ['/path/to/file']);
++  assert.deepStrictEqual(getParseCli('"../path/to/file"'), ['../path/to/file']);
++  assert.deepStrictEqual(getParseCli('"./path/to/file"'), ['./path/to/file']);
++  assert.deepStrictEqual(getParseCli('"/wrong/file/test<>b"'), []);
++
++  // REST API (no extension)
++  assert.deepStrictEqual(getParseCli('"api/user"'), ['api/user']);
++  assert.deepStrictEqual(getParseCli('"v1/create"'), ['v1/create']);
++  assert.deepStrictEqual(getParseCli('"api/v1/user/2"'), ['api/v1/user/2']);
++  assert.deepStrictEqual(getParseCli('"api/v1/search?text=Test Hello"'), [
++    'api/v1/search?text=Test Hello',
++  ]);
++
++  assert.deepStrictEqual(getParseCli('"test_1.json"'), ['test_1.json']);
++  assert.deepStrictEqual(getParseCli('"test2.aspx?arg1=tmp1+tmp2&arg2=tmp3"'), [
++    'test2.aspx?arg1=tmp1+tmp2&arg2=tmp3',
++  ]);
++  assert.deepStrictEqual(getParseCli('"addUser.action"'), ['addUser.action']);
++  assert.deepStrictEqual(getParseCli('"main.js"'), ['main.js']);
++  assert.deepStrictEqual(getParseCli('"index.html"'), ['index.html']);
++  assert.deepStrictEqual(getParseCli('"robots.txt"'), ['robots.txt']);
++  assert.deepStrictEqual(getParseCli('"users.xml"'), ['users.xml']);
++  assert.deepStrictEqual(getParseCli('"UserModel.name"'), []);
++
++  assert.deepStrictEqual(getParseCli('"app/admin/admin.controller.js"'), [
++    'app/admin/admin.controller.js',
++  ]);
++  assert.deepStrictEqual(getParseCli('"services/customer.services.js"'), [
++    'services/customer.services.js',
++  ]);
++});
++
++test('test_parser_cli_multi', () => {
++  assert.deepStrictEqual(
++    new Set(getParseCli('href="http://example.com";href="/api/create.php"')),
++    new Set(['http://example.com', '/api/create.php'])
++  );
++});
++
++test('test_parser_unique', () => {
++  // Should return only unique link
++  assert.deepStrictEqual(
++    getParseCli('href="http://example.com";document.window.location="http://example.com"'),
++    ['http://example.com']
++  );
++  assert.deepStrictEqual(
++    new Set(
++      getParseCli('href="http://example.com";<img src="http://example.com">;href="/api/create.php"')
++    ),
++    new Set(['http://example.com', '/api/create.php'])
++  );
++});
+diff --git a/test/port.test.js b/test/port.test.js
+new file mode 100644
+index 0000000..718624b
+--- /dev/null
++++ b/test/port.test.js
+@@ -0,0 +1,208 @@
++'use strict';
++
++const test = require('node:test');
++const assert = require('node:assert');
++const fs = require('node:fs');
++const os = require('node:os');
++const path = require('node:path');
++
++const { htmlEscape, asciiIgnore, Template } = require('../src/pyhtml');
++const { verboseToPattern } = require('../src/regex');
++const { getContext } = require('../src/parser');
++const { checkUrl } = require('../src/output');
++const { glob } = require('../src/pyglob');
++const { fromstring } = require('../src/xml');
++const { unquote, fileUrlToPath, parseFtpUrl } = require('../src/pyurl');
++const { parseArgs, ArgumentError } = require('../src/args');
++
++test('htmlEscape matches html.escape', () => {
++  assert.strictEqual(htmlEscape('<a href="x">&</a>'), '&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;');
++  assert.strictEqual(htmlEscape("it's"), 'it&#x27;s');
++  assert.strictEqual(htmlEscape('&<>', false), '&amp;&lt;&gt;');
++  assert.strictEqual(htmlEscape('&amp;'), '&amp;amp;');
++});
++
++test('asciiIgnore drops non-ASCII including astral pairs', () => {
++  assert.strictEqual(asciiIgnore('caf\u00e9/x.php'), 'caf/x.php');
++  assert.strictEqual(asciiIgnore('a\u{1f600}b'), 'ab');
++  assert.strictEqual(asciiIgnore('plain'), 'plain');
++});
++
++test('Template substitution forms', () => {
++  assert.strictEqual(new Template('[$content]').substitute({ content: 'X' }), '[X]');
++  assert.strictEqual(new Template('[${content}]').substitute({ content: 'X' }), '[X]');
++  assert.strictEqual(new Template('$$content').substitute({ content: 'X' }), '$content');
++  assert.throws(() => new Template('$missing').substitute({}), /KeyError/);
++  assert.throws(() => new Template('$ bad').substitute({}), /Invalid placeholder/);
++  assert.strictEqual(new Template('$missing').safeSubstitute({}), '$missing');
++});
++
++test('verboseToPattern strips comments but keeps class contents', () => {
++  assert.strictEqual(verboseToPattern('a b  # comment\nc'), 'abc');
++  assert.strictEqual(verboseToPattern('[a b]'), '[a b]');
++  assert.strictEqual(verboseToPattern('[a#b] # drop'), '[a#b]');
++  assert.strictEqual(verboseToPattern('a\\ b'), 'a\\ b');
++  assert.strictEqual(verboseToPattern('a\\#b # drop'), 'a\\#b');
++});
++
++test('getContext reproduces upstream slicing quirks', () => {
++  // A match on a later line yields the whole line.
++  assert.deepStrictEqual(getContext([['L', 6, 11]], 'line1\nMATCH\nline3'), [
++    { link: 'L', context: 'MATCH' },
++  ]);
++  // On the very first line upstream still skips one delimiter width, so the
++  // leading character is dropped.
++  assert.deepStrictEqual(getContext([['L', 0, 5]], 'MATCH\nline2'), [
++    { link: 'L', context: 'ATCH' },
++  ]);
++  // A match ending exactly at the end of the content raises, as CPython does.
++  assert.throws(() => getContext([['L', 6, 11]], 'line1\nMATCH'), {
++    name: 'IndexError',
++    message: 'string index out of range',
++  });
++  assert.deepStrictEqual(getContext([['L', 6, 11]], 'line1\nMATCH\nline3', 1), [
++    { link: 'L', context: '\nMATCH' },
++  ]);
++});
++
++test('checkUrl filters and resolves like upstream', () => {
++  const args = { input: 'https://example.com' };
++  assert.strictEqual(checkUrl('/static/app.js', args), 'https://example.com/static/app.js');
++  assert.strictEqual(checkUrl('static/app.js', args), 'https://example.com/static/app.js');
++  assert.strictEqual(checkUrl('//cdn.example.org/a.js', args), 'https://cdn.example.org/a.js');
++  assert.strictEqual(checkUrl('http://other.example/a.js', args), 'http://other.example/a.js');
++  assert.strictEqual(checkUrl('/node_modules/x/a.js', args), false);
++  assert.strictEqual(checkUrl('/vendor/jquery.js', args), false);
++  assert.strictEqual(checkUrl('/api/users', args), false);
++  assert.strictEqual(checkUrl('/style.css', args), false);
++});
++
++test('glob follows CPython semantics', () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lf-glob-'));
++  fs.writeFileSync(path.join(dir, 'a.js'), '');
++  fs.writeFileSync(path.join(dir, 'b.js'), '');
++  fs.writeFileSync(path.join(dir, 'c.txt'), '');
++  fs.writeFileSync(path.join(dir, '.hidden.js'), '');
++  fs.mkdirSync(path.join(dir, 'sub'));
++  fs.writeFileSync(path.join(dir, 'sub', 'd.js'), '');
++
++  const flat = glob(path.join(dir, '*.js')).sort();
++  assert.deepStrictEqual(flat, [path.join(dir, 'a.js'), path.join(dir, 'b.js')]);
++
++  assert.deepStrictEqual(glob(path.join(dir, '*', '*.js')), [path.join(dir, 'sub', 'd.js')]);
++  assert.deepStrictEqual(glob(path.join(dir, '*.nomatch')), []);
++  assert.deepStrictEqual(glob(path.join(dir, '.*.js')), [path.join(dir, '.hidden.js')]);
++  assert.deepStrictEqual(glob(path.join(dir, 'a.js')), [path.join(dir, 'a.js')]);
++  assert.deepStrictEqual(glob(path.join(dir, '?.js')).sort(), [
++    path.join(dir, 'a.js'),
++    path.join(dir, 'b.js'),
++  ]);
++
++  fs.rmSync(dir, { recursive: true, force: true });
++});
++
++test('xml parser handles the Burp document shape', () => {
++  const doc = `<?xml version="1.0"?>
++<!DOCTYPE items [
++<!ELEMENT items (item*)>
++<!ATTLIST items burpVersion CDATA "">
++]>
++<!-- a comment with <brackets> -->
++<items burpVersion="2023.1">
++  <item>
++    <url><![CDATA[https://example.com/a.js?x=1&y=2]]></url>
++    <response base64="true">QUJD</response>
++    <empty/>
++    <comment>a &amp; b &lt;c&gt; &#65;</comment>
++  </item>
++</items>`;
++
++  const root = fromstring(doc);
++  assert.strictEqual(root.tag, 'items');
++  assert.strictEqual(root.attrib.burpVersion, '2023.1');
++
++  const items = [...root];
++  assert.strictEqual(items.length, 1);
++
++  const item = items[0];
++  assert.strictEqual(item.find('url').text, 'https://example.com/a.js?x=1&y=2');
++  assert.strictEqual(item.find('response').text, 'QUJD');
++  assert.strictEqual(item.find('response').attrib.base64, 'true');
++  assert.strictEqual(item.find('empty').text, null);
++  assert.strictEqual(item.find('comment').text, 'a & b <c> A');
++  assert.strictEqual(item.find('nope'), null);
++
++  assert.strictEqual(
++    Buffer.from(item.find('response').text, 'base64').toString('utf8'),
++    'ABC'
++  );
++});
++
++test('xml parser rejects malformed documents as expat does', () => {
++  assert.throws(() => fromstring('var x = 1;'), { message: 'syntax error: line 1, column 0' });
++  assert.throws(() => fromstring('<a><b></a>'), { message: 'mismatched tag: line 1, column 8' });
++  assert.throws(() => fromstring('<a>'), { message: 'no element found: line 1, column 3' });
++});
++
++test('pyurl helpers match urllib', () => {
++  assert.strictEqual(unquote('/a%20b/c'), '/a b/c');
++  assert.strictEqual(unquote('/a%zzb'), '/a%zzb');
++  assert.strictEqual(unquote('/caf%C3%A9'), '/caf\u00e9');
++  assert.strictEqual(unquote('/plain'), '/plain');
++
++  assert.strictEqual(fileUrlToPath('file:///tmp/a%20b.js'), '/tmp/a b.js');
++  assert.strictEqual(fileUrlToPath('file://localhost/tmp/x.js'), '/tmp/x.js');
++  assert.throws(() => fileUrlToPath('file://elsewhere/tmp/x.js'), /localhost/);
++
++  assert.deepStrictEqual(parseFtpUrl('ftp://host.example/pub/dir/app.js'), {
++    host: 'host.example',
++    port: 21,
++    user: '',
++    passwd: '',
++    dirs: ['pub', 'dir'],
++    file: 'app.js',
++  });
++  assert.deepStrictEqual(parseFtpUrl('ftp://u:p@host.example:2121/app.js;type=i'), {
++    host: 'host.example',
++    port: 2121,
++    user: 'u',
++    passwd: 'p',
++    dirs: [],
++    file: 'app.js',
++  });
++});
++
++test('parseArgs defaults and conversions', () => {
++  const parsed = parseArgs(['-i', 'x.js'], 'linkfinder.js');
++  assert.deepStrictEqual(parsed, {
++    domain: false,
++    input: 'x.js',
++    output: 'output.html',
++    regex: null,
++    burp: false,
++    cookies: '',
++    timeout: 10,
++  });
++
++  assert.strictEqual(parseArgs(['-i', 'x', '-t', '30'], 'p').timeout, 30);
++  assert.strictEqual(parseArgs(['--input=x', '--output=cli'], 'p').output, 'cli');
++  assert.strictEqual(parseArgs(['-ix'], 'p').input, 'x');
++  assert.strictEqual(parseArgs(['-db', '-i', 'x'], 'p').burp, true);
++  assert.strictEqual(parseArgs(['-db', '-i', 'x'], 'p').domain, true);
++  assert.strictEqual(parseArgs(['--inp', 'x'], 'p').input, 'x');
++  assert.deepStrictEqual(parseArgs(['-h'], 'p'), { help: true });
++});
++
++test('parseArgs errors match argparse wording', () => {
++  assert.throws(() => parseArgs([], 'p'), (error) => {
++    assert.ok(error instanceof ArgumentError);
++    assert.strictEqual(error.message, 'the following arguments are required: -i/--input');
++    return true;
++  });
++  assert.throws(
++    () => parseArgs(['-i', 'x', '-t', 'abc'], 'p'),
++    /argument -t\/--timeout: invalid int value: 'abc'/
++  );
++  assert.throws(() => parseArgs(['-i', 'x', '--nope'], 'p'), /unrecognized arguments: --nope/);
++  assert.throws(() => parseArgs(['-i'], 'p'), /argument -i\/--input: expected one argument/);
++});
+diff --git a/test/transport.test.js b/test/transport.test.js
+new file mode 100644
+index 0000000..5da9e24
+--- /dev/null
++++ b/test/transport.test.js
+@@ -0,0 +1,263 @@
++'use strict';
++
++const test = require('node:test');
++const assert = require('node:assert');
++const http = require('node:http');
++const net = require('node:net');
++const zlib = require('node:zlib');
++const fs = require('node:fs');
++const os = require('node:os');
++const path = require('node:path');
++
++const { sendRequest, openUrl, USER_AGENT, ACCEPT } = require('../src/request');
++
++function listen(server) {
++  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
++}
++
++function close(server) {
++  return new Promise((resolve) => server.close(resolve));
++}
++
++/*
++ * A passive-mode FTP server implementing the exact command sequence
++ * src/ftp.js issues: greeting, USER/PASS, TYPE I, CWD per path component,
++ * PASV, RETR, then the 226 transfer reply. Written here rather than pulled
++ * from a package so the test pins the protocol the client actually speaks.
++ */
++function createFtpServer(files) {
++  const dataServers = [];
++
++  const server = net.createServer((control) => {
++    let cwd = '';
++    control.write('220 test ftp\r\n');
++
++    let buffer = '';
++    control.on('data', async (chunk) => {
++      buffer += chunk.toString('latin1');
++      let newline;
++      while ((newline = buffer.indexOf('\n')) !== -1) {
++        const line = buffer.slice(0, newline).replace(/\r$/, '');
++        buffer = buffer.slice(newline + 1);
++        const [verb, ...rest] = line.split(' ');
++        const argument = rest.join(' ');
++
++        if (verb === 'USER') control.write('331 need password\r\n');
++        else if (verb === 'PASS') control.write('230 logged in\r\n');
++        else if (verb === 'TYPE') control.write('200 type set\r\n');
++        else if (verb === 'CWD') {
++          cwd = cwd ? `${cwd}/${argument}` : argument;
++          control.write('250 cwd ok\r\n');
++        } else if (verb === 'PASV') {
++          const dataServer = net.createServer();
++          dataServers.push(dataServer);
++          const port = await listen(dataServer);
++          dataServer.once('connection', (socket) => {
++            control.once('retr', (name) => {
++              const key = cwd ? `${cwd}/${name}` : name;
++              const body = files[key];
++              if (body === undefined) {
++                control.write('550 no such file\r\n');
++                socket.destroy();
++                return;
++              }
++              control.write('150 opening data connection\r\n');
++              socket.end(body, () => control.write('226 transfer complete\r\n'));
++            });
++          });
++          control.write(`227 entering passive mode (127,0,0,1,${port >> 8},${port & 255})\r\n`);
++        } else if (verb === 'RETR') control.emit('retr', argument);
++        else if (verb === 'QUIT') {
++          control.write('221 bye\r\n');
++          control.end();
++        } else control.write('502 not implemented\r\n');
++      }
++    });
++    control.on('error', () => {});
++  });
++
++  server.closeAll = async () => {
++    for (const dataServer of dataServers) await close(dataServer);
++    await close(server);
++  };
++  return server;
++}
++
++test('sendRequest sends the request headers the original sends', async () => {
++  let seen = null;
++  const server = http.createServer((req, res) => {
++    seen = req.headers;
++    res.end('var a = "/api/seen";');
++  });
++  const port = await listen(server);
++
++  try {
++    const body = await sendRequest(`http://127.0.0.1:${port}/x.js`, { cookies: 'sess=abc' });
++
++    assert.strictEqual(body, 'var a = "/api/seen";');
++    assert.strictEqual(seen['user-agent'], USER_AGENT);
++    assert.strictEqual(seen.accept, ACCEPT);
++    assert.strictEqual(seen['accept-language'], 'en-US,en;q=0.8');
++    assert.strictEqual(seen['accept-encoding'], 'gzip');
++    assert.strictEqual(seen.cookie, 'sess=abc');
++    assert.strictEqual(seen.connection, 'close');
++    assert.match(seen['user-agent'], /x64\)\s{9}AppleWebKit/);
++    assert.match(seen.accept, /text\/html,\s{8}application\/xhtml/);
++  } finally {
++    await close(server);
++  }
++});
++
++test('sendRequest decodes every content encoding the original handles', async () => {
++  const payload = 'var a = "/api/encoded";';
++  const server = http.createServer((req, res) => {
++    if (req.url === '/gzip.js') {
++      res.setHeader('Content-Encoding', 'gzip');
++      res.end(zlib.gzipSync(payload));
++    } else if (req.url === '/deflate.js') {
++      res.setHeader('Content-Encoding', 'deflate');
++      res.end(zlib.deflateSync(payload));
++    } else if (req.url === '/deflate-raw.js') {
++      res.setHeader('Content-Encoding', 'deflate');
++      res.end(zlib.deflateRawSync(payload));
++    } else {
++      res.end(payload);
++    }
++  });
++  const port = await listen(server);
++  const base = `http://127.0.0.1:${port}`;
++
++  try {
++    assert.strictEqual(await sendRequest(`${base}/plain.js`), payload);
++    assert.strictEqual(await sendRequest(`${base}/gzip.js`), payload);
++    assert.strictEqual(await sendRequest(`${base}/deflate.js`), payload);
++    assert.strictEqual(await sendRequest(`${base}/deflate-raw.js`), payload);
++  } finally {
++    await close(server);
++  }
++});
++
++test('sendRequest follows redirects and surfaces HTTP errors', async () => {
++  let hops = 0;
++  const server = http.createServer((req, res) => {
++    if (req.url === '/start.js') {
++      hops += 1;
++      res.writeHead(302, { Location: '/end.js' });
++      res.end();
++    } else if (req.url === '/end.js') {
++      res.end('var a = "/api/redirected";');
++    } else if (req.url === '/loop.js') {
++      res.writeHead(301, { Location: '/loop.js' });
++      res.end();
++    } else {
++      res.writeHead(404, 'Not Found');
++      res.end('missing');
++    }
++  });
++  const port = await listen(server);
++  const base = `http://127.0.0.1:${port}`;
++
++  try {
++    assert.strictEqual(await sendRequest(`${base}/start.js`), 'var a = "/api/redirected";');
++    assert.strictEqual(hops, 1);
++
++    await assert.rejects(() => sendRequest(`${base}/gone.js`), /HTTP Error 404/);
++    await assert.rejects(() => sendRequest(`${base}/loop.js`), /redirect count exceeded/);
++  } finally {
++    await close(server);
++  }
++});
++
++test('sendRequest retries a failed open exactly once', async () => {
++  let attempts = 0;
++  const server = http.createServer((req, res) => {
++    attempts += 1;
++    if (attempts === 1) {
++      req.socket.destroy();
++      return;
++    }
++    res.end('var a = "/api/second-try";');
++  });
++  const port = await listen(server);
++
++  try {
++    assert.strictEqual(await sendRequest(`http://127.0.0.1:${port}/x.js`), 'var a = "/api/second-try";');
++    assert.strictEqual(attempts, 2);
++  } finally {
++    await close(server);
++  }
++
++  const dead = http.createServer((req) => req.socket.destroy());
++  const deadPort = await listen(dead);
++  try {
++    await assert.rejects(() => sendRequest(`http://127.0.0.1:${deadPort}/x.js`));
++  } finally {
++    await close(dead);
++  }
++});
++
++test('sendRequest times out and gives up', async () => {
++  const server = http.createServer(() => {});
++  const port = await listen(server);
++
++  try {
++    await assert.rejects(
++      () => sendRequest(`http://127.0.0.1:${port}/slow.js`, { timeout: 0.25 }),
++      /timed out/
++    );
++  } finally {
++    server.closeAllConnections();
++    await close(server);
++  }
++});
++
++test('openUrl reads file:// and rejects the schemes urlopen rejects', async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lf-transport-'));
++  const file = path.join(dir, 'local.js');
++  fs.writeFileSync(file, 'var a = "/api/local";');
++
++  try {
++    assert.strictEqual(await sendRequest(`file://${file}`), 'var a = "/api/local";');
++
++    const opened = await openUrl(`file://${file}`, '', 10);
++    assert.deepStrictEqual(opened.headers, {});
++    assert.strictEqual((await opened.read()).toString('utf8'), 'var a = "/api/local";');
++
++    await assert.rejects(
++      () => sendRequest(`ftps://example.com/x.js`),
++      /<urlopen error unknown url type: ftps>/
++    );
++    await assert.rejects(
++      () => sendRequest(`gopher://example.com/x.js`),
++      /<urlopen error unknown url type: gopher>/
++    );
++    await assert.rejects(() => sendRequest(`file://${path.join(dir, 'nope.js')}`));
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('sendRequest retrieves a file over ftp://', async () => {
++  const server = createFtpServer({
++    'pub/app.js': 'var a = "/api/ftp";',
++    'top.js': 'var b = "/api/ftp-root";',
++  });
++  const port = await listen(server);
++
++  try {
++    assert.strictEqual(
++      await sendRequest(`ftp://127.0.0.1:${port}/pub/app.js`),
++      'var a = "/api/ftp";'
++    );
++    assert.strictEqual(
++      await sendRequest(`ftp://anonymous@127.0.0.1:${port}/top.js`),
++      'var b = "/api/ftp-root";'
++    );
++    await assert.rejects(
++      () => sendRequest(`ftp://127.0.0.1:${port}/pub/missing.js`),
++      /RETR missing\.js failed/
++    );
++  } finally {
++    await server.closeAll();
++  }
++});
+diff --git a/test_parser.py b/test_parser.py
+deleted file mode 100644
+index f19f38f..0000000
+--- a/test_parser.py
++++ /dev/null
+@@ -1,65 +0,0 @@
+-#!/usr/bin/env python
+-# -*- coding: utf-8 -*-
+-
+-import pytest
+-from linkfinder import regex_str, parser_file
+-
+-# Imitate cli_output function
+-def get_parse_cli(str):
+-    endpoints = parser_file(str, regex_str, mode=0)
+-    ret = []
+-    for endpoint in endpoints:
+-        ret.append(endpoint["link"])
+-    return ret
+-
+-def test_parser_cli():
+-    assert get_parse_cli("\"http://example.com\"") == ["http://example.com"]
+-    assert get_parse_cli("\"smb://example.com\"") == ["smb://example.com"]
+-    assert get_parse_cli("\"https://www.example.co.us\"") == ["https://www.example.co.us"]
+-
+-    assert get_parse_cli("\"/path/to/file\"") == ["/path/to/file"]
+-    assert get_parse_cli("\"../path/to/file\"") == ["../path/to/file"]
+-    assert get_parse_cli("\"./path/to/file\"") == ["./path/to/file"]
+-    assert get_parse_cli("\"/user/create.action?user=Test\"") == ["/user/create.action?user=Test"]
+-    assert get_parse_cli("\"/api/create.php?user=test&pass=test#home\"") == ["/api/create.php?user=test&pass=test#home"]
+-    assert get_parse_cli("\"/wrong/file/test<>b\"") == []
+-
+-    assert get_parse_cli("\"api/create.php\"") == ["api/create.php"]
+-    assert get_parse_cli("\"api/create.php?user=test\"") == ["api/create.php?user=test"]
+-    assert get_parse_cli("\"api/create.php?user=test&pass=test\"") == ["api/create.php?user=test&pass=test"]
+-    assert get_parse_cli("\"api/create.php?user=test#home\"") == ["api/create.php?user=test#home"]
+-    assert get_parse_cli("\"user/create.action?user=Test\"") == ["user/create.action?user=Test"]
+-    assert get_parse_cli("\"user/create.notaext?user=Test\"") == []
+-
+-    assert get_parse_cli("\"/path/to/file\"") == ["/path/to/file"]
+-    assert get_parse_cli("\"../path/to/file\"") == ["../path/to/file"]
+-    assert get_parse_cli("\"./path/to/file\"") == ["./path/to/file"]
+-    assert get_parse_cli("\"/wrong/file/test<>b\"") == []
+-
+-    # REST API (no extension)
+-    assert get_parse_cli("\"api/user\"") == ["api/user"]
+-    assert get_parse_cli("\"v1/create\"") == ["v1/create"]
+-    assert get_parse_cli("\"api/v1/user/2\"") == ["api/v1/user/2"]
+-    assert get_parse_cli("\"api/v1/search?text=Test Hello\"") == ["api/v1/search?text=Test Hello"]
+-
+-    assert get_parse_cli("\"test_1.json\"") == ["test_1.json"]
+-    assert get_parse_cli("\"test2.aspx?arg1=tmp1+tmp2&arg2=tmp3\"") == ["test2.aspx?arg1=tmp1+tmp2&arg2=tmp3"]
+-    assert get_parse_cli("\"addUser.action\"") == ["addUser.action"]
+-    assert get_parse_cli("\"main.js\"") == ["main.js"]
+-    assert get_parse_cli("\"index.html\"") == ["index.html"]
+-    assert get_parse_cli("\"robots.txt\"") == ["robots.txt"]
+-    assert get_parse_cli("\"users.xml\"") == ["users.xml"]
+-    assert get_parse_cli("\"UserModel.name\"") == []
+-
+-    assert get_parse_cli("\"app/admin/admin.controller.js\"") == ["app/admin/admin.controller.js"]
+-    assert get_parse_cli("\"services/customer.services.js\"") == ["services/customer.services.js"]
+-
+-def test_parser_cli_multi():
+-    assert set(get_parse_cli("href=\"http://example.com\";href=\"/api/create.php\"")) == set(["http://example.com", "/api/create.php"])
+-
+-def test_parser_unique():
+-    '''
+-    Should return only unique link
+-    '''
+-    assert get_parse_cli("href=\"http://example.com\";document.window.location=\"http://example.com\"") == ["http://example.com"]
+-    assert set(get_parse_cli("href=\"http://example.com\";<img src=\"http://example.com\">;href=\"/api/create.php\"")) == set(["http://example.com", "/api/create.php"])

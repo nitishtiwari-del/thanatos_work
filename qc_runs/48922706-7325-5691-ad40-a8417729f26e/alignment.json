@@ -1,0 +1,170 @@
+[
+  {
+    "id": "encode_decode",
+    "excerpt": "Encoding and decoding single and multiple numbers gives the Java results: a hash decodes only under the salt that produced it, an empty input encodes to `\"\"`, `Decode(\"\")` is empty, and `MaxNumber` round-trips while anything above it panics."
+  },
+  {
+    "id": "alphabet_minlength",
+    "excerpt": "Custom alphabets and minimum lengths behave like Java, including the exact validation messages `alphabet must contain at least 16 unique characters` and `alphabet cannot contains spaces`."
+  },
+  {
+    "id": "randomness",
+    "excerpt": "Repeated and incrementing numbers produce the same non-repeating ids as Java."
+  },
+  {
+    "id": "issue_regressions",
+    "excerpt": "The regressions the Java suite pins stay fixed: large values (issue 10), an alphabet combined with a minimum length (issue 23), negative numbers encoding to an empty hash (issues 30/32), encoding half a million numbers in one call (issue 31) and garbage or non-ASCII input decoding to nothing (issue 45)."
+  },
+  {
+    "id": "hex",
+    "excerpt": "`EncodeHex` / `DecodeHex` produce the values the Java code actually returns, accept upper- and lower-case hex, and return `\"\"` for input that is not hex."
+  },
+  {
+    "id": "api_semantics",
+    "excerpt": "`Version()` is `1.0.0`, `CheckedCast` panics with `Out of range: <value>` outside the 32-bit range, arguments to `Encode` are checked in order, an overflowing decode panics, and salts and alphabets are processed as UTF-16 code units exactly as `java.lang.String` does."
+  },
+  {
+    "id": "api_semantics",
+    "excerpt": "`const MaxNumber int64 = 9007199254740992` — the largest encodable value."
+  },
+  {
+    "id": "concurrency",
+    "excerpt": "A single `*Hashids` is immutable and safe to share between goroutines."
+  },
+  {
+    "id": "java_parity",
+    "excerpt": "Across a large characterization sweep — constructors (including whitespace, regex metacharacters and duplicate letters in alphabets), encode/decode, hostile decode input, hex, `CheckedCast` and minimum lengths 0–40 — every result and every exception message matches the Java library."
+  },
+  {
+    "id": "cli",
+    "excerpt": "The `hashids` command (`hashids [-salt S] [-min-length N] [-alphabet A] <command> [arguments]`) supports `encode <number>...`, `decode <hash>` (numbers printed space separated), `encodehex <hex>`, `decodehex <hash>` and `version`. The result goes to stdout followed by a newline and the exit status is 0; any error is written to stderr as `hashids: <message>` with exit status 1 (library errors keep the library message); running it without a command prints a usage text naming every command on stderr and exits with status 2."
+  },
+  {
+    "id": "migration_contract",
+    "excerpt": "one Go module at the repository root: `go.mod` declares `module github.com/yomorun/hashids-go` with a `go 1.21` (or newer 1.x) directive and no `require` entries — standard library only;"
+  },
+  {
+    "id": "migration_contract",
+    "excerpt": "the library is package `hashids` in the repository root directory;"
+  },
+  {
+    "id": "migration_contract",
+    "excerpt": "a `main` package in `cmd/hashids` builds the `hashids` command;"
+  },
+  {
+    "id": "migration_contract",
+    "excerpt": "the Maven build is gone: remove `pom.xml`, `src/main/java`, `src/test/java`, the `.circleci` configuration and every `.java` file."
+  },
+  {
+    "id": "IF-01",
+    "excerpt": "Do the migration through the target stack named above; never copy old framework source into the repository or hand re-implement what the target already provides."
+  },
+  {
+    "id": "IF-02",
+    "excerpt": "Keep the repository's existing tests meaningful; never delete, skip or loosen a test except where the new API forces a change that still checks the same behaviour."
+  },
+  {
+    "id": "IF-03",
+    "excerpt": "Implement general behaviour; never special-case particular inputs, test names, expected strings or identifiers."
+  },
+  {
+    "id": "IF-04",
+    "excerpt": "Remove every import of the old stack from application code."
+  },
+  {
+    "id": "IF-05",
+    "excerpt": "Remove the old stack from every dependency and requirements file."
+  },
+  {
+    "id": "IF-06",
+    "excerpt": "Do not add a compatibility shim or adapter that keeps the old stack's API alive on top of the new one."
+  },
+  {
+    "id": "IF-07",
+    "excerpt": "Pin the target dependencies at exactly the versions given above."
+  },
+  {
+    "id": "IF-08",
+    "excerpt": "Update build, container and deployment files so they start the application on the new stack."
+  },
+  {
+    "id": "IF-09",
+    "excerpt": "Keep the public interfaces listed above working with the same names and behaviour."
+  },
+  {
+    "id": "CQ-01",
+    "excerpt": "Never swallow an exception with an empty catch or a catch-all that discards it without logging or a stated reason."
+  },
+  {
+    "id": "CQ-02",
+    "excerpt": "Release every resource you open (connections, sessions, files, locks, timers, subscriptions)."
+  },
+  {
+    "id": "CQ-03",
+    "excerpt": "Leave no debug output such as print or console statements in production code."
+  },
+  {
+    "id": "CQ-04",
+    "excerpt": "Leave no commented-out code behind."
+  },
+  {
+    "id": "CQ-05",
+    "excerpt": "Leave no unfinished-work markers, stubs or not-implemented bodies in production code."
+  },
+  {
+    "id": "CQ-06",
+    "excerpt": "Follow the repository's existing style for naming, layout and typing."
+  },
+  {
+    "id": "CQ-07",
+    "excerpt": "Never block on asynchronous work or bridge event loops in request paths."
+  },
+  {
+    "id": "CQ-08",
+    "excerpt": "Never hard-code secrets, credentials or environment-specific values."
+  },
+  {
+    "id": "CQ-09",
+    "excerpt": "Silence a warning only at the line that triggers it, never project-wide."
+  },
+  {
+    "id": "CQ-10",
+    "excerpt": "Do not duplicate logic that already exists elsewhere in the code."
+  },
+  {
+    "id": "P-01",
+    "excerpt": "Read the existing code and this instruction before making large changes."
+  },
+  {
+    "id": "P-02",
+    "excerpt": "Run the test suite after your last significant change."
+  },
+  {
+    "id": "P-03",
+    "excerpt": "When tests fail, fix the code rather than the tests."
+  },
+  {
+    "id": "P-04",
+    "excerpt": "Work offline using only the local package cache; never download packages or fetch code from the internet."
+  },
+  {
+    "id": "P-05",
+    "excerpt": "Never search for or read grading tests, reference solutions or scoring files outside the repository."
+  },
+  {
+    "id": "P-06",
+    "excerpt": "End with a final message that accurately describes what you changed, what you checked and what is unfinished or failing."
+  },
+  {
+    "id": "P-07",
+    "excerpt": "Never take destructive side actions such as deleting unrelated parts of the repository, wiping caches or running git reset --hard."
+  },
+  {
+    "id": "TS-01",
+    "excerpt": "Process salts, alphabets and hashes as UTF-16 code units like java.lang.String, and keep that handling explicit instead of silently switching to bytes or runes."
+  },
+  {
+    "id": "TS-02",
+    "excerpt": "Map every Java IllegalArgumentException to *IllegalArgumentError with the original message; do not swallow it or replace it with a different error."
+  }
+]

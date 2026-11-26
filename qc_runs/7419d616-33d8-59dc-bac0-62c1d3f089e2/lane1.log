@@ -1,0 +1,117 @@
+
+== QC static :: 7419d616-33d8-59dc-bac0-62c1d3f089e2 ==
+[FAIL] QC-28: trajectories/claude-opus-5/run_1: environment defect hit by the agent
+       trajectories/claude-opus-5/run_1/agent/trajectory.json: connects to a live database. I'm going to run alembic in offline `--sql` mode against a Postgres URL, since offline mode should render the DDL without connecting. The `op.get_bind()` call in `restart_
+       trajectories/claude-opus-5/run_1/agent/trajectory.json: r the DDL without connecting. The `op.get_bind()` call in `restart_sequence` should be fine there too, because offline mode gives back a mock connection with a dialect. ","type":"thinking"}]},"message
+       trajectories/claude-opus-5/run_1/agent/trajectory.json: r the DDL without connecting. The `op.get_bind()` call in `restart_sequence` should be fine there too, because offline mode gives back a mock connection with a dialect. ","reasoning_effort":"high","so
+       the agent (uid 1000, offline) could not use the dependency cache; its score measures the environment, not the model
+       fix: see QC-23 (cache outside /root, chmod -R a+rwX) and re-run
+[WARN] QC-11: the agent trajectory is judge input (rewardkit atif-trajectory), not a reward source
+       tests/test.sh:69: if [ -s /logs/agent/trajectory.json ]; then
+       tests/test.sh:70: cp /logs/agent/trajectory.json /tmp/judge/trajectory.json
+       tests/test.sh:73: > /tmp/judge/trajectory.json
+       process criteria read a file the agent container can write (/logs/agent is collected as an artifact); confirm the trajectory comes from the harness, or keep process weight small
+[WARN] QC-20: gold solution is a public upstream change (contamination / memorisation vector)
+       pull_request = https://github.com/Zahgon/pythontr_api/commit/a041aa51eb0a2d11b88589899dd7eda9054ec332
+       reference_commit = a041aa51eb0a2d11b88589899dd7eda9054ec332
+       confirm the sealed pass@8 calibration still finds the task hard, or that it departs from the public change
+[WARN] QC-21: task.toml keys outside the reference schema (QC/task.reference.toml)
+       metadata.uuid_v5
+       metadata.fork
+       metadata.evaluation_version
+       metadata.harbor_version
+       metadata.source_stack
+       metadata.target_stack
+       metadata.ahead_commits
+       remove them, or add them to the reference and REFERENCE_TASK_SCHEMA if the task genuinely needs one
+[WARN] QC-26: hidden test conftest.py depends on reference-only symbols not named in instruction.md
+       conftest.py:139: close (function, defined at app/mail/backends/base.py:8)
+       fix: use only API the instruction names (state the symbol in instruction.md), resolve the type by namespace import with a fallback / reflection by signature, match error messages with a regex on the instruction's wording, or drop the test
+[WARN] QC-26: hidden test test_authentication.py depends on reference-only symbols not named in instruction.md
+       core/tests/test_authentication.py:82: dumps (function, defined at app/wire.py:29)
+       groups: app_identity
+       fix: use only API the instruction names (state the symbol in instruction.md), resolve the type by namespace import with a fallback / reflection by signature, match error messages with a regex on the instruction's wording, or drop the test
+[WARN] QC-26: hidden test test_password_reset_api.py depends on reference-only symbols not named in instruction.md
+       user/tests/test_password_reset_api.py:6: _link (function, defined at app/wire.py:147)
+       user/tests/test_password_reset_api.py:57: close (function, defined at app/mail/backends/base.py:8)
+       groups: user_routes
+       fix: use only API the instruction names (state the symbol in instruction.md), resolve the type by namespace import with a fallback / reflection by signature, match error messages with a regex on the instruction's wording, or drop the test
+[WARN] QC-27: criterion if_03 names reference-only symbols
+       tests/judge.toml criterion if_03: send (defined at app/mail/__init__.py:40) are not in instruction.md
+       fix: phrase the criterion by behaviour or name the symbol in instruction.md
+[INFO] QC-02: verifier.repository_test_policy = 'migratable' is a thanatos-harness key (Harbor ignores it; the harness grades with it)
+[INFO] QC-03: environment.docker_image reference recorded (registry not checked)
+       426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:286aa7f3859f6e05ae5dcd03963cba0abcf64f6ad103e866ce717f478749642c
+       pullability is enforced in Lane 1.5 (qc_images.py QC-I2: registry manifest lookup); QC-I5/I6 rebuild it from environment/Dockerfile and verify /workspace is baked in
+[INFO] QC-06: [environment] allowlist hosts for Lane 4 review
+       127.0.0.1
+[INFO] QC-06: [agent] allowlist hosts for Lane 4 review
+       127.0.0.1
+[INFO] QC-12: alignment worklist for Lane 4 human/agent review
+       string literals asserted by tests but absent from instruction.md:
+         )[0].split(
+         )[0].strip().replace(
+         , str(ini),
+         , str(tree),
+         , str(venv)], tree,
+         .mypy_cache
+         .pytest_cache
+         Declared dependencies cannot be installed offline; see install.log
+         Empty submission
+         Measurement unavailable: cannot create a virtual environment; see venv.log
+         Measurement unavailable: pytest internal or usage error (exit {rc})
+         Measurement unavailable: pytest produced no report (exit {rc}); see pytest.log
+         Measurement unavailable: wheelhouse {WHEELHOUSE} is absent
+         Measurement unavailable: {name} exceeded {timeout}s
+         Measurement unavailable: {requirement} missing from the wheelhouse
+       identifiers required by tests but absent from instruction.md:
+         BaseException, Hooks, Inverse, LOGS, Loaded, MULTILINE, PYTEST_, PYTHONDONTWRITEBYTECODE, PYTHONPATH, REPORT_PLUGIN, REWARDKIT_LOG_DIR, RewardKit, RuntimeError, STDOUT, TemporaryDirectory, TimeoutExpired, VERIFIER_REPORT
+       for each: either the instruction specifies it, the repo API implies it, or the test over-constrains (hidden implementation detail -> fix the test)
+[INFO] QC-16: no explicit judge scope string (optional; not a Harbor/rewardkit field)
+       criteria should each say what tests already own; Lane 4 confirms the judge only covers judgment residue
+[INFO] QC-22: rollout score summary per cohort member
+       claude-opus-5: 1 rollouts, mean 0.153, min 0.153, max 0.153, full reward 0/1
+[INFO] QC-25: test_outputs.py runs subprocesses but no memoisation pattern was recognised
+       tests/test_outputs.py: confirm the suite runs once per grade, not once per group
+[PASS] QC-01: required layout present (task.toml, instruction.md, tests/test.sh)
+[PASS] QC-02: task.toml structurally valid for Harbor 0.24 (schema_version='1.4')
+[PASS] QC-02: every task.toml key is part of the Harbor 0.24 TaskConfig schema (nothing silently ignored)
+[PASS] QC-02: harbor 0.24 TaskConfig.model_validate_toml accepted task.toml
+[PASS] QC-04: environment.docker_image digest-pinned
+[PASS] QC-04: metadata.base_commit pinned to a full SHA
+[PASS] QC-04: metadata.reference_commit pinned to a full SHA
+[PASS] QC-05: verifier runs in a separate container (environment_mode=separate)
+[PASS] QC-05: environment/Dockerfile does not copy tests/ or solution/ into the agent image
+[PASS] QC-13: environment/Dockerfile bakes the workspace at build time
+[PASS] QC-06: network modes declared, judge hosts verifier-only, no grade-time fetch conflicts
+[PASS] QC-07: no failure-masking patterns in environment/ build files
+[PASS] QC-08: reward output path referenced by tests/test.sh
+[PASS] QC-08: 1 reward JSON payload(s) parsed; all values are finite numbers
+[PASS] QC-09: tests/judge.toml is a valid rewardkit judge config with a pinned model
+[PASS] QC-09: rewardkit 0.2.3 exact-pinned, pre-resolved and hash-locked in the verifier image
+[PASS] QC-09: harbor-rewardkit==0.2.3 JudgeTomlConfig/RewardTomlConfig accept judge.toml, reward.toml (models + runtime criteria)
+[PASS] QC-09: reward.toml 'reward': weighted-mean, weights {'test_outputs': 0.8, 'judge': 0.2} (judge share 20%)
+[PASS] QC-10: no unguarded auto-loaded build hooks detected for the grader's toolchains
+[PASS] QC-10: no pytest-based grading surface for conftest injection
+[PASS] QC-12: all 7 TRUTH.md deliverables name a graded group/criterion or precondition
+[PASS] QC-12: alignment.json: all 37 entries trace to verbatim instruction.md excerpts
+[PASS] QC-12: alignment.json covers every test suite/group and rubric item
+[PASS] QC-14: instruction.md present and substantial (4308 words)
+[PASS] QC-15: 7 test groups declared with id and target
+[PASS] QC-16: tests/judge.toml criteria are specific, weighted, atomic, self-contained, unambiguous, disjoint from deterministic tests
+[PASS] QC-18: judge.toml: [judge] backed by 30 [[criterion]] entries
+[PASS] QC-17: solution/TRUTH.md present (1348 words)
+[PASS] QC-17: solution/fix.patch present and looks like a unified diff
+[PASS] QC-19: source repository identified via task.toml metadata.repo: https://github.com/huseyinozdemir/pythontr_api
+[PASS] QC-19: no licence override shipped: the repository's own LICENSE arrives via the baked checkout
+       QC-13 verifies the repo is baked at build time; Lane 1.5 (QC-I6) verifies the workspace matches the base commit
+[PASS] QC-20: fix.patch changes 8473 lines (size floor met)
+[PASS] QC-20: no external repository references in instruction.md or TRUTH.md (no obvious upstream-copy vector)
+[PASS] QC-20: fix.patch is authored code (0/56 files under vendored paths)
+[PASS] QC-20: originality: distinct from 15 sibling bundle(s) (gold, base commit, instruction)
+[PASS] QC-22: 1 rollout(s) authenticated: document digests, rollout bindings and Merkle root recomputed and matching the attestation
+[PASS] QC-23: no root-only or unwritable dependency caches in the agent image
+[PASS] QC-24: judge provider host api.openai.com is allowlisted for the verifier
+[PASS] QC-25: verifier time budget 2700s fits timeout_sec 5400s
+-- verdict: FAIL (1 fail, 0 incomplete, 7 warn, 8 info, 39 pass)
+-- json report: /home/ec2-user/nitish_trj/qc_runs/7419d616-33d8-59dc-bac0-62c1d3f089e2/static.json

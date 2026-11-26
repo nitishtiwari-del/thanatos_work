@@ -1,0 +1,63 @@
+schema_version = "1.4"
+
+[task]
+name = "simonw/sqlite-utils-python-to-rust"
+version = "1.0.0"
+description = "Rewrite the sqlite-utils 3.39.1 command-line tool from Python to Rust (rusqlite 0.40.2, bundled SQLite 3.53.2): every command, option, output format and table format of the CLI apart from the Python-code and extension features, byte-for-byte identical standard output, standard error, exit status and resulting database contents to the original on generated cases, help pages and usage errors included, with the Python package, packaging and tests replaced by a Cargo package, Rust tests and Cargo-based tooling."
+authors = [{ name = "Priyanshu Shroti", email = "priyanshu.shroti@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "python", "rust", "sqlite", "cli", "differential"]
+
+[metadata]
+uuid_v5 = "ebf3426c-ef62-50b4-9c7e-f1a7cd290dc3"
+category = "language-rewrite"
+repo = "https://github.com/simonw/sqlite-utils"
+base_commit = "1f89580a42436e129facd57cd6f1ba7fbe16674c"
+reference_commit = "67d1d5e3bc15a34e957fdd139f512585a193f8a3"
+evaluation_version = "sqlite-utils-python-to-rust-differential-2026-10-24"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 7200
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+# Prebuilt task image, pinned by digest; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:478e47650621147944df50dbd0dc882077ba50fa760a970078f26d607a86d47e"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code and its logs/trajectory (for the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = ["target"]
+
+[[artifacts]]
+source = "/logs/agent"

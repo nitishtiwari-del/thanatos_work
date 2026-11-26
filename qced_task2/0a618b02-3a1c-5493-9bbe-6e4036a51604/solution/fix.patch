@@ -1,0 +1,3108 @@
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 34ed77b..e93f26a 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -6,32 +6,26 @@ jobs:
+   build:
+     strategy:
+       matrix:
+-        go-version: [~1.16, ^1]
++        java-version: [17, 21]
+         os: [ubuntu-latest, macos-latest, windows-latest]
+     runs-on: ${{ matrix.os }}
+-    env:
+-      GO111MODULE: "on"
+     steps:
+-      - name: Install Go
+-        uses: actions/setup-go@v2
+-        with:
+-          go-version: ${{ matrix.go-version }}
+-
+       - name: Checkout Code
+-        uses: actions/checkout@v2
++        uses: actions/checkout@v4
+ 
+-      - name: Download Go Modules
+-        run: go mod download
++      - name: Install Java
++        uses: actions/setup-java@v4
++        with:
++          distribution: temurin
++          java-version: ${{ matrix.java-version }}
++          cache: maven
+ 
+       - name: Build
+-        run: go build -v ./...
++        run: mvn -B -DskipTests package
+ 
+       - name: Build Examples (on Ubuntu)
+         if: matrix.os == 'ubuntu-latest'
+-        run: |
+-          sudo apt-get install libgl1-mesa-dev xorg-dev
+-          go build -v ./...
+-        working-directory: ./examples
++        run: javac -d target/examples -cp target/classes examples/particle/Main.java examples/spring/tui/Main.java examples/spring/opengl/Main.java
+ 
+       - name: Test
+-        run: go test ./...
++        run: mvn -B test
+diff --git a/.github/workflows/lint.yml b/.github/workflows/lint.yml
+index 9dc4973..257db95 100644
+--- a/.github/workflows/lint.yml
++++ b/.github/workflows/lint.yml
+@@ -3,17 +3,16 @@ name: lint
+ on: [push, pull_request]
+ 
+ jobs:
+-  golangci:
++  checkstyle:
+     name: lint
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v2
+-      - name: golangci-lint
+-        uses: golangci/golangci-lint-action@v2
++      - uses: actions/checkout@v4
++      - uses: actions/setup-java@v4
+         with:
+-          # Optional: golangci-lint command line arguments.
+-          args: --issues-exit-code=0
+-          # Optional: working directory, useful for monorepos
+-          # working-directory: somedir
+-          # Optional: show only new issues if it's a pull request. The default value is `false`.
+-          only-new-issues: true
++          distribution: temurin
++          java-version: 21
++          cache: maven
++      - name: checkstyle
++        # Report findings without failing the job, like the original lint run.
++        run: mvn -B checkstyle:check
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..b55eb8a
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,2 @@
++# Maven build output
++target/
+diff --git a/README.md b/README.md
+index 6fb3499..a2618f1 100644
+--- a/README.md
++++ b/README.md
+@@ -4,7 +4,6 @@ Harmonica
+ <p>
+     <a href="https://stuff.charm.sh/harmonica/harmonica-art.png"><img src="https://stuff.charm.sh/harmonica/harmonica-readme.png" alt="Harmonica Image" width="325"></a><br>
+     <a href="https://github.com/charmbracelet/harmonica/releases"><img src="https://img.shields.io/github/release/charmbracelet/harmonica.svg" alt="Latest Release"></a>
+-    <a href="https://pkg.go.dev/github.com/charmbracelet/harmonica?tab=doc"><img src="https://godoc.org/github.com/golang/gddo?status.svg" alt="GoDoc"></a>
+     <a href="https://github.com/charmbracelet/harmonica/actions"><img src="https://github.com/charmbracelet/harmonica/workflows/build/badge.svg" alt="Build Status"></a>
+ </p>
+ 
+@@ -16,51 +15,77 @@ It even works well on the command line.
+ 
+ <img src="https://stuff.charm.sh/harmonica/harmonica-tui.gif" width="900" alt="Harmonica TUI Demo">
+ 
+-[examples]: https://github.com/charmbracelet/harmonica/tree/master/examples
+-[docs]: https://pkg.go.dev/github.com/charmbracelet/harmonica?tab=doc
++[examples]: examples/
+ 
+ ## Usage
+ 
+ Harmonica is framework-agnostic and works well in 2D and 3D contexts. Simply
+-call [`NewSpring`][newspring] with your settings to initialize and
+-[`Update`][update] on each frame to animate.
++create a `Spring` with your settings and call `update` on each frame to
++animate. It is a plain Java 17 library with no dependencies; build it with
++`mvn package` and put `target/harmonica-1.0.0.jar` on your class path.
+ 
+-```go
+-import "github.com/charmbracelet/harmonica"
++```java
++import io.github.harmonica.Spring;
+ 
+ // A thing we want to animate.
+-sprite := struct{
+-    x, xVelocity float64
+-    y, yVelocity float64
+-}{}
++double x = 0, xVelocity = 0;
++double y = 0, yVelocity = 0;
+ 
+ // Where we want to animate it.
+-const targetX = 50.0
+-const targetY = 100.0
++final double targetX = 50.0;
++final double targetY = 100.0;
+ 
+ // Initialize a spring with framerate, angular frequency, and damping values.
+-spring := harmonica.NewSpring(harmonica.FPS(60), 6.0, 0.5)
++Spring spring = new Spring(Spring.fps(60), 6.0, 0.5);
+ 
+ // Animate!
+-for {
+-    sprite.x, sprite.xVelocity = spring.Update(sprite.x, sprite.xVelocity, targetX)
+-    sprite.y, sprite.yVelocity = spring.Update(sprite.y, sprite.yVelocity, targetY)
+-    time.Sleep(time.Second/60)
++while (true) {
++    double[] nextX = spring.update(x, xVelocity, targetX);
++    x = nextX[0];
++    xVelocity = nextX[1];
++    double[] nextY = spring.update(y, yVelocity, targetY);
++    y = nextY[0];
++    yVelocity = nextY[1];
++    Thread.sleep(1000 / 60);
+ }
+ ```
+ 
+-For details, see the [examples][examples] and the [docs][docs].
++`update` returns the new position and velocity as a two-element array
++`{position, velocity}`.
+ 
+-[newspring]: https://pkg.go.dev/github.com/charmbracelet/harmonica#NewSpring
+-[update]: https://pkg.go.dev/github.com/charmbracelet/harmonica#Update
++For projectiles and particles there is `Projectile`, which moves a `Point` by a
++`Vector` velocity under a `Vector` acceleration, one time step per `update()`:
++
++```java
++import io.github.harmonica.Point;
++import io.github.harmonica.Projectile;
++import io.github.harmonica.Spring;
++import io.github.harmonica.Vector;
++
++Projectile projectile = new Projectile(Spring.fps(60),
++        new Point(6.0, 100.0, 0.0), new Vector(2.0, 0.0, 0.0), Projectile.GRAVITY);
++Point pos = projectile.update();
++```
++
++`Point`, `Vector` and `Projectile` print like their Go counterparts did with
++`%v`, for example `{6.033333332 100 0}`.
++
++For details, see the [examples][examples] and the Javadoc. Each example is a
++single-file program; after `mvn package`, run them from the repository root:
++
++```bash
++java -cp target/classes examples/particle/Main.java
++java -cp target/classes examples/spring/tui/Main.java
++cd examples/spring/opengl && java -cp ../../../target/classes Main.java
++```
+ 
+ ## Settings
+ 
+-[`NewSpring`][newspring] takes three values:
++The `Spring` constructor takes three values:
+ 
+ * **Time Delta:** the time step to operate on. Game engines typically provide
+   a way to determine the time delta, however if that's not available you can
+-  simply set the framerate with the included `FPS(int)` utility function. Make
++  simply set the framerate with the included `Spring.fps(int)` utility function. Make
+   sure the framerate you set here matches your actual framerate.
+ * **Angular Velocity:** this translates roughly to the speed. Higher values are
+   faster.
+diff --git a/examples/go.mod b/examples/go.mod
+deleted file mode 100644
+index 22c336b..0000000
+--- a/examples/go.mod
++++ /dev/null
+@@ -1,14 +0,0 @@
+-module examples
+-
+-go 1.16
+-
+-replace github.com/charmbracelet/harmonica => ../
+-
+-require (
+-	github.com/charmbracelet/bubbletea v0.14.1
+-	github.com/charmbracelet/harmonica v0.0.0-20210709144143-16876a63b30d
+-	github.com/charmbracelet/lipgloss v0.3.0
+-	github.com/faiface/pixel v0.10.0
+-	github.com/fogleman/gg v1.3.0
+-	golang.org/x/image v0.0.0-20190523035834-f03afa92d3ff
+-)
+diff --git a/examples/go.sum b/examples/go.sum
+deleted file mode 100644
+index a2802b2..0000000
+--- a/examples/go.sum
++++ /dev/null
+@@ -1,57 +0,0 @@
+-github.com/charmbracelet/bubbletea v0.14.1 h1:pD/bM5LBEH/nDo7nKcgNUgi4uRHQhpWTIHZbG5vuSlc=
+-github.com/charmbracelet/bubbletea v0.14.1/go.mod h1:b5lOf5mLjMg1tRn1HVla54guZB+jvsyV0yYAQja95zE=
+-github.com/charmbracelet/lipgloss v0.3.0 h1:5MysOD6sHr4RP4jkZNWGVIul5GKoOsP12NgbgXPvAlA=
+-github.com/charmbracelet/lipgloss v0.3.0/go.mod h1:VkhdBS2eNAmRkTwRKLJCFhCOVkjntMusBDxv7TXahuk=
+-github.com/containerd/console v1.0.1 h1:u7SFAJyRqWcG6ogaMAx3KjSTy1e3hT9QxqX7Jco7dRc=
+-github.com/containerd/console v1.0.1/go.mod h1:XUsP6YE/mKtz6bxc+I8UiKKTP04qjQL4qcS3XoQ5xkw=
+-github.com/davecgh/go-spew v1.1.0 h1:ZDRjVQ15GmhC3fiQ8ni8+OwkZQO4DARzQgrnXU1Liz8=
+-github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
+-github.com/faiface/glhf v0.0.0-20181018222622-82a6317ac380 h1:FvZ0mIGh6b3kOITxUnxS3tLZMh7yEoHo75v3/AgUqg0=
+-github.com/faiface/glhf v0.0.0-20181018222622-82a6317ac380/go.mod h1:zqnPFFIuYFFxl7uH2gYByJwIVKG7fRqlqQCbzAnHs9g=
+-github.com/faiface/mainthread v0.0.0-20171120011319-8b78f0a41ae3 h1:baVdMKlASEHrj19iqjARrPbaRisD7EuZEVJj6ZMLl1Q=
+-github.com/faiface/mainthread v0.0.0-20171120011319-8b78f0a41ae3/go.mod h1:VEPNJUlxl5KdWjDvz6Q1l+rJlxF2i6xqDeGuGAxa87M=
+-github.com/faiface/pixel v0.10.0 h1:EHm3ZdQw2Ck4y51cZqFfqQpwLqNHOoXwbNEc9Dijql0=
+-github.com/faiface/pixel v0.10.0/go.mod h1:lU0YYcW77vL0F1CG8oX51GXurymL45MXd57otHNLK7A=
+-github.com/fogleman/gg v1.3.0 h1:/7zJX8F6AaYQc57WQCyN9cAIz+4bCJGO9B+dyW29am8=
+-github.com/fogleman/gg v1.3.0/go.mod h1:R/bRT+9gY/C5z7JzPU0zXsXHKM4/ayA+zqcVNZzPa1k=
+-github.com/go-gl/gl v0.0.0-20190320180904-bf2b1f2f34d7 h1:SCYMcCJ89LjRGwEa0tRluNRiMjZHalQZrVrvTbPh+qw=
+-github.com/go-gl/gl v0.0.0-20190320180904-bf2b1f2f34d7/go.mod h1:482civXOzJJCPzJ4ZOX/pwvXBWSnzD4OKMdH4ClKGbk=
+-github.com/go-gl/glfw/v3.3/glfw v0.0.0-20191125211704-12ad95a8df72 h1:b+9H1GAsx5RsjvDFLoS5zkNBzIQMuVKUYQDmxU3N5XE=
+-github.com/go-gl/glfw/v3.3/glfw v0.0.0-20191125211704-12ad95a8df72/go.mod h1:tQ2UAYgL5IevRw8kRxooKSPJfGvJ9fJQFa0TUsXzTg8=
+-github.com/go-gl/mathgl v0.0.0-20190416160123-c4601bc793c7 h1:THttjeRn1iiz69E875U6gAik8KTWk/JYAHoSVpUxBBI=
+-github.com/go-gl/mathgl v0.0.0-20190416160123-c4601bc793c7/go.mod h1:yhpkQzEiH9yPyxDUGzkmgScbaBVlhC06qodikEM0ZwQ=
+-github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0 h1:DACJavvAHhabrF08vX0COfcOBJRhZ8lUbR+ZWIs0Y5g=
+-github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0/go.mod h1:E/TSTwGwJL78qG/PmXZO1EjYhfJinVAhrmmHX6Z8B9k=
+-github.com/lucasb-eyer/go-colorful v1.2.0 h1:1nnpGOrhyZZuNyfu1QjKiUICQ74+3FNCN69Aj6K7nkY=
+-github.com/lucasb-eyer/go-colorful v1.2.0/go.mod h1:R4dSotOR9KMtayYi1e77YzuveK+i7ruzyGqttikkLy0=
+-github.com/mattn/go-isatty v0.0.12 h1:wuysRhFDzyxgEmMf5xjvJ2M9dZoWAXNNr5LSBS7uHXY=
+-github.com/mattn/go-isatty v0.0.12/go.mod h1:cbi8OIDigv2wuxKPP5vlRcQ1OAZbq2CE4Kysco4FUpU=
+-github.com/mattn/go-runewidth v0.0.10/go.mod h1:RAqKPSqVFrSLVXbA8x7dzmKdmGzieGRCM46jaSJTDAk=
+-github.com/mattn/go-runewidth v0.0.13 h1:lTGmDsbAYt5DmK6OnoV7EuIF1wEIFAcxld6ypU4OSgU=
+-github.com/mattn/go-runewidth v0.0.13/go.mod h1:Jdepj2loyihRzMpdS35Xk/zdY8IAYHsh153qUoGf23w=
+-github.com/muesli/reflow v0.2.1-0.20210115123740-9e1d0d53df68 h1:y1p/ycavWjGT9FnmSjdbWUlLGvcxrY0Rw3ATltrxOhk=
+-github.com/muesli/reflow v0.2.1-0.20210115123740-9e1d0d53df68/go.mod h1:Xk+z4oIWdQqJzsxyjgl3P22oYZnHdZ8FFTHAQQt5BMQ=
+-github.com/muesli/termenv v0.8.1 h1:9q230czSP3DHVpkaPDXGp0TOfAwyjyYwXlUCQxQSaBk=
+-github.com/muesli/termenv v0.8.1/go.mod h1:kzt/D/4a88RoheZmwfqorY3A+tnsSMA9HJC/fQSFKo0=
+-github.com/pkg/errors v0.8.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
+-github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
+-github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
+-github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
+-github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
+-github.com/rivo/uniseg v0.1.0/go.mod h1:J6wj4VEh+S6ZtnVlnTBMWIodfgj8LQOQFoIToxlJtxc=
+-github.com/rivo/uniseg v0.2.0 h1:S1pD9weZBuJdFmowNwbpi7BJ8TNftyUImj/0WQi72jY=
+-github.com/rivo/uniseg v0.2.0/go.mod h1:J6wj4VEh+S6ZtnVlnTBMWIodfgj8LQOQFoIToxlJtxc=
+-github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
+-github.com/stretchr/testify v1.3.0 h1:TivCn/peBQ7UY8ooIcPgZFpTNSz0Q2U6UrFlUfqbe0Q=
+-github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UVUgZn+9EI=
+-golang.org/x/image v0.0.0-20190321063152-3fc05d484e9f/go.mod h1:kZ7UVZpmo3dzQBMxlp+ypCbDeSB+sBbTgSJuh5dn5js=
+-golang.org/x/image v0.0.0-20190523035834-f03afa92d3ff h1:+2zgJKVDVAz/BWSsuniCmU1kLCjL88Z8/kv39xCI9NQ=
+-golang.org/x/image v0.0.0-20190523035834-f03afa92d3ff/go.mod h1:kZ7UVZpmo3dzQBMxlp+ypCbDeSB+sBbTgSJuh5dn5js=
+-golang.org/x/sys v0.0.0-20200116001909-b77594299b42/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+-golang.org/x/sys v0.0.0-20200916030750-2334cc1a136f/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+-golang.org/x/sys v0.0.0-20201119102817-f84b799fce68/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+-golang.org/x/sys v0.0.0-20210119212857-b64e53b001e4 h1:myAQVi0cGEoqQVR5POX+8RR2mrocKqNN1hmeMqhX27k=
+-golang.org/x/sys v0.0.0-20210119212857-b64e53b001e4/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+-golang.org/x/term v0.0.0-20210422114643-f5beecf764ed h1:Ei4bQjjpYUsS4efOUz+5Nz++IVkHk87n2zBA0NxBWc0=
+-golang.org/x/term v0.0.0-20210422114643-f5beecf764ed/go.mod h1:bj7SfCRtBDWHUb9snDiAeCFNEtKQo2Wmx5Cou7ajbmo=
+-golang.org/x/text v0.3.0/go.mod h1:NqM8EUOU14njkJ3fqMW+pc6Ldnwhi/IjpwHt7yyuwOQ=
+diff --git a/examples/particle/Main.java b/examples/particle/Main.java
+new file mode 100644
+index 0000000..21d0f6d
+--- /dev/null
++++ b/examples/particle/Main.java
+@@ -0,0 +1,212 @@
++// Projectile example in the terminal: a particle thrown sideways falls under TerminalGravity, one physics step per
++// frame at 60 fps, until it drops below row 100. Press any key to quit early. Run from the repository root:
++//
++//     java -cp target/classes examples/particle/Main.java
++
++import io.github.harmonica.Point;
++import io.github.harmonica.Projectile;
++import io.github.harmonica.Spring;
++import io.github.harmonica.Vector;
++
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.io.File;
++import java.io.FileDescriptor;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.io.PrintStream;
++import java.nio.charset.StandardCharsets;
++import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.Executors;
++import java.util.concurrent.ScheduledExecutorService;
++import java.util.concurrent.TimeUnit;
++
++public final class Main {
++    static final int FPS = 60;
++    static final int MAX_HEIGHT = 100;
++    static final long FRAME_NANOS = 1_000_000_000L / FPS;
++
++    public static void main(String[] args) throws IOException, InterruptedException {
++        Projectile projectile = new Projectile(Spring.fps(FPS), new Point(0, 0, 0), new Vector(5, 0, 0),
++                Projectile.TERMINAL_GRAVITY);
++        Point pos = new Point(0, 0, 0);
++
++        try (Terminal terminal = new Terminal()) {
++            terminal.render(view(pos));
++            if (terminal.awaitKey(FRAME_NANOS * FPS / 2)) {
++                return;
++            }
++            while (!terminal.awaitKey(FRAME_NANOS)) {
++                // Step forward one frame.
++                pos = projectile.update();
++                terminal.render(view(pos));
++                if (pos.y > MAX_HEIGHT) {
++                    return;
++                }
++            }
++        }
++    }
++
++    static String view(Point pos) {
++        StringBuilder out = new StringBuilder();
++        out.append("\n".repeat(Math.max(0, (int) pos.y)));
++        out.append(" ".repeat(Math.max(0, (int) pos.x)));
++        out.append('(').append(fixed2(pos.x)).append(", ").append(fixed2(pos.y)).append(')');
++        return out.toString();
++    }
++
++    /** Two decimals rounded from the exact binary value, half to even, as Go's %.2f does. */
++    static String fixed2(double v) {
++        return new BigDecimal(v).setScale(2, RoundingMode.HALF_EVEN).toPlainString();
++    }
++
++    private Main() {
++    }
++}
++
++/**
++ * A minimal full-screen terminal runtime with the behaviour of the Bubble Tea programs these examples were written
++ * for: raw keyboard input (any key arrives at once), a hidden cursor, a renderer that repaints the view in place 60
++ * times a second, and on exit a final paint, the cursor line cleared, the cursor shown and the terminal mode restored.
++ */
++final class Terminal implements AutoCloseable {
++    private static final long FRAME_NANOS = 1_000_000_000L / 60;
++
++    private final PrintStream out = new PrintStream(new FileOutputStream(FileDescriptor.out), false, StandardCharsets.UTF_8);
++    private final Object lock = new Object();
++    private final String savedMode;
++    private final int width;
++    private final ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor(r -> {
++        Thread t = new Thread(r, "renderer");
++        t.setDaemon(true);
++        return t;
++    });
++    private final CountDownLatch keyPressed = new CountDownLatch(1);
++    private String pending = "";
++    private String lastRender = "";
++    private int linesRendered;
++
++    Terminal() throws IOException, InterruptedException {
++        savedMode = stty("-g").trim();
++        stty("raw", "-echo");
++        String[] size = stty("size").trim().split("\\s+");
++        width = size.length == 2 ? Integer.parseInt(size[1]) : 0;
++        out.print("\033[?25l");
++        out.flush();
++
++        Thread input = new Thread(() -> {
++            try {
++                if (System.in.read() >= 0) {
++                    keyPressed.countDown();
++                }
++            } catch (IOException e) {
++                keyPressed.countDown();
++            }
++        }, "input");
++        input.setDaemon(true);
++        input.start();
++        ticker.scheduleAtFixedRate(this::flush, FRAME_NANOS, FRAME_NANOS, TimeUnit.NANOSECONDS);
++    }
++
++    /** Waits up to the given time for a key press; returns true when a key was pressed. */
++    boolean awaitKey(long nanos) throws InterruptedException {
++        return keyPressed.await(nanos, TimeUnit.NANOSECONDS);
++    }
++
++    /** Replaces the view the renderer paints on its next frame. */
++    void render(String view) {
++        synchronized (lock) {
++            pending = view.isEmpty() ? " " : view;
++        }
++    }
++
++    private void flush() {
++        synchronized (lock) {
++            if (pending.isEmpty() || pending.equals(lastRender)) {
++                return;
++            }
++            StringBuilder buf = new StringBuilder();
++            String[] newLines = pending.split("\n", -1);
++            String[] oldLines = lastRender.split("\n", -1);
++            boolean[] skip = new boolean[Math.max(linesRendered, 1)];
++            if (linesRendered > 0) {
++                for (int i = linesRendered - 1; i > 0; i--) {
++                    if (newLines.length <= oldLines.length && newLines.length > i && oldLines.length > i
++                            && newLines[i].equals(oldLines[i])) {
++                        skip[i] = true;
++                    } else {
++                        buf.append("\033[2K");
++                    }
++                    buf.append("\033[1A");
++                }
++                buf.append("\033[").append(width).append('D').append("\033[2K");
++            }
++            linesRendered = 0;
++            for (int i = 0; i < newLines.length; i++) {
++                if (linesRendered < skip.length && skip[linesRendered]) {
++                    if (i < newLines.length - 1) {
++                        buf.append("\033[1B");
++                    }
++                } else {
++                    buf.append(width > 0 ? truncate(newLines[i], width) : newLines[i]);
++                    if (i < newLines.length - 1) {
++                        buf.append("\r\n");
++                    }
++                }
++                linesRendered++;
++            }
++            buf.append("\033[").append(width).append('D');
++            out.print(buf);
++            out.flush();
++            lastRender = pending;
++            pending = "";
++        }
++    }
++
++    /** Cuts a line to the given number of visible cells, keeping escape sequences. */
++    private static String truncate(String line, int cells) {
++        StringBuilder kept = new StringBuilder();
++        int visible = 0;
++        for (int i = 0; i < line.length(); i++) {
++            char c = line.charAt(i);
++            if (c == '\033') {
++                int end = i + 1;
++                while (end < line.length() && !Character.isLetter(line.charAt(end))) {
++                    end++;
++                }
++                kept.append(line, i, Math.min(end + 1, line.length()));
++                i = end;
++            } else if (visible < cells) {
++                kept.append(c);
++                visible++;
++            }
++        }
++        return kept.toString();
++    }
++
++    @Override
++    public void close() throws IOException, InterruptedException {
++        ticker.shutdownNow();
++        flush();
++        synchronized (lock) {
++            out.print("\033[2K\033[?25h");
++            out.flush();
++        }
++        stty(savedMode);
++    }
++
++    private static String stty(String... args) throws IOException, InterruptedException {
++        String[] command = new String[args.length + 1];
++        command[0] = "stty";
++        System.arraycopy(args, 0, command, 1, args.length);
++        Process p = new ProcessBuilder(command)
++                .redirectInput(ProcessBuilder.Redirect.from(new File("/dev/tty")))
++                .redirectError(ProcessBuilder.Redirect.INHERIT)
++                .start();
++        String result = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
++        if (p.waitFor() != 0) {
++            throw new IOException("stty " + String.join(" ", args) + " failed");
++        }
++        return result;
++    }
++}
+diff --git a/examples/particle/main.go b/examples/particle/main.go
+deleted file mode 100644
+index 84f38fb..0000000
+--- a/examples/particle/main.go
++++ /dev/null
+@@ -1,88 +0,0 @@
+-package main
+-
+-import (
+-	"fmt"
+-	"os"
+-	"strings"
+-	"time"
+-
+-	tea "github.com/charmbracelet/bubbletea"
+-	"github.com/charmbracelet/harmonica"
+-)
+-
+-const (
+-	fps       = 60
+-	maxHeight = 100
+-)
+-
+-type frameMsg time.Time
+-
+-func animate() tea.Cmd {
+-	return tea.Tick(time.Second/fps, func(t time.Time) tea.Msg {
+-		return frameMsg(t)
+-	})
+-}
+-
+-func wait(d time.Duration) tea.Cmd {
+-	return func() tea.Msg {
+-		time.Sleep(d)
+-		return nil
+-	}
+-}
+-
+-type model struct {
+-	projectile *harmonica.Projectile
+-	pos        harmonica.Point
+-}
+-
+-func (_ model) Init() tea.Cmd {
+-	return tea.Sequentially(wait(time.Second/2), animate())
+-}
+-
+-func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+-	switch msg.(type) {
+-	case tea.KeyMsg:
+-		return m, tea.Quit
+-
+-	// Step forward one frame
+-	case frameMsg:
+-		m.pos = m.projectile.Update()
+-
+-		if m.pos.Y > maxHeight {
+-			return m, tea.Quit
+-		}
+-
+-		return m, animate()
+-	default:
+-		return m, nil
+-	}
+-}
+-
+-func (m model) View() string {
+-	var out strings.Builder
+-
+-	for y := 0; y < int(m.pos.Y); y++ {
+-		out.WriteString("\n")
+-	}
+-
+-	for x := 0; x < int(m.pos.X); x++ {
+-		out.WriteString(" ")
+-	}
+-	out.WriteString(fmt.Sprintf("(%.2f, %.2f)", m.pos.X, m.pos.Y))
+-
+-	return out.String()
+-}
+-
+-func main() {
+-	initPos := harmonica.Point{X: 0, Y: 0}
+-	initVel := harmonica.Vector{X: 5, Y: 0}
+-	initAcc := harmonica.TerminalGravity
+-	m := model{
+-		projectile: harmonica.NewProjectile(harmonica.FPS(fps), initPos, initVel, initAcc),
+-	}
+-
+-	if err := tea.NewProgram(m).Start(); err != nil {
+-		fmt.Println("Error running program:", err)
+-		os.Exit(1)
+-	}
+-}
+diff --git a/examples/spring/opengl/Main.java b/examples/spring/opengl/Main.java
+new file mode 100644
+index 0000000..20a92f4
+--- /dev/null
++++ b/examples/spring/opengl/Main.java
+@@ -0,0 +1,309 @@
++// Spring example in a desktop window: click to place a sprite, click again to send it springing to the pointer.
++// Arrow keys adjust frequency and damping (Shift for bigger steps), Space toggles the help text, and the sprite
++// hides itself after a few idle seconds. Run from this directory so the bundled font is found:
++//
++//     java -cp ../../../target/classes Main.java
++
++import io.github.harmonica.Spring;
++
++import java.awt.Color;
++import java.awt.Dimension;
++import java.awt.Font;
++import java.awt.FontFormatException;
++import java.awt.FontMetrics;
++import java.awt.Graphics;
++import java.awt.Graphics2D;
++import java.awt.RenderingHints;
++import java.awt.event.KeyAdapter;
++import java.awt.event.KeyEvent;
++import java.awt.event.MouseAdapter;
++import java.awt.event.MouseEvent;
++import java.awt.geom.Ellipse2D;
++import java.io.File;
++import java.io.IOException;
++import java.util.Random;
++
++import javax.swing.JFrame;
++import javax.swing.JPanel;
++import javax.swing.SwingUtilities;
++import javax.swing.Timer;
++
++public final class Main {
++    static final int WIDTH = 1024;
++    static final int HEIGHT = 768;
++    static final Color BG_COLOR = Color.decode("#575BD8");
++    static final Color TEXT_COLOR = Color.decode("#827EFF");
++    static final Color SPRITE_COLOR = Color.decode("#FFFDF5");
++    static final String FONT_FILE = "JetBrainsMono-Regular.ttf";
++    static final long IDLE_TIMEOUT_NANOS = 4_000_000_000L;
++
++    public static void main(String[] args) throws IOException, FontFormatException {
++        Font font = Font.createFont(Font.TRUETYPE_FONT, new File(FONT_FILE)).deriveFont(24f);
++        SwingUtilities.invokeLater(() -> new Game(font).run());
++    }
++
++    enum SpriteState { MOVING, STOPPED, HIDING, GONE }
++
++    static final class Game extends JPanel {
++        final Random random = new Random();
++        final Font font;
++        double deltaTime;
++        double frequency = 10.0;
++        double damping = 0.2;
++        boolean shift;
++        boolean showHelp = true;
++        boolean dirty;
++        Sprite sprite;
++        long lastClick = System.nanoTime();
++        double adjustFreq;
++        double adjustDamp;
++        boolean clicked;
++        double mouseX;
++        double mouseY;
++
++        Game(Font font) {
++            this.font = font;
++            setPreferredSize(new Dimension(WIDTH, HEIGHT));
++            setFocusable(true);
++            addKeyListener(new KeyAdapter() {
++                @Override
++                public void keyPressed(KeyEvent e) {
++                    if (e.getKeyCode() == KeyEvent.VK_SHIFT) {
++                        shift = true;
++                    }
++                }
++
++                @Override
++                public void keyReleased(KeyEvent e) {
++                    switch (e.getKeyCode()) {
++                        case KeyEvent.VK_SHIFT -> shift = false;
++                        case KeyEvent.VK_LEFT -> adjustFreq = -0.1;
++                        case KeyEvent.VK_RIGHT -> adjustFreq = 0.1;
++                        case KeyEvent.VK_UP -> adjustDamp = 0.01;
++                        case KeyEvent.VK_DOWN -> adjustDamp = -0.01;
++                        case KeyEvent.VK_SPACE -> showHelp = !showHelp;
++                        default -> { }
++                    }
++                }
++            });
++            MouseAdapter mouse = new MouseAdapter() {
++                @Override
++                public void mouseMoved(MouseEvent e) {
++                    mouseX = e.getX();
++                    mouseY = e.getY();
++                }
++
++                @Override
++                public void mouseDragged(MouseEvent e) {
++                    mouseMoved(e);
++                }
++
++                @Override
++                public void mouseReleased(MouseEvent e) {
++                    if (e.getButton() == MouseEvent.BUTTON1) {
++                        mouseMoved(e);
++                        clicked = true;
++                    }
++                }
++            };
++            addMouseListener(mouse);
++            addMouseMotionListener(mouse);
++        }
++
++        void run() {
++            JFrame frame = new JFrame("Harmonica Example");
++            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
++            frame.setResizable(false);
++            frame.add(this);
++            frame.pack();
++            frame.setVisible(true);
++            requestFocusInWindow();
++
++            long[] last = {System.nanoTime()};
++            new Timer(1000 / 60, e -> {
++                long now = System.nanoTime();
++                deltaTime = (now - last[0]) / 1e9;
++                last[0] = now;
++                update(now);
++                repaint();
++            }).start();
++        }
++
++        void update(long now) {
++            double freq = adjustFreq;
++            double damp = adjustDamp;
++            adjustFreq = 0;
++            adjustDamp = 0;
++            if (shift) {
++                damp *= 10;
++                freq *= 10;
++            }
++            if (freq != 0 || damp != 0) {
++                frequency = Math.max(0, frequency + freq);
++                damping = Math.max(0, damping + damp);
++                dirty = true;
++            }
++
++            if (now - lastClick > IDLE_TIMEOUT_NANOS && sprite != null) {
++                sprite.hide();
++            }
++
++            if (clicked) {
++                clicked = false;
++                if (sprite == null) {
++                    sprite = new Sprite(this);
++                } else {
++                    sprite.targetX = mouseX;
++                    sprite.targetY = mouseY;
++                    SpriteState state = sprite.state();
++                    if (state == SpriteState.HIDING || state == SpriteState.GONE) {
++                        sprite.show();
++                    }
++                }
++                lastClick = now;
++            }
++
++            if (sprite != null) {
++                sprite.update();
++            }
++            dirty = false;
++        }
++
++        @Override
++        protected void paintComponent(Graphics graphics) {
++            Graphics2D g = (Graphics2D) graphics;
++            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
++            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
++            int w = getWidth();
++            int h = getHeight();
++
++            g.setColor(BG_COLOR);
++            g.fillRect(0, 0, w, h);
++
++            if (showHelp) {
++                g.setColor(TEXT_COLOR);
++                g.setFont(font);
++                FontMetrics metrics = g.getFontMetrics();
++                String click = "Click!";
++                g.drawString(click, (w - metrics.stringWidth(click)) / 2,
++                        h / 2 + (metrics.getAscent() - metrics.getDescent()) / 2);
++                String status = String.format("Frequency: %.1f (←/→: adjust) • Damping: %.2f (↑/↓: adjust)",
++                        frequency, damping);
++                g.drawString(status, (w - metrics.stringWidth(status)) / 2, h - 34);
++            }
++
++            if (sprite != null) {
++                sprite.draw(g);
++            }
++        }
++    }
++
++    static final class Sprite {
++        final Game game;
++        double targetX;
++        double targetY;
++        double targetRadius;
++        double x;
++        double xVel;
++        double y;
++        double yVel;
++        double radius = 0.1;
++        double radiusVel;
++        Spring spring;
++
++        Sprite(Game game) {
++            this.game = game;
++            x = game.mouseX;
++            y = game.mouseY;
++            targetX = x;
++            targetY = y;
++            computeSpring();
++            randomRadius();
++        }
++
++        void update() {
++            if (state() == SpriteState.GONE) {
++                return;
++            }
++            if (game.dirty) {
++                // Recompute spring coefficients since our frequency or damping has changed.
++                computeSpring();
++            }
++            double[] next = spring.update(x, xVel, targetX);
++            x = next[0];
++            xVel = next[1];
++            next = spring.update(y, yVel, targetY);
++            y = next[0];
++            yVel = next[1];
++            next = spring.update(radius, radiusVel, targetRadius);
++            radius = next[0];
++            radiusVel = next[1];
++        }
++
++        void draw(Graphics2D g) {
++            if (state() == SpriteState.GONE) {
++                return;
++            }
++            g.setColor(SPRITE_COLOR);
++            g.fill(new Ellipse2D.Double(x - radius, y - radius, radius * 2, radius * 2));
++        }
++
++        SpriteState state() {
++            int precision = 2;
++            double rx = roundFloat(x, precision);
++            double tx = roundFloat(targetX, precision);
++            double ry = roundFloat(y, precision);
++            double ty = roundFloat(targetY, precision);
++            double r = roundFloat(radius, precision);
++            double tr = roundFloat(targetRadius, precision);
++
++            if (r == 0.0) {
++                return SpriteState.GONE;
++            }
++            if (targetRadius == 0) {
++                return SpriteState.HIDING;
++            }
++            if (rx == tx && ry == ty && r == tr) {
++                return SpriteState.STOPPED;
++            }
++            return SpriteState.MOVING;
++        }
++
++        void computeSpring() {
++            spring = new Spring(game.deltaTime, game.frequency, game.damping);
++        }
++
++        void randomRadius() {
++            targetRadius = game.random.nextDouble() * 100.0 + 100.0;
++        }
++
++        void show() {
++            if (state() == SpriteState.GONE) {
++                x = game.mouseX;
++                y = game.mouseY;
++            }
++            if (radius < 0.1) {
++                radius = 0.1;
++            }
++            computeSpring();
++            randomRadius();
++        }
++
++        void hide() {
++            // Fixed frequency and damping when hiding.
++            spring = new Spring(game.deltaTime, 32.0, 1.0);
++            targetRadius = 0;
++        }
++    }
++
++    /** Rounds half away from zero, like Go's math.Round. */
++    static double roundFloat(double input, int decimalPlaces) {
++        double pow = Math.pow(10, decimalPlaces);
++        double scaled = pow * input;
++        double rounded = Math.signum(scaled) * Math.floor(Math.abs(scaled) + 0.5);
++        return rounded / pow;
++    }
++
++    private Main() {
++    }
++}
+diff --git a/examples/spring/opengl/main.go b/examples/spring/opengl/main.go
+deleted file mode 100644
+index 076a896..0000000
+--- a/examples/spring/opengl/main.go
++++ /dev/null
+@@ -1,325 +0,0 @@
+-package main
+-
+-import (
+-	"fmt"
+-	"image"
+-	"math"
+-	"math/rand"
+-	"time"
+-
+-	"github.com/charmbracelet/harmonica"
+-	"github.com/faiface/pixel"
+-	"github.com/faiface/pixel/pixelgl"
+-	"github.com/fogleman/gg"
+-	"golang.org/x/image/font"
+-)
+-
+-const (
+-	width       = 1024
+-	height      = 768
+-	bgColor     = "#575BD8"
+-	textColor   = "#827EFF"
+-	spriteColor = "#FFFDF5"
+-	fontFile    = "JetBrainsMono-Regular.ttf"
+-	idleTimeout = time.Second * 4
+-)
+-
+-func main() {
+-	rand.Seed(time.Now().UnixNano())
+-	pixelgl.Run(Game{}.Run)
+-}
+-
+-type Game struct {
+-	deltaTime float64
+-	frequency float64
+-	damping   float64
+-	win       *pixelgl.Window
+-	shift     bool
+-	font      font.Face
+-	sprite    *Sprite
+-	lastClick time.Time
+-	dirty     bool
+-	showHelp  bool
+-}
+-
+-func (g Game) Size() (width, height float64) {
+-	return g.win.Bounds().W(), g.win.Bounds().H()
+-}
+-
+-func (g Game) MousePosition() (x, y float64) {
+-	return g.win.MousePosition().X, g.win.MousePosition().Y
+-}
+-
+-func (g Game) Run() {
+-	g.frequency = 10.0
+-	g.damping = 0.2
+-	g.showHelp = true
+-
+-	var err error
+-	if g.font, err = gg.LoadFontFace(fontFile, 24); err != nil {
+-		panic(err)
+-	}
+-
+-	cfg := pixelgl.WindowConfig{
+-		Title:     "Harmonica Example",
+-		Bounds:    pixel.R(0, 0, width, height),
+-		VSync:     true,
+-		Resizable: false,
+-	}
+-
+-	if g.win, err = pixelgl.NewWindow(cfg); err != nil {
+-		panic(err)
+-	}
+-
+-	last := time.Now()
+-	for !g.win.Closed() {
+-		w, h := g.Size()
+-
+-		// Get delta time
+-		g.deltaTime = time.Since(last).Seconds()
+-		last = time.Now()
+-
+-		g.Update()
+-
+-		// Use fogleman/gg to render everything
+-		ctx := gg.NewContext(int(w), int(h))
+-		g.Draw(ctx)
+-		canvas := g.win.Canvas()
+-		canvas.SetPixels(ctx.Image().(*image.RGBA).Pix)
+-
+-		// Render
+-		g.win.Update()
+-	}
+-}
+-
+-func (g *Game) Update() {
+-	pressed := g.win.JustPressed
+-	released := g.win.JustReleased
+-
+-	// Handle shift key
+-	switch {
+-	case pressed(pixelgl.KeyLeftShift), pressed(pixelgl.KeyRightShift):
+-		g.shift = true
+-	case released(pixelgl.KeyLeftShift), released(pixelgl.KeyRightShift):
+-		g.shift = false
+-	}
+-
+-	adjustFreq, adjustDamp := 0.0, 0.0
+-
+-	// Handle arrow keys to adjust frequency and damping
+-	switch {
+-	case released(pixelgl.KeyLeft):
+-		adjustFreq = -0.1
+-	case released(pixelgl.KeyRight):
+-		adjustFreq = 0.1
+-	case released(pixelgl.KeyUp):
+-		adjustDamp = 0.01
+-	case released(pixelgl.KeyDown):
+-		adjustDamp = -0.01
+-	case released(pixelgl.KeySpace):
+-		g.showHelp = !g.showHelp
+-	}
+-
+-	if g.shift {
+-		adjustDamp *= 10
+-		adjustFreq *= 10
+-	}
+-
+-	if adjustFreq != 0 || adjustDamp != 0 {
+-		g.frequency = math.Max(0, g.frequency+adjustFreq)
+-		g.damping = math.Max(0, g.damping+adjustDamp)
+-		g.dirty = true
+-	}
+-
+-	if time.Now().After(g.lastClick.Add(idleTimeout)) {
+-		if g.sprite != nil {
+-			g.sprite.Hide()
+-		}
+-	}
+-
+-	if released(pixelgl.MouseButtonLeft) {
+-		if g.sprite == nil {
+-			g.sprite = NewSprite(g)
+-		} else {
+-			s := g.sprite
+-			s.TargetX, s.TargetY = g.MousePosition()
+-
+-			switch s.State() {
+-			case hiding, gone:
+-				s.Show()
+-			}
+-		}
+-
+-		g.lastClick = time.Now()
+-	}
+-
+-	// Sprite
+-	if g.sprite != nil {
+-		g.sprite.Update()
+-	}
+-
+-	g.dirty = false
+-}
+-
+-func (g Game) Draw(ctx *gg.Context) {
+-	w, h := g.Size()
+-
+-	// BG
+-	ctx.SetHexColor(bgColor)
+-	ctx.DrawRectangle(0, 0, w, h)
+-	ctx.Fill()
+-
+-	// Help text
+-	if g.showHelp {
+-		// For some reason our text renders upside down and backwards. Apply a
+-		// matrix to fix it.
+-		ctx.ScaleAbout(-1, 1, w/2, h/2)
+-		ctx.RotateAbout(math.Pi, w/2, h/2)
+-
+-		// Instructional text
+-		ctx.Push()
+-		ctx.SetHexColor(textColor)
+-		ctx.SetFontFace(g.font)
+-		ctx.DrawStringAnchored("Click!", w/2, h/2, 0.5, 0.5)
+-		ctx.Fill()
+-		ctx.Pop()
+-
+-		// Status
+-		str := fmt.Sprintf(
+-			"Frequency: %.1f (←/→: adjust) • Damping: %.2f (↑/↓: adjust)",
+-			g.frequency, g.damping,
+-		)
+-		ctx.Push()
+-		ctx.SetHexColor(textColor)
+-		ctx.SetFontFace(g.font)
+-		ctx.DrawStringAnchored(str, w/2, h-34, 0.5, 0)
+-		ctx.Fill()
+-		ctx.Pop()
+-
+-		// Reset matrix
+-		ctx.Identity()
+-	}
+-
+-	// Draw sprites
+-	if g.sprite != nil {
+-		g.sprite.Draw(ctx)
+-	}
+-}
+-
+-type SpriteState int
+-
+-const (
+-	moving SpriteState = iota
+-	stopped
+-	hiding
+-	gone
+-)
+-
+-type Sprite struct {
+-	TargetX, TargetY, TargetRadius float64
+-	X, xVel                        float64
+-	Y, yVel                        float64
+-	radius, radiusVel              float64
+-	color                          string
+-	spring                         harmonica.Spring
+-	game                           *Game
+-}
+-
+-func NewSprite(g *Game) *Sprite {
+-	mouseX, mouseY := g.MousePosition()
+-
+-	s := &Sprite{
+-		X:       mouseX,
+-		Y:       mouseY,
+-		TargetX: mouseX,
+-		TargetY: mouseY,
+-		radius:  0.1,
+-		color:   spriteColor,
+-		game:    g,
+-	}
+-	s.computeSpring()
+-	s.randomRadius()
+-
+-	return s
+-}
+-
+-func (s *Sprite) Update() {
+-	if s.State() == gone {
+-		return
+-	}
+-
+-	if s.game.dirty {
+-		// Recompute spring coefficients since our frequency or damping has
+-		// changed.
+-		s.computeSpring()
+-	}
+-
+-	// Calculate positions based on our spring
+-	s.X, s.xVel = s.spring.Update(s.X, s.xVel, s.TargetX)
+-	s.Y, s.yVel = s.spring.Update(s.Y, s.yVel, s.TargetY)
+-	s.radius, s.radiusVel = s.spring.Update(s.radius, s.radiusVel, s.TargetRadius)
+-}
+-
+-func (s Sprite) Draw(ctx *gg.Context) {
+-	if s.State() == gone {
+-		return
+-	}
+-
+-	ctx.Push()
+-	ctx.DrawCircle(s.X, s.Y, s.radius)
+-	ctx.SetHexColor(s.color)
+-	ctx.Fill()
+-	ctx.Pop()
+-}
+-
+-func (s Sprite) State() SpriteState {
+-	const precision = 2
+-	x := roundFloat(s.X, precision)
+-	tX := roundFloat(s.TargetX, precision)
+-	y := roundFloat(s.Y, precision)
+-	tY := roundFloat(s.TargetY, precision)
+-	r := roundFloat(s.radius, precision)
+-	tR := roundFloat(s.TargetRadius, precision)
+-
+-	if r == 0.0 {
+-		return gone
+-	}
+-	if s.TargetRadius == 0 {
+-		return hiding
+-	}
+-	if x == tX && y == tY && r == tR {
+-		return stopped
+-	}
+-	return moving
+-}
+-
+-func (s *Sprite) computeSpring() {
+-	// Calculate spring coefficients
+-	s.spring = harmonica.NewSpring(s.game.deltaTime, s.game.frequency, s.game.damping)
+-}
+-
+-func (s *Sprite) randomRadius() {
+-	s.TargetRadius = rand.Float64()*100.0 + 100.0
+-}
+-
+-func (s *Sprite) Show() {
+-	if s.State() == gone {
+-		s.X, s.Y = s.game.MousePosition()
+-	}
+-	if s.radius < 0.1 {
+-		s.radius = 0.1
+-	}
+-	s.computeSpring()
+-	s.randomRadius()
+-}
+-
+-func (s *Sprite) Hide() {
+-	// Fixed frequency and damping when hiding
+-	s.spring = harmonica.NewSpring(s.game.deltaTime, 32.0, 1.0)
+-	s.TargetRadius = 0
+-}
+-
+-func roundFloat(input float64, decimalPlaces int) float64 {
+-	pow := math.Pow(10, float64(decimalPlaces))
+-	return math.Round(pow*input) / pow
+-}
+diff --git a/examples/spring/tui/Main.java b/examples/spring/tui/Main.java
+new file mode 100644
+index 0000000..86efe2b
+--- /dev/null
++++ b/examples/spring/tui/Main.java
+@@ -0,0 +1,222 @@
++// Spring example in the terminal: a sprite springs from the left edge to column 60 with an under-damped spring
++// (frequency 7, damping 0.15), one update per frame at 60 fps, and the program quits once it has settled. Press any
++// key to quit early. Run from the repository root:
++//
++//     java -cp target/classes examples/spring/tui/Main.java
++
++import io.github.harmonica.Spring;
++
++import java.io.File;
++import java.io.FileDescriptor;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.io.PrintStream;
++import java.nio.charset.StandardCharsets;
++import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.Executors;
++import java.util.concurrent.ScheduledExecutorService;
++import java.util.concurrent.TimeUnit;
++
++public final class Main {
++    static final int FPS = 60;
++    static final int SPRITE_WIDTH = 12;
++    static final int SPRITE_HEIGHT = 5;
++    static final double FREQUENCY = 7.0;
++    static final double DAMPING = 0.15;
++    static final double TARGET_X = 60;
++    static final long FRAME_NANOS = 1_000_000_000L / FPS;
++
++    static final String SPRITE_STYLE = "\033[38;2;255;253;245;48;2;87;91;216m";
++    static final String HELP_STYLE = "\033[38;5;241m";
++    static final String RESET = "\033[0m";
++
++    public static void main(String[] args) throws IOException, InterruptedException {
++        Spring spring = new Spring(Spring.fps(FPS), FREQUENCY, DAMPING);
++        double x = 0;
++        double xVel = 0;
++
++        try (Terminal terminal = new Terminal()) {
++            terminal.render(view(x));
++            if (terminal.awaitKey(FRAME_NANOS * FPS / 2)) {
++                return;
++            }
++            while (!terminal.awaitKey(FRAME_NANOS)) {
++                // Update x position (and velocity) with our spring.
++                double[] next = spring.update(x, xVel, TARGET_X);
++                x = next[0];
++                xVel = next[1];
++                terminal.render(view(x));
++
++                // Quit when we're basically at the target position.
++                if (Math.abs(x - TARGET_X) < 0.01) {
++                    return;
++                }
++            }
++        }
++    }
++
++    static String view(double x) {
++        long column = roundHalfAwayFromZero(x);
++        if (column < 0) {
++            return "";
++        }
++        String row = " ".repeat((int) column) + SPRITE_STYLE + "/".repeat(SPRITE_WIDTH) + RESET + "\n";
++        return "\n" + row.repeat(SPRITE_HEIGHT) + "\n  " + HELP_STYLE + "Press any key to quit" + RESET;
++    }
++
++    /** Rounds half away from zero, as Go's math.Round does. */
++    static long roundHalfAwayFromZero(double v) {
++        long truncated = (long) v;
++        return Math.abs(v - truncated) >= 0.5 ? truncated + (long) Math.signum(v) : truncated;
++    }
++
++    private Main() {
++    }
++}
++
++/**
++ * A minimal full-screen terminal runtime with the behaviour of the Bubble Tea programs these examples were written
++ * for: raw keyboard input (any key arrives at once), a hidden cursor, a renderer that repaints the view in place 60
++ * times a second, and on exit a final paint, the cursor line cleared, the cursor shown and the terminal mode restored.
++ */
++final class Terminal implements AutoCloseable {
++    private static final long FRAME_NANOS = 1_000_000_000L / 60;
++
++    private final PrintStream out = new PrintStream(new FileOutputStream(FileDescriptor.out), false, StandardCharsets.UTF_8);
++    private final Object lock = new Object();
++    private final String savedMode;
++    private final int width;
++    private final ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor(r -> {
++        Thread t = new Thread(r, "renderer");
++        t.setDaemon(true);
++        return t;
++    });
++    private final CountDownLatch keyPressed = new CountDownLatch(1);
++    private String pending = "";
++    private String lastRender = "";
++    private int linesRendered;
++
++    Terminal() throws IOException, InterruptedException {
++        savedMode = stty("-g").trim();
++        stty("raw", "-echo");
++        String[] size = stty("size").trim().split("\\s+");
++        width = size.length == 2 ? Integer.parseInt(size[1]) : 0;
++        out.print("\033[?25l");
++        out.flush();
++
++        Thread input = new Thread(() -> {
++            try {
++                if (System.in.read() >= 0) {
++                    keyPressed.countDown();
++                }
++            } catch (IOException e) {
++                keyPressed.countDown();
++            }
++        }, "input");
++        input.setDaemon(true);
++        input.start();
++        ticker.scheduleAtFixedRate(this::flush, FRAME_NANOS, FRAME_NANOS, TimeUnit.NANOSECONDS);
++    }
++
++    /** Waits up to the given time for a key press; returns true when a key was pressed. */
++    boolean awaitKey(long nanos) throws InterruptedException {
++        return keyPressed.await(nanos, TimeUnit.NANOSECONDS);
++    }
++
++    /** Replaces the view the renderer paints on its next frame. */
++    void render(String view) {
++        synchronized (lock) {
++            pending = view.isEmpty() ? " " : view;
++        }
++    }
++
++    private void flush() {
++        synchronized (lock) {
++            if (pending.isEmpty() || pending.equals(lastRender)) {
++                return;
++            }
++            StringBuilder buf = new StringBuilder();
++            String[] newLines = pending.split("\n", -1);
++            String[] oldLines = lastRender.split("\n", -1);
++            boolean[] skip = new boolean[Math.max(linesRendered, 1)];
++            if (linesRendered > 0) {
++                for (int i = linesRendered - 1; i > 0; i--) {
++                    if (newLines.length <= oldLines.length && newLines.length > i && oldLines.length > i
++                            && newLines[i].equals(oldLines[i])) {
++                        skip[i] = true;
++                    } else {
++                        buf.append("\033[2K");
++                    }
++                    buf.append("\033[1A");
++                }
++                buf.append("\033[").append(width).append('D').append("\033[2K");
++            }
++            linesRendered = 0;
++            for (int i = 0; i < newLines.length; i++) {
++                if (linesRendered < skip.length && skip[linesRendered]) {
++                    if (i < newLines.length - 1) {
++                        buf.append("\033[1B");
++                    }
++                } else {
++                    buf.append(width > 0 ? truncate(newLines[i], width) : newLines[i]);
++                    if (i < newLines.length - 1) {
++                        buf.append("\r\n");
++                    }
++                }
++                linesRendered++;
++            }
++            buf.append("\033[").append(width).append('D');
++            out.print(buf);
++            out.flush();
++            lastRender = pending;
++            pending = "";
++        }
++    }
++
++    /** Cuts a line to the given number of visible cells, keeping escape sequences. */
++    private static String truncate(String line, int cells) {
++        StringBuilder kept = new StringBuilder();
++        int visible = 0;
++        for (int i = 0; i < line.length(); i++) {
++            char c = line.charAt(i);
++            if (c == '\033') {
++                int end = i + 1;
++                while (end < line.length() && !Character.isLetter(line.charAt(end))) {
++                    end++;
++                }
++                kept.append(line, i, Math.min(end + 1, line.length()));
++                i = end;
++            } else if (visible < cells) {
++                kept.append(c);
++                visible++;
++            }
++        }
++        return kept.toString();
++    }
++
++    @Override
++    public void close() throws IOException, InterruptedException {
++        ticker.shutdownNow();
++        flush();
++        synchronized (lock) {
++            out.print("\033[2K\033[?25h");
++            out.flush();
++        }
++        stty(savedMode);
++    }
++
++    private static String stty(String... args) throws IOException, InterruptedException {
++        String[] command = new String[args.length + 1];
++        command[0] = "stty";
++        System.arraycopy(args, 0, command, 1, args.length);
++        Process p = new ProcessBuilder(command)
++                .redirectInput(ProcessBuilder.Redirect.from(new File("/dev/tty")))
++                .redirectError(ProcessBuilder.Redirect.INHERIT)
++                .start();
++        String result = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
++        if (p.waitFor() != 0) {
++            throw new IOException("stty " + String.join(" ", args) + " failed");
++        }
++        return result;
++    }
++}
+diff --git a/examples/spring/tui/main.go b/examples/spring/tui/main.go
+deleted file mode 100644
+index 8cef039..0000000
+--- a/examples/spring/tui/main.go
++++ /dev/null
+@@ -1,111 +0,0 @@
+-package main
+-
+-import (
+-	"fmt"
+-	"math"
+-	"os"
+-	"strings"
+-	"time"
+-
+-	tea "github.com/charmbracelet/bubbletea"
+-	"github.com/charmbracelet/harmonica"
+-	"github.com/charmbracelet/lipgloss"
+-)
+-
+-const (
+-	fps          = 60
+-	spriteWidth  = 12
+-	spriteHeight = 5
+-	frequency    = 7.0
+-	damping      = 0.15
+-)
+-
+-var (
+-	helpStyle = lipgloss.NewStyle().
+-			Foreground(lipgloss.AdaptiveColor{Light: "246", Dark: "241"}).
+-			MarginTop(1).
+-			MarginLeft(2)
+-
+-	spriteStyle = lipgloss.NewStyle().
+-			Foreground(lipgloss.Color("#FFFDF5")).
+-			Background(lipgloss.Color("#575BD8"))
+-)
+-
+-type frameMsg time.Time
+-
+-func animate() tea.Cmd {
+-	return tea.Tick(time.Second/fps, func(t time.Time) tea.Msg {
+-		return frameMsg(t)
+-	})
+-}
+-
+-func wait(d time.Duration) tea.Cmd {
+-	return func() tea.Msg {
+-		time.Sleep(d)
+-		return nil
+-	}
+-}
+-
+-type model struct {
+-	x      float64
+-	xVel   float64
+-	spring harmonica.Spring
+-}
+-
+-func (_ model) Init() tea.Cmd {
+-	return tea.Sequentially(wait(time.Second/2), animate())
+-}
+-
+-func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+-	switch msg.(type) {
+-	case tea.KeyMsg:
+-		return m, tea.Quit
+-
+-	// Step foreward one frame
+-	case frameMsg:
+-		const targetX = 60
+-
+-		// Update x position (and velocity) with our spring.
+-		m.x, m.xVel = m.spring.Update(m.x, m.xVel, targetX)
+-
+-		// Quit when we're basically at the target position.
+-		if math.Abs(m.x-targetX) < 0.01 {
+-			return m, tea.Sequentially(wait(3/4*time.Second), tea.Quit)
+-		}
+-
+-		// Request next frame
+-		return m, animate()
+-
+-	default:
+-		return m, nil
+-	}
+-}
+-
+-func (m model) View() string {
+-	var out strings.Builder
+-	fmt.Fprint(&out, "\n")
+-
+-	x := int(math.Round(m.x))
+-	if x < 0 {
+-		return ""
+-	}
+-
+-	spriteRow := spriteStyle.Render(strings.Repeat("/", spriteWidth))
+-	row := strings.Repeat(" ", x) + spriteRow + "\n"
+-	fmt.Fprint(&out, strings.Repeat(row, spriteHeight))
+-
+-	fmt.Fprint(&out, helpStyle.Render("Press any key to quit"))
+-
+-	return out.String()
+-}
+-
+-func main() {
+-	m := model{
+-		spring: harmonica.NewSpring(harmonica.FPS(fps), frequency, damping),
+-	}
+-
+-	if err := tea.NewProgram(m).Start(); err != nil {
+-		fmt.Println("Error running program:", err)
+-		os.Exit(1)
+-	}
+-}
+diff --git a/go.mod b/go.mod
+deleted file mode 100644
+index c356c5d..0000000
+--- a/go.mod
++++ /dev/null
+@@ -1,3 +0,0 @@
+-module github.com/charmbracelet/harmonica
+-
+-go 1.16
+diff --git a/go.sum b/go.sum
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/harmonica.go b/harmonica.go
+deleted file mode 100644
+index 3e00318..0000000
+--- a/harmonica.go
++++ /dev/null
+@@ -1,32 +0,0 @@
+-// Package harmonica is a set of physics-based animation tools for 2D and 3D
+-// applications. There's a spring animation simulator for for smooth, realistic
+-// motion and a projectile simulator well suited for projectiles and particles.
+-//
+-// Example spring usage:
+-//
+-//     // Run once to initialize.
+-//     spring := NewSpring(FPS(60), 6.0, 0.2)
+-//
+-//     // Update on every frame.
+-//     pos := 0.0
+-//     velocity := 0.0
+-//     targetPos := 100.0
+-//     someUpdateLoop(func() {
+-//         pos, velocity = spring.Update(pos, velocity, targetPos)
+-//     })
+-//
+-// Example projectile usage:
+-//
+-//    // Run once to initialize.
+-//    projectile := NewProjectile(
+-//        FPS(60),
+-//        Point{6.0, 100.0, 0.0},
+-//        Vector{2.0, 0.0, 0.0},
+-//        Vector{2.0, -9.81, 0.0},
+-//    )
+-//
+-//    // Update on every frame.
+-//    someUpdateLoop(func() {
+-//        pos := projectile.Update()
+-//    })
+-package harmonica
+diff --git a/pom.xml b/pom.xml
+new file mode 100644
+index 0000000..2ab9e16
+--- /dev/null
++++ b/pom.xml
+@@ -0,0 +1,67 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<project xmlns="http://maven.apache.org/POM/4.0.0"
++         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
++         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
++    <modelVersion>4.0.0</modelVersion>
++
++    <groupId>io.github.harmonica</groupId>
++    <artifactId>harmonica</artifactId>
++    <version>1.0.0</version>
++    <packaging>jar</packaging>
++
++    <name>harmonica</name>
++    <description>A simple, efficient spring animation library for smooth, natural motion</description>
++
++    <licenses>
++        <license>
++            <name>MIT</name>
++            <url>https://github.com/charmbracelet/harmonica/raw/master/LICENSE</url>
++        </license>
++    </licenses>
++
++    <properties>
++        <maven.compiler.release>17</maven.compiler.release>
++        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
++        <junit.version>5.10.1</junit.version>
++    </properties>
++
++    <dependencies>
++        <dependency>
++            <groupId>org.junit.jupiter</groupId>
++            <artifactId>junit-jupiter</artifactId>
++            <version>${junit.version}</version>
++            <scope>test</scope>
++        </dependency>
++    </dependencies>
++
++    <build>
++        <plugins>
++            <plugin>
++                <groupId>org.apache.maven.plugins</groupId>
++                <artifactId>maven-compiler-plugin</artifactId>
++                <version>3.13.0</version>
++            </plugin>
++            <plugin>
++                <groupId>org.apache.maven.plugins</groupId>
++                <artifactId>maven-surefire-plugin</artifactId>
++                <version>3.2.5</version>
++            </plugin>
++            <plugin>
++                <groupId>org.apache.maven.plugins</groupId>
++                <artifactId>maven-jar-plugin</artifactId>
++                <version>3.4.1</version>
++            </plugin>
++            <plugin>
++                <groupId>org.apache.maven.plugins</groupId>
++                <artifactId>maven-checkstyle-plugin</artifactId>
++                <version>3.3.1</version>
++                <configuration>
++                    <configLocation>google_checks.xml</configLocation>
++                    <consoleOutput>true</consoleOutput>
++                    <failOnViolation>false</failOnViolation>
++                    <violationSeverity>error</violationSeverity>
++                </configuration>
++            </plugin>
++        </plugins>
++    </build>
++</project>
+diff --git a/projectile.go b/projectile.go
+deleted file mode 100644
+index 958f99e..0000000
+--- a/projectile.go
++++ /dev/null
+@@ -1,100 +0,0 @@
+-package harmonica
+-
+-// This file defines simple physics projectile motion.
+-//
+-// Example usage:
+-//
+-//    // Run once to initialize.
+-//    projectile := NewProjectile(
+-//        FPS(60),
+-//        Point{6.0, 100.0, 0.0},
+-//        Vector{2.0, 0.0, 0.0},
+-//        Vector{2.0, -9.81, 0.0},
+-//    )
+-//
+-//    // Update on every frame.
+-//    someUpdateLoop(func() {
+-//        pos := projectile.Update()
+-//    })
+-//
+-// For background on projectile motion see:
+-// https://en.wikipedia.org/wiki/Projectile_motion
+-
+-// Projectile is the representation of a projectile that has a position on
+-// a plane, an acceleration, and velocity.
+-type Projectile struct {
+-	pos       Point
+-	vel       Vector
+-	acc       Vector
+-	deltaTime float64
+-}
+-
+-// Point represents a point containing the X, Y, Z coordinates of the point on
+-// a plane.
+-type Point struct {
+-	X, Y, Z float64
+-}
+-
+-// Vector represents a vector carrying a magnitude and a direction. We
+-// represent the vector as a point from the origin (0, 0) where the magnitude
+-// is the euclidean distance from the origin and the direction is the direction
+-// to the point from the origin.
+-type Vector struct {
+-	X, Y, Z float64
+-}
+-
+-// Gravity is a utility vector that represents gravity in 2D and 3D contexts,
+-// assuming that your coordinate plane looks like in 2D or 3D:
+-//
+-//   y             y ±z
+-//   │             │ /
+-//   │             │/
+-//   └───── ±x     └───── ±x
+-//
+-// (i.e. origin is located in the bottom-left corner)
+-var Gravity = Vector{0, -9.81, 0}
+-
+-// TerminalGravity is a utility vector that represents gravity where the
+-// coordinate plane's origin is on the top-right corner
+-var TerminalGravity = Vector{0, 9.81, 0}
+-
+-// NewProjectile creates a new projectile. It accepts a frame rate and initial
+-// values for position, velocity, and acceleration. It returns a new
+-// projectile.
+-func NewProjectile(deltaTime float64, initialPosition Point, initialVelocity, initalAcceleration Vector) *Projectile {
+-	return &Projectile{
+-		pos:       initialPosition,
+-		vel:       initialVelocity,
+-		acc:       initalAcceleration,
+-		deltaTime: deltaTime,
+-	}
+-}
+-
+-// Update updates the position and velocity values for the given projectile.
+-// Call this after calling NewProjectile to update values.
+-func (p *Projectile) Update() Point {
+-	p.pos.X += (p.vel.X * p.deltaTime)
+-	p.pos.Y += (p.vel.Y * p.deltaTime)
+-	p.pos.Z += (p.vel.Z * p.deltaTime)
+-
+-	p.vel.X += (p.acc.X * p.deltaTime)
+-	p.vel.Y += (p.acc.Y * p.deltaTime)
+-	p.vel.Z += (p.acc.Z * p.deltaTime)
+-
+-	return p.pos
+-}
+-
+-// Position returns the position of the projectile.
+-func (p *Projectile) Position() Point {
+-	return p.pos
+-}
+-
+-// Velocity returns the velocity of the projectile.
+-func (p *Projectile) Velocity() Vector {
+-	return p.vel
+-}
+-
+-// Acceleration returns the acceleration of the projectile.
+-func (p *Projectile) Acceleration() Vector {
+-	return p.acc
+-}
+diff --git a/projectile_test.go b/projectile_test.go
+deleted file mode 100644
+index 95eaddb..0000000
+--- a/projectile_test.go
++++ /dev/null
+@@ -1,104 +0,0 @@
+-package harmonica_test
+-
+-import (
+-	"math"
+-	"testing"
+-
+-	. "github.com/charmbracelet/harmonica"
+-)
+-
+-const fps = 60
+-
+-func TestNew(t *testing.T) {
+-	x := 8
+-	y := 20
+-	z := 0
+-
+-	projectile := NewProjectile(FPS(60), Point{float64(x), float64(y), float64(z)}, Vector{1, 1, 0}, Vector{0, 9.81, 0})
+-	pos := projectile.Update()
+-	if x != int(pos.X) {
+-		t.Logf("Want: %d, Got: %d", int(x), int(pos.X))
+-		t.Fatal("x coordinate unexpected")
+-	}
+-
+-	if y != int(pos.Y) {
+-		t.Logf("Want: %d, Got: %d", int(y), int(pos.Y))
+-		t.Fatal("y coordinate unexpected")
+-	}
+-}
+-
+-const equalityThreshold = 1e-2
+-
+-// floating point comparison function that tests for an equality under the:
+-//    equalityThreshold
+-func equal(a, b float64) bool {
+-	return math.Abs(a-b) <= equalityThreshold
+-}
+-
+-func TestUpdate(t *testing.T) {
+-	projectile := NewProjectile(FPS(fps), Point{0, 0, 0}, Vector{5, 5, 0}, Vector{0, 0, 0})
+-	coordinates := []Point{
+-		{5.0, 5.0, 0},
+-		{10.0, 10.0, 0},
+-		{15.0, 15.0, 0},
+-		{20.0, 20.0, 0},
+-		{25.0, 25.0, 0},
+-		{30.0, 30.0, 0},
+-		{35.0, 35.0, 0},
+-	}
+-
+-	for _, c := range coordinates {
+-		var pos Point
+-		for i := 0; i < fps; i++ {
+-			pos = projectile.Update()
+-		}
+-
+-		pvel := projectile.Velocity()
+-		if !equal(pvel.X, 5) || !equal(pvel.Y, 5) || !equal(pvel.Z, 0) {
+-			t.Logf("Want: (%.2f, %.2f, %.2f)", pvel.X, pvel.Y, pvel.Z)
+-			t.Logf("Want: (%.2f, %.2f, %.2f)", 5.0, 5.0, 0.0)
+-			t.Fatal("velocity unexpected")
+-		}
+-
+-		if !equal(pos.X, c.X) || !equal(pos.Y, c.Y) {
+-			t.Logf("Want: (%.2f, %.2f)", c.X, c.Y)
+-			t.Logf("Got:  (%.2f, %.2f)", pos.X, pos.Y)
+-			t.Fatal("coordinate unexpected")
+-		}
+-	}
+-}
+-
+-func TestUpdateGravity(t *testing.T) {
+-	fps := 60
+-	projectile := NewProjectile(FPS(fps), Point{0, 0, 0}, Vector{5, 5, 0}, TerminalGravity)
+-
+-	coordinates := []Point{
+-		{5.0, 9.82, 0},
+-		{10.0, 29.46, 0},
+-		{15.0, 58.90, 0},
+-		{20.0, 98.15, 0},
+-		{25.0, 147.22, 0},
+-		{30.0, 206.09, 0},
+-		{35.0, 274.77, 0},
+-	}
+-
+-	for _, c := range coordinates {
+-		var pos Point
+-		for f := 0; f < fps; f++ {
+-			pos = projectile.Update()
+-		}
+-
+-		yacc := projectile.Acceleration().Y
+-		if !equal(yacc, TerminalGravity.Y) {
+-			t.Logf("Want: %.2f", TerminalGravity.Y)
+-			t.Logf("Got:  %.2f", yacc)
+-			t.Fatal("Y acceleration unexpected")
+-		}
+-
+-		if !equal(pos.X, c.X) || !equal(pos.Y, c.Y) {
+-			t.Logf("Want: (%.2f, %.2f)", c.X, c.Y)
+-			t.Logf("Got:  (%.2f, %.2f)", pos.X, pos.Y)
+-			t.Fatal("coordinate unexpected")
+-		}
+-	}
+-}
+diff --git a/spring.go b/spring.go
+deleted file mode 100644
+index 71f3124..0000000
+--- a/spring.go
++++ /dev/null
+@@ -1,224 +0,0 @@
+-package harmonica
+-
+-// This file defines a simplified damped harmonic oscillator, colloquially
+-// known as a spring. This is ported from Ryan Juckett’s simple damped harmonic
+-// motion, originally written in C++.
+-//
+-// Example usage:
+-//
+-//     // Run once to initialize.
+-//     spring := NewSpring(FPS(60), 6.0, 0.2)
+-//
+-//     // Update on every frame.
+-//     pos := 0.0
+-//     velocity := 0.0
+-//     targetPos := 100.0
+-//     someUpdateLoop(func() {
+-//         pos, velocity = spring.Update(pos, velocity, targetPos)
+-//     })
+-//
+-// For background on the algorithm see:
+-// https://www.ryanjuckett.com/damped-springs/
+-
+-/******************************************************************************
+-
+-  Copyright (c) 2008-2012 Ryan Juckett
+-  http://www.ryanjuckett.com/
+-
+-  This software is provided 'as-is', without any express or implied
+-  warranty. In no event will the authors be held liable for any damages
+-  arising from the use of this software.
+-
+-  Permission is granted to anyone to use this software for any purpose,
+-  including commercial applications, and to alter it and redistribute it
+-  freely, subject to the following restrictions:
+-
+-  1. The origin of this software must not be misrepresented; you must not
+-     claim that you wrote the original software. If you use this software
+-     in a product, an acknowledgment in the product documentation would be
+-     appreciated but is not required.
+-
+-  2. Altered source versions must be plainly marked as such, and must not be
+-     misrepresented as being the original software.
+-
+-  3. This notice may not be removed or altered from any source
+-     distribution.
+-
+-*******************************************************************************
+-
+-  Ported to Go by Charmbracelet, Inc. in 2021.
+-
+-******************************************************************************/
+-
+-import (
+-	"math"
+-	"time"
+-)
+-
+-// FPS returns a time delta for a given number of frames per second. This
+-// value can be used as the time delta when initializing a Spring. Note that
+-// game engines often provide the time delta as well, which you should use
+-// instead of this function, if possible.
+-//
+-// Example:
+-//
+-//     spring := NewSpring(FPS(60), 5.0, 0.2)
+-//
+-func FPS(n int) float64 {
+-	return (time.Second / time.Duration(n)).Seconds()
+-}
+-
+-// In calculus ε is, in vague terms, an arbitrarily small positive number. In
+-// the original C++ source ε is represented as such:
+-//
+-//     const float epsilon = 0.0001
+-//
+-//  Some Go programmers use:
+-//
+-//     const epsilon float64 = 0.00000001
+-//
+-// We can, however, calculate the machine’s epsilon value, with the drawback
+-// that it must be a variable versus a constant.
+-var epsilon = math.Nextafter(1, 2) - 1
+-
+-// Spring contains a cached set of motion parameters that can be used to
+-// efficiently update multiple springs using the same time step, angular
+-// frequency and damping ratio.
+-//
+-// To use a Spring call New with the time delta (that's animation frame
+-// length), frequency, and damping parameters, cache the result, then call
+-// Update to update position and velocity values for each spring that needs
+-// updating.
+-//
+-// Example:
+-//
+-//     // First precompute spring coefficients based on your settings:
+-//     var x, xVel, y, yVel float64
+-//     deltaTime := FPS(60)
+-//     s := NewSpring(deltaTime, 5.0, 0.2)
+-//
+-//     // Then, in your update loop:
+-//     x, xVel = s.Update(x, xVel, 10) // update the X position
+-//     y, yVel = s.Update(y, yVel, 20) // update the Y position
+-//
+-type Spring struct {
+-	posPosCoef, posVelCoef float64
+-	velPosCoef, velVelCoef float64
+-}
+-
+-// NewSpring initializes a new Spring, computing the parameters needed to
+-// simulate a damped spring over a given period of time.
+-//
+-// The delta time is the time step to advance; essentially the framerate.
+-//
+-// The angular frequency is the angular frequency of motion, which affects the
+-// speed.
+-//
+-// The damping ratio is the damping ratio of motion, which determines the
+-// oscillation, or lack thereof. There are three categories of damping ratios:
+-//
+-// Damping ratio > 1: over-damped.
+-// Damping ratio = 1: critically-damped.
+-// Damping ratio < 1: under-damped.
+-//
+-// An over-damped spring will never oscillate, but reaches equilibrium at
+-// a slower rate than a critically damped spring.
+-//
+-// A critically damped spring will reach equilibrium as fast as possible
+-// without oscillating.
+-//
+-// An under-damped spring will reach equilibrium the fastest, but also
+-// overshoots it and continues to oscillate as its amplitude decays over time.
+-func NewSpring(deltaTime, angularFrequency, dampingRatio float64) (s Spring) {
+-	// Keep values in a legal range.
+-	angularFrequency = math.Max(0.0, angularFrequency)
+-	dampingRatio = math.Max(0.0, dampingRatio)
+-
+-	// If there is no angular frequency, the spring will not move and we can
+-	// return identity.
+-	if angularFrequency < epsilon {
+-		s.posPosCoef = 1.0
+-		s.posVelCoef = 0.0
+-		s.velPosCoef = 0.0
+-		s.velVelCoef = 1.0
+-		return s
+-	}
+-
+-	if dampingRatio > 1.0+epsilon {
+-		// Over-damped.
+-		var (
+-			za = -angularFrequency * dampingRatio
+-			zb = angularFrequency * math.Sqrt(dampingRatio*dampingRatio-1.0)
+-			z1 = za - zb
+-			z2 = za + zb
+-
+-			e1 = math.Exp(z1 * deltaTime)
+-			e2 = math.Exp(z2 * deltaTime)
+-
+-			invTwoZb = 1.0 / (2.0 * zb) // = 1 / (z2 - z1)
+-
+-			e1_Over_TwoZb = e1 * invTwoZb
+-			e2_Over_TwoZb = e2 * invTwoZb
+-
+-			z1e1_Over_TwoZb = z1 * e1_Over_TwoZb
+-			z2e2_Over_TwoZb = z2 * e2_Over_TwoZb
+-		)
+-
+-		s.posPosCoef = e1_Over_TwoZb*z2 - z2e2_Over_TwoZb + e2
+-		s.posVelCoef = -e1_Over_TwoZb + e2_Over_TwoZb
+-
+-		s.velPosCoef = (z1e1_Over_TwoZb - z2e2_Over_TwoZb + e2) * z2
+-		s.velVelCoef = -z1e1_Over_TwoZb + z2e2_Over_TwoZb
+-
+-	} else if dampingRatio < 1.0-epsilon {
+-		// Under-damped.
+-		var (
+-			omegaZeta = angularFrequency * dampingRatio
+-			alpha     = angularFrequency * math.Sqrt(1.0-dampingRatio*dampingRatio)
+-
+-			expTerm = math.Exp(-omegaZeta * deltaTime)
+-			cosTerm = math.Cos(alpha * deltaTime)
+-			sinTerm = math.Sin(alpha * deltaTime)
+-
+-			invAlpha = 1.0 / alpha
+-
+-			expSin                     = expTerm * sinTerm
+-			expCos                     = expTerm * cosTerm
+-			expOmegaZetaSin_Over_Alpha = expTerm * omegaZeta * sinTerm * invAlpha
+-		)
+-
+-		s.posPosCoef = expCos + expOmegaZetaSin_Over_Alpha
+-		s.posVelCoef = expSin * invAlpha
+-
+-		s.velPosCoef = -expSin*alpha - omegaZeta*expOmegaZetaSin_Over_Alpha
+-		s.velVelCoef = expCos - expOmegaZetaSin_Over_Alpha
+-
+-	} else {
+-		// Critically damped.
+-		var (
+-			expTerm     = math.Exp(-angularFrequency * deltaTime)
+-			timeExp     = deltaTime * expTerm
+-			timeExpFreq = timeExp * angularFrequency
+-		)
+-
+-		s.posPosCoef = timeExpFreq + expTerm
+-		s.posVelCoef = timeExp
+-
+-		s.velPosCoef = -angularFrequency * timeExpFreq
+-		s.velVelCoef = -timeExpFreq + expTerm
+-	}
+-
+-	return s
+-}
+-
+-// Update updates position and velocity values against a given target value.
+-// Call this after calling NewSpring to update values.
+-func (s Spring) Update(pos, vel float64, equilibriumPos float64) (newPos, newVel float64) {
+-	oldPos := pos - equilibriumPos // update in equilibrium relative space
+-	oldVel := vel
+-
+-	newPos = oldPos*s.posPosCoef + oldVel*s.posVelCoef + equilibriumPos
+-	newVel = oldPos*s.velPosCoef + oldVel*s.velVelCoef
+-
+-	return newPos, newVel
+-}
+diff --git a/src/main/java/io/github/harmonica/GoFormat.java b/src/main/java/io/github/harmonica/GoFormat.java
+new file mode 100644
+index 0000000..845bf87
+--- /dev/null
++++ b/src/main/java/io/github/harmonica/GoFormat.java
+@@ -0,0 +1,78 @@
++package io.github.harmonica;
++
++import java.math.BigDecimal;
++import java.math.MathContext;
++import java.math.RoundingMode;
++
++/**
++ * Text forms matching what Go's fmt package prints for harmonica's values with
++ * the %v verb (fmt.Sprint, fmt.Println).
++ */
++final class GoFormat {
++
++    private GoFormat() {
++    }
++
++    /**
++     * Formats a double like Go's %v: the shortest decimal that reads back as the
++     * same value, in exponent form when the decimal exponent is below -4 or at
++     * least 6 (strconv 'g' with the shortest precision).
++     */
++    static String formatFloat(double v) {
++        if (Double.isNaN(v)) {
++            return "NaN";
++        }
++        if (Double.isInfinite(v)) {
++            return v > 0 ? "+Inf" : "-Inf";
++        }
++        if (v == 0) {
++            return (Double.doubleToRawLongBits(v) < 0) ? "-0" : "0";
++        }
++
++        BigDecimal shortest = shortestDecimal(Math.abs(v));
++        String digits = shortest.unscaledValue().toString();
++        int decimalPoint = digits.length() - shortest.scale();
++        int exp = decimalPoint - 1;
++
++        StringBuilder out = new StringBuilder();
++        if (v < 0) {
++            out.append('-');
++        }
++        if (exp < -4 || exp >= 6) {
++            out.append(digits.charAt(0));
++            if (digits.length() > 1) {
++                out.append('.').append(digits, 1, digits.length());
++            }
++            out.append('e').append(exp < 0 ? '-' : '+');
++            int absExp = Math.abs(exp);
++            if (absExp < 10) {
++                out.append('0');
++            }
++            out.append(absExp);
++        } else if (decimalPoint <= 0) {
++            out.append("0.").append("0".repeat(-decimalPoint)).append(digits);
++        } else if (decimalPoint >= digits.length()) {
++            out.append(digits).append("0".repeat(decimalPoint - digits.length()));
++        } else {
++            out.append(digits, 0, decimalPoint).append('.').append(digits, decimalPoint, digits.length());
++        }
++        return out.toString();
++    }
++
++    /** The closest decimal with the fewest significant digits that parses back to {@code v}. */
++    private static BigDecimal shortestDecimal(double v) {
++        BigDecimal exact = new BigDecimal(v);
++        for (int precision = 1; precision < 17; precision++) {
++            BigDecimal candidate = exact.round(new MathContext(precision, RoundingMode.HALF_EVEN));
++            if (Double.parseDouble(candidate.toString()) == v) {
++                return candidate.stripTrailingZeros();
++            }
++        }
++        return exact.round(new MathContext(17, RoundingMode.HALF_EVEN)).stripTrailingZeros();
++    }
++
++    /** Formats three components like Go's %v of a struct with three float64 fields. */
++    static String formatTriple(double x, double y, double z) {
++        return "{" + formatFloat(x) + " " + formatFloat(y) + " " + formatFloat(z) + "}";
++    }
++}
+diff --git a/src/main/java/io/github/harmonica/Point.java b/src/main/java/io/github/harmonica/Point.java
+new file mode 100644
+index 0000000..e2d0e05
+--- /dev/null
++++ b/src/main/java/io/github/harmonica/Point.java
+@@ -0,0 +1,46 @@
++package io.github.harmonica;
++
++/**
++ * Point represents a point containing the X, Y, Z coordinates of the point on
++ * a plane.
++ *
++ * <p>Like the Go struct it ports, a Point is a plain value: {@link Projectile}
++ * copies it on the way in and out, {@link #equals(Object)} compares the
++ * components with {@code ==} (so a NaN component is never equal and
++ * {@code 0.0} equals {@code -0.0}), and {@link #toString()} prints what Go's
++ * {@code %v} prints, for example {@code {1 -9.81 0}}.
++ */
++public final class Point {
++    public double x;
++    public double y;
++    public double z;
++
++    public Point(double x, double y, double z) {
++        this.x = x;
++        this.y = y;
++        this.z = z;
++    }
++
++    /** Returns a copy of this point. */
++    public Point copy() {
++        return new Point(x, y, z);
++    }
++
++    @Override
++    public boolean equals(Object other) {
++        return other instanceof Point o && x == o.x && y == o.y && z == o.z;
++    }
++
++    @Override
++    public int hashCode() {
++        // Adding 0.0 turns -0.0 into 0.0, so values that compare equal hash alike.
++        int h = Double.hashCode(x + 0.0);
++        h = 31 * h + Double.hashCode(y + 0.0);
++        return 31 * h + Double.hashCode(z + 0.0);
++    }
++
++    @Override
++    public String toString() {
++        return GoFormat.formatTriple(x, y, z);
++    }
++}
+diff --git a/src/main/java/io/github/harmonica/Projectile.java b/src/main/java/io/github/harmonica/Projectile.java
+new file mode 100644
+index 0000000..5241e97
+--- /dev/null
++++ b/src/main/java/io/github/harmonica/Projectile.java
+@@ -0,0 +1,103 @@
++package io.github.harmonica;
++
++/**
++ * Projectile is the representation of a projectile that has a position on a
++ * plane, an acceleration, and velocity. This defines simple physics
++ * projectile motion.
++ *
++ * <p>For background on projectile motion see:
++ * <a href="https://en.wikipedia.org/wiki/Projectile_motion">Projectile motion</a>.
++ *
++ * <pre>{@code
++ *     // Run once to initialize.
++ *     Projectile projectile = new Projectile(
++ *         Spring.fps(60),
++ *         new Point(6.0, 100.0, 0.0),
++ *         new Vector(2.0, 0.0, 0.0),
++ *         new Vector(2.0, -9.81, 0.0));
++ *
++ *     // Update on every frame.
++ *     Point pos = projectile.update();
++ * }</pre>
++ */
++public final class Projectile {
++    /**
++     * Gravity is a utility vector that represents gravity in 2D and 3D
++     * contexts, assuming that the coordinate plane's origin is located in the
++     * bottom-left corner.
++     */
++    public static final Vector GRAVITY = new Vector(0, -9.81, 0);
++
++    /**
++     * TerminalGravity is a utility vector that represents gravity where the
++     * coordinate plane's origin is on the top-right corner.
++     */
++    public static final Vector TERMINAL_GRAVITY = new Vector(0, 9.81, 0);
++
++    private final Point pos;
++    private final Vector vel;
++    private final Vector acc;
++    private final double deltaTime;
++
++    /**
++     * Creates a new projectile. It accepts a frame rate and initial values for
++     * position, velocity, and acceleration.
++     *
++     * @param deltaTime           the time step to operate on (e.g. {@link Spring#fps(int)})
++     * @param initialPosition     the initial position
++     * @param initialVelocity     the initial velocity
++     * @param initialAcceleration the initial acceleration
++     */
++    public Projectile(double deltaTime, Point initialPosition, Vector initialVelocity,
++                      Vector initialAcceleration) {
++        this.pos = initialPosition.copy();
++        this.vel = initialVelocity.copy();
++        this.acc = initialAcceleration.copy();
++        this.deltaTime = deltaTime;
++    }
++
++    /**
++     * Updates the position and velocity values for the given projectile. Call
++     * this after constructing a Projectile to update values.
++     *
++     * @return the updated position
++     */
++    public Point update() {
++        pos.x += (vel.x * deltaTime);
++        pos.y += (vel.y * deltaTime);
++        pos.z += (vel.z * deltaTime);
++
++        vel.x += (acc.x * deltaTime);
++        vel.y += (acc.y * deltaTime);
++        vel.z += (acc.z * deltaTime);
++
++        return pos.copy();
++    }
++
++    /** Returns the position of the projectile. */
++    public Point position() {
++        return pos.copy();
++    }
++
++    /** Returns the velocity of the projectile. */
++    public Vector velocity() {
++        return vel.copy();
++    }
++
++    /** Returns the acceleration of the projectile. */
++    public Vector acceleration() {
++        return acc.copy();
++    }
++
++    /**
++     * Prints the projectile like Go's %v of the original {@code *Projectile}:
++     * {@code &{position velocity acceleration deltaTime}}.
++     */
++    @Override
++    public String toString() {
++        return "&{" + GoFormat.formatTriple(pos.x, pos.y, pos.z) + " "
++                + GoFormat.formatTriple(vel.x, vel.y, vel.z) + " "
++                + GoFormat.formatTriple(acc.x, acc.y, acc.z) + " "
++                + GoFormat.formatFloat(deltaTime) + "}";
++    }
++}
+diff --git a/src/main/java/io/github/harmonica/Spring.java b/src/main/java/io/github/harmonica/Spring.java
+new file mode 100644
+index 0000000..33508df
+--- /dev/null
++++ b/src/main/java/io/github/harmonica/Spring.java
+@@ -0,0 +1,188 @@
++/******************************************************************************
++
++  Copyright (c) 2008-2012 Ryan Juckett
++  http://www.ryanjuckett.com/
++
++  This software is provided 'as-is', without any express or implied
++  warranty. In no event will the authors be held liable for any damages
++  arising from the use of this software.
++
++  Permission is granted to anyone to use this software for any purpose,
++  including commercial applications, and to alter it and redistribute it
++  freely, subject to the following restrictions:
++
++  1. The origin of this software must not be misrepresented; you must not
++     claim that you wrote the original software. If you use this software
++     in a product, an acknowledgment in the product documentation would be
++     appreciated but is not required.
++
++  2. Altered source versions must be plainly marked as such, and must not be
++     misrepresented as being the original software.
++
++  3. This notice may not be removed or altered from any source
++     distribution.
++
++*******************************************************************************
++
++  Ported to Go by Charmbracelet, Inc. in 2021, and from Go to Java.
++
++******************************************************************************/
++
++package io.github.harmonica;
++
++/**
++ * Spring contains a cached set of motion parameters that can be used to
++ * efficiently update multiple springs using the same time step, angular
++ * frequency and damping ratio.
++ *
++ * <p>This is a port of Ryan Juckett's simplified damped harmonic oscillator,
++ * originally written in C++ and ported to Go by Charmbracelet, Inc.
++ * For background on the algorithm see:
++ * <a href="https://www.ryanjuckett.com/damped-springs/">Ryan Juckett's writeup</a>.
++ *
++ * <p>To use a Spring, construct one with the time delta (the animation frame
++ * length), frequency, and damping parameters, cache the result, then call
++ * {@link #update(double, double, double)} to update position and velocity
++ * values for each spring that needs updating.
++ *
++ * <pre>{@code
++ *     // First precompute spring coefficients based on your settings:
++ *     double deltaTime = Spring.fps(60);
++ *     Spring s = new Spring(deltaTime, 5.0, 0.2);
++ *
++ *     // Then, in your update loop:
++ *     double[] xr = s.update(x, xVel, 10); // update the X position
++ *     x = xr[0];
++ *     xVel = xr[1];
++ * }</pre>
++ */
++public final class Spring {
++    /**
++     * In calculus epsilon is, in vague terms, an arbitrarily small positive
++     * number. We calculate the machine's epsilon value here, matching the Go
++     * implementation's {@code math.Nextafter(1, 2) - 1}.
++     */
++    static final double EPSILON = Math.nextUp(1.0) - 1.0;
++
++    private double posPosCoef, posVelCoef;
++    private double velPosCoef, velVelCoef;
++
++    /**
++     * Returns a time delta for a given number of frames per second. This value
++     * can be used as the time delta when initializing a Spring. Note that game
++     * engines often provide the time delta as well, which you should use
++     * instead of this function, if possible.
++     *
++     * <p>This mirrors Go's {@code (time.Second / time.Duration(n)).Seconds()},
++     * including its integer-nanosecond truncation.
++     *
++     * @param n frames per second
++     * @return the time delta, in seconds
++     * @throws ArithmeticException if {@code n} is zero, where the original panics
++     */
++    public static double fps(int n) {
++        return (1_000_000_000L / n) / 1e9;
++    }
++
++    /**
++     * Initializes a new Spring, computing the parameters needed to simulate a
++     * damped spring over a given period of time.
++     *
++     * @param deltaTime        the time step to advance; essentially the framerate
++     * @param angularFrequency the angular frequency of motion, which affects the speed
++     * @param dampingRatio     the damping ratio of motion, which determines the
++     *                         oscillation, or lack thereof
++     */
++    public Spring(double deltaTime, double angularFrequency, double dampingRatio) {
++        // Keep values in a legal range.
++        angularFrequency = Math.max(0.0, angularFrequency);
++        dampingRatio = Math.max(0.0, dampingRatio);
++
++        // If there is no angular frequency, the spring will not move and we can
++        // return identity.
++        if (angularFrequency < EPSILON) {
++            posPosCoef = 1.0;
++            posVelCoef = 0.0;
++            velPosCoef = 0.0;
++            velVelCoef = 1.0;
++            return;
++        }
++
++        if (dampingRatio > 1.0 + EPSILON) {
++            // Over-damped.
++            double za = -angularFrequency * dampingRatio;
++            double zb = angularFrequency * Math.sqrt(dampingRatio * dampingRatio - 1.0);
++            double z1 = za - zb;
++            double z2 = za + zb;
++
++            double e1 = Math.exp(z1 * deltaTime);
++            double e2 = Math.exp(z2 * deltaTime);
++
++            double invTwoZb = 1.0 / (2.0 * zb); // = 1 / (z2 - z1)
++
++            double e1OverTwoZb = e1 * invTwoZb;
++            double e2OverTwoZb = e2 * invTwoZb;
++
++            double z1e1OverTwoZb = z1 * e1OverTwoZb;
++            double z2e2OverTwoZb = z2 * e2OverTwoZb;
++
++            posPosCoef = e1OverTwoZb * z2 - z2e2OverTwoZb + e2;
++            posVelCoef = -e1OverTwoZb + e2OverTwoZb;
++
++            velPosCoef = (z1e1OverTwoZb - z2e2OverTwoZb + e2) * z2;
++            velVelCoef = -z1e1OverTwoZb + z2e2OverTwoZb;
++
++        } else if (dampingRatio < 1.0 - EPSILON) {
++            // Under-damped.
++            double omegaZeta = angularFrequency * dampingRatio;
++            double alpha = angularFrequency * Math.sqrt(1.0 - dampingRatio * dampingRatio);
++
++            double expTerm = Math.exp(-omegaZeta * deltaTime);
++            double cosTerm = Math.cos(alpha * deltaTime);
++            double sinTerm = Math.sin(alpha * deltaTime);
++
++            double invAlpha = 1.0 / alpha;
++
++            double expSin = expTerm * sinTerm;
++            double expCos = expTerm * cosTerm;
++            double expOmegaZetaSinOverAlpha = expTerm * omegaZeta * sinTerm * invAlpha;
++
++            posPosCoef = expCos + expOmegaZetaSinOverAlpha;
++            posVelCoef = expSin * invAlpha;
++
++            velPosCoef = -expSin * alpha - omegaZeta * expOmegaZetaSinOverAlpha;
++            velVelCoef = expCos - expOmegaZetaSinOverAlpha;
++
++        } else {
++            // Critically damped.
++            double expTerm = Math.exp(-angularFrequency * deltaTime);
++            double timeExp = deltaTime * expTerm;
++            double timeExpFreq = timeExp * angularFrequency;
++
++            posPosCoef = timeExpFreq + expTerm;
++            posVelCoef = timeExp;
++
++            velPosCoef = -angularFrequency * timeExpFreq;
++            velVelCoef = -timeExpFreq + expTerm;
++        }
++    }
++
++    /**
++     * Updates position and velocity values against a given target value. Call
++     * this after constructing a Spring to update values.
++     *
++     * @param pos            the current position
++     * @param vel            the current velocity
++     * @param equilibriumPos the target (equilibrium) position
++     * @return a two-element array of {@code {newPos, newVel}}
++     */
++    public double[] update(double pos, double vel, double equilibriumPos) {
++        double oldPos = pos - equilibriumPos; // update in equilibrium relative space
++        double oldVel = vel;
++
++        double newPos = oldPos * posPosCoef + oldVel * posVelCoef + equilibriumPos;
++        double newVel = oldPos * velPosCoef + oldVel * velVelCoef;
++
++        return new double[] {newPos, newVel};
++    }
++}
+diff --git a/src/main/java/io/github/harmonica/Vector.java b/src/main/java/io/github/harmonica/Vector.java
+new file mode 100644
+index 0000000..4959a6a
+--- /dev/null
++++ b/src/main/java/io/github/harmonica/Vector.java
+@@ -0,0 +1,48 @@
++package io.github.harmonica;
++
++/**
++ * Vector represents a vector carrying a magnitude and a direction. We
++ * represent the vector as a point from the origin (0, 0) where the magnitude
++ * is the euclidean distance from the origin and the direction is the direction
++ * to the point from the origin.
++ *
++ * <p>Like the Go struct it ports, a Vector is a plain value: {@link Projectile}
++ * copies it on the way in and out, {@link #equals(Object)} compares the
++ * components with {@code ==} (so a NaN component is never equal and
++ * {@code 0.0} equals {@code -0.0}), and {@link #toString()} prints what Go's
++ * {@code %v} prints, for example {@code {1 -9.81 0}}.
++ */
++public final class Vector {
++    public double x;
++    public double y;
++    public double z;
++
++    public Vector(double x, double y, double z) {
++        this.x = x;
++        this.y = y;
++        this.z = z;
++    }
++
++    /** Returns a copy of this vector. */
++    public Vector copy() {
++        return new Vector(x, y, z);
++    }
++
++    @Override
++    public boolean equals(Object other) {
++        return other instanceof Vector o && x == o.x && y == o.y && z == o.z;
++    }
++
++    @Override
++    public int hashCode() {
++        // Adding 0.0 turns -0.0 into 0.0, so values that compare equal hash alike.
++        int h = Double.hashCode(x + 0.0);
++        h = 31 * h + Double.hashCode(y + 0.0);
++        return 31 * h + Double.hashCode(z + 0.0);
++    }
++
++    @Override
++    public String toString() {
++        return GoFormat.formatTriple(x, y, z);
++    }
++}
+diff --git a/src/test/java/io/github/harmonica/FpsTest.java b/src/test/java/io/github/harmonica/FpsTest.java
+new file mode 100644
+index 0000000..b299df7
+--- /dev/null
++++ b/src/test/java/io/github/harmonica/FpsTest.java
+@@ -0,0 +1,35 @@
++package io.github.harmonica;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.CsvSource;
++
++/** Spring.fps keeps the original's whole-nanosecond frame length, exactly. */
++class FpsTest {
++
++    @ParameterizedTest
++    @CsvSource({
++        "1, 1",
++        "7, 0.142857142",
++        "30, 0.033333333",
++        "60, 0.016666666",
++        "144, 0.006944444",
++        "1000000000, 1e-9",
++        "1000000001, 0",
++        "2147483647, 0",
++        "-1, -1",
++        "-60, -0.016666666",
++        "-2147483648, 0",
++    })
++    void frameLengthIsWholeNanoseconds(int n, double seconds) {
++        assertEquals(seconds, Spring.fps(n));
++    }
++
++    @Test
++    void zeroFramesPerSecondThrows() {
++        assertThrows(ArithmeticException.class, () -> Spring.fps(0));
++    }
++}
+diff --git a/src/test/java/io/github/harmonica/ProjectileTest.java b/src/test/java/io/github/harmonica/ProjectileTest.java
+new file mode 100644
+index 0000000..eccdbf8
+--- /dev/null
++++ b/src/test/java/io/github/harmonica/ProjectileTest.java
+@@ -0,0 +1,121 @@
++package io.github.harmonica;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++import org.junit.jupiter.api.Test;
++
++/** Port of harmonica's projectile_test.go, plus checks of all three axes against explicit Euler steps. */
++class ProjectileTest {
++
++    private static final int FPS = 60;
++
++    private static final double EQUALITY_THRESHOLD = 1e-2;
++
++    /** Floating point comparison under {@link #EQUALITY_THRESHOLD}. */
++    private static boolean equal(double a, double b) {
++        return Math.abs(a - b) <= EQUALITY_THRESHOLD;
++    }
++
++    @Test
++    void testNew() {
++        int x = 8;
++        int y = 20;
++        int z = 0;
++
++        Projectile projectile = new Projectile(Spring.fps(60),
++                new Point(x, y, z), new Vector(1, 1, 0), new Vector(0, 9.81, 0));
++        Point pos = projectile.update();
++
++        assertEquals(x, (int) pos.x, "x coordinate unexpected");
++        assertEquals(y, (int) pos.y, "y coordinate unexpected");
++    }
++
++    @Test
++    void testUpdate() {
++        Projectile projectile = new Projectile(Spring.fps(FPS),
++                new Point(0, 0, 0), new Vector(5, 5, 0), new Vector(0, 0, 0));
++        Point[] coordinates = {
++            new Point(5.0, 5.0, 0),
++            new Point(10.0, 10.0, 0),
++            new Point(15.0, 15.0, 0),
++            new Point(20.0, 20.0, 0),
++            new Point(25.0, 25.0, 0),
++            new Point(30.0, 30.0, 0),
++            new Point(35.0, 35.0, 0),
++        };
++
++        for (Point c : coordinates) {
++            Point pos = null;
++            for (int i = 0; i < FPS; i++) {
++                pos = projectile.update();
++            }
++
++            Vector pvel = projectile.velocity();
++            assertTrue(equal(pvel.x, 5) && equal(pvel.y, 5) && equal(pvel.z, 0),
++                    "velocity unexpected: got " + pvel + ", want {5 5 0}");
++
++            assertTrue(equal(pos.x, c.x) && equal(pos.y, c.y),
++                    "coordinate unexpected: want " + c + ", got " + pos);
++        }
++    }
++
++    @Test
++    void testUpdateGravity() {
++        int fps = 60;
++        Projectile projectile = new Projectile(Spring.fps(fps),
++                new Point(0, 0, 0), new Vector(5, 5, 0), Projectile.TERMINAL_GRAVITY);
++
++        Point[] coordinates = {
++            new Point(5.0, 9.82, 0),
++            new Point(10.0, 29.46, 0),
++            new Point(15.0, 58.90, 0),
++            new Point(20.0, 98.15, 0),
++            new Point(25.0, 147.22, 0),
++            new Point(30.0, 206.09, 0),
++            new Point(35.0, 274.77, 0),
++        };
++
++        for (Point c : coordinates) {
++            Point pos = null;
++            for (int f = 0; f < fps; f++) {
++                pos = projectile.update();
++            }
++
++            double yacc = projectile.acceleration().y;
++            assertTrue(equal(yacc, Projectile.TERMINAL_GRAVITY.y),
++                    "Y acceleration unexpected: want " + Projectile.TERMINAL_GRAVITY.y + ", got " + yacc);
++
++            assertTrue(equal(pos.x, c.x) && equal(pos.y, c.y),
++                    "coordinate unexpected: want " + c + ", got " + pos);
++        }
++    }
++
++    @Test
++    void everyAxisMovesByItsOwnVelocityThenAccelerates() {
++        double dt = 0.25;
++        double[] p = {1, -2, 3};
++        double[] v = {0.5, 7, -11};
++        double[] a = {-3, 13, 17};
++        Projectile projectile = new Projectile(dt, new Point(p[0], p[1], p[2]),
++                new Vector(v[0], v[1], v[2]), new Vector(a[0], a[1], a[2]));
++
++        for (int step = 0; step < 20; step++) {
++            for (int i = 0; i < 3; i++) {
++                p[i] += v[i] * dt;
++                v[i] += a[i] * dt;
++            }
++            Point pos = projectile.update();
++            assertEquals(new Point(p[0], p[1], p[2]), pos, "position after step " + step);
++            assertEquals(new Point(p[0], p[1], p[2]), projectile.position(), "position() after step " + step);
++            assertEquals(new Vector(v[0], v[1], v[2]), projectile.velocity(), "velocity after step " + step);
++            assertEquals(new Vector(a[0], a[1], a[2]), projectile.acceleration(), "acceleration after step " + step);
++        }
++    }
++
++    @Test
++    void gravityConstants() {
++        assertEquals(new Vector(0, -9.81, 0), Projectile.GRAVITY);
++        assertEquals(new Vector(0, 9.81, 0), Projectile.TERMINAL_GRAVITY);
++    }
++}
+diff --git a/src/test/java/io/github/harmonica/SpringTest.java b/src/test/java/io/github/harmonica/SpringTest.java
+new file mode 100644
+index 0000000..8c709bd
+--- /dev/null
++++ b/src/test/java/io/github/harmonica/SpringTest.java
+@@ -0,0 +1,159 @@
++package io.github.harmonica;
++
++import static org.junit.jupiter.api.Assertions.assertArrayEquals;
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.Arguments;
++import org.junit.jupiter.params.provider.MethodSource;
++import org.junit.jupiter.params.provider.ValueSource;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.stream.Stream;
++
++/**
++ * Checks Spring against the exact solution of the damped oscillator over one time step, computed independently as
++ * the matrix exponential of the motion equations, in every damping regime and at the regime boundaries. The
++ * over-damped formula loses precision when the frequency is tiny, so tiny frequencies are checked only where the
++ * formula is well conditioned (no or light damping).
++ */
++class SpringTest {
++
++    private static final double EPSILON = 0x1.0p-52;
++    private static final double TOLERANCE = 1e-9;
++
++    static Stream<Arguments> settings() {
++        double[] deltas = {Spring.fps(60), Spring.fps(30), 0.1, 1.0};
++        double[] frequencies = {0.5, 6, 32};
++        double[] dampings = {0, 0.15, 0.5, 0.999, 1 - 1e-5, 1 - 1e-7, 1, 1 + 1e-7, 1 + 1e-5, 1.001, 1.5, 4};
++        List<Arguments> all = new ArrayList<>();
++        for (double dt : deltas) {
++            for (double frequency : frequencies) {
++                for (double damping : dampings) {
++                    all.add(Arguments.of(dt, frequency, damping));
++                }
++            }
++        }
++        return all.stream();
++    }
++
++    @ParameterizedTest
++    @MethodSource("settings")
++    void matchesTheExactSolution(double dt, double frequency, double damping) {
++        Spring spring = new Spring(dt, frequency, damping);
++        double[][] exact = exactStep(dt, frequency, damping);
++        double[][] states = {{1, 0, 0}, {0, 1, 0}, {3, -2, 10}, {-50, 7.5, 100}};
++        for (double[] s : states) {
++            double[] got = spring.update(s[0], s[1], s[2]);
++            double offset = s[0] - s[2];
++            double wantPos = exact[0][0] * offset + exact[0][1] * s[1] + s[2];
++            double wantVel = exact[1][0] * offset + exact[1][1] * s[1];
++            assertClose(wantPos, got[0], "position for " + List.of(dt, frequency, damping, s[0], s[1], s[2]));
++            assertClose(wantVel, got[1], "velocity for " + List.of(dt, frequency, damping, s[0], s[1], s[2]));
++        }
++    }
++
++    @ParameterizedTest
++    @ValueSource(doubles = {1e-5, 1e-9, 1e-15})
++    void tinyFrequenciesStillMove(double frequency) {
++        for (double damping : new double[] {0, 0.5}) {
++            Spring spring = new Spring(0.1, frequency, damping);
++            double[][] exact = exactStep(0.1, frequency, damping);
++            double[] got = spring.update(3, -2, 10);
++            assertClose(exact[0][0] * -7 + exact[0][1] * -2 + 10, got[0], "position for " + frequency);
++            assertClose(exact[1][0] * -7 + exact[1][1] * -2, got[1], "velocity for " + frequency);
++        }
++    }
++
++    @ParameterizedTest
++    @ValueSource(doubles = {0, 1e-17, -3, -1e-9})
++    void noFrequencyMeansNoMotion(double frequency) {
++        Spring spring = new Spring(Spring.fps(60), frequency, 0.5);
++        assertArrayEquals(new double[] {3, -2}, spring.update(3, -2, 10));
++    }
++
++    @ParameterizedTest
++    @ValueSource(doubles = {-0.5, -1e-9, -3})
++    void negativeDampingActsAsNoDamping(double damping) {
++        Spring negative = new Spring(Spring.fps(60), 6, damping);
++        Spring undamped = new Spring(Spring.fps(60), 6, 0);
++        assertArrayEquals(undamped.update(3, -2, 10), negative.update(3, -2, 10));
++    }
++
++    @ParameterizedTest
++    @ValueSource(doubles = {1, 1 + EPSILON / 2, 1 - EPSILON / 2})
++    void dampingWithinEpsilonOfOneIsCritical(double damping) {
++        Spring spring = new Spring(Spring.fps(60), 6, damping);
++        Spring critical = new Spring(Spring.fps(60), 6, 1);
++        assertArrayEquals(critical.update(3, -2, 10), spring.update(3, -2, 10));
++    }
++
++    @ParameterizedTest
++    @ValueSource(doubles = {0.15, 1, 3})
++    void settlesOnTheTarget(double damping) {
++        Spring spring = new Spring(Spring.fps(60), 6, damping);
++        double x = 0;
++        double v = 0;
++        for (int i = 0; i < 2000; i++) {
++            double[] next = spring.update(x, v, 60);
++            x = next[0];
++            v = next[1];
++        }
++        assertEquals(60, x, 1e-6);
++        assertEquals(0, v, 1e-6);
++    }
++
++    private static void assertClose(double want, double got, String what) {
++        assertTrue(Math.abs(want - got) <= TOLERANCE * Math.max(1, Math.abs(want)),
++                what + ": want " + want + ", got " + got);
++    }
++
++    /**
++     * The exact state transition {{pos<-pos, pos<-vel}, {vel<-pos, vel<-vel}} of x'' = -w^2 x - 2 z w x' over dt,
++     * with the original's parameter rules: negative inputs count as zero, a frequency below machine epsilon does not
++     * move, and a damping ratio within machine epsilon of one is critical.
++     */
++    static double[][] exactStep(double dt, double frequency, double damping) {
++        double w = Math.max(0, frequency);
++        double z = Math.max(0, damping);
++        if (w < EPSILON) {
++            return new double[][] {{1, 0}, {0, 1}};
++        }
++        if (Math.abs(z - 1) <= EPSILON) {
++            z = 1;
++        }
++        double[][] a = {{0, dt}, {-w * w * dt, -2 * z * w * dt}};
++        int squarings = 0;
++        double norm = Math.abs(a[0][0]) + Math.abs(a[0][1]) + Math.abs(a[1][0]) + Math.abs(a[1][1]);
++        while (norm > 0.25) {
++            norm /= 2;
++            squarings++;
++        }
++        double scale = Math.pow(2, -squarings);
++        double[][] m = {{a[0][0] * scale, a[0][1] * scale}, {a[1][0] * scale, a[1][1] * scale}};
++        double[][] result = {{1, 0}, {0, 1}};
++        double[][] term = {{1, 0}, {0, 1}};
++        for (int k = 1; k <= 30; k++) {
++            term = multiply(term, m);
++            for (int i = 0; i < 2; i++) {
++                for (int j = 0; j < 2; j++) {
++                    term[i][j] /= k;
++                    result[i][j] += term[i][j];
++                }
++            }
++        }
++        for (int s = 0; s < squarings; s++) {
++            result = multiply(result, result);
++        }
++        return result;
++    }
++
++    private static double[][] multiply(double[][] x, double[][] y) {
++        return new double[][] {
++            {x[0][0] * y[0][0] + x[0][1] * y[1][0], x[0][0] * y[0][1] + x[0][1] * y[1][1]},
++            {x[1][0] * y[0][0] + x[1][1] * y[1][0], x[1][0] * y[0][1] + x[1][1] * y[1][1]},
++        };
++    }
++}
+diff --git a/src/test/java/io/github/harmonica/TextFormTest.java b/src/test/java/io/github/harmonica/TextFormTest.java
+new file mode 100644
+index 0000000..8dc776d
+--- /dev/null
++++ b/src/test/java/io/github/harmonica/TextFormTest.java
+@@ -0,0 +1,49 @@
++package io.github.harmonica;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.CsvSource;
++
++/** Points, vectors and projectiles print what the Go original printed with %v (values recorded from Go). */
++class TextFormTest {
++
++    @ParameterizedTest
++    @CsvSource(delimiter = '|', value = {
++        "0 | 0",
++        "-0.0 | -0",
++        "1 | 1",
++        "-9.81 | -9.81",
++        "123456 | 123456",
++        "999999 | 999999",
++        "1e6 | 1e+06",
++        "1234567 | 1.234567e+06",
++        "100000 | 100000",
++        "1e20 | 1e+20",
++        "1e21 | 1e+21",
++        "2.5e15 | 2.5e+15",
++        "0.0001 | 0.0001",
++        "0.00001 | 1e-05",
++        "1.5e-7 | 1.5e-07",
++        "5e-324 | 5e-324",
++        "1.7976931348623157e308 | 1.7976931348623157e+308",
++        "0.016666666 | 0.016666666",
++        "NaN | NaN",
++        "Infinity | +Inf",
++        "-Infinity | -Inf",
++    })
++    void numbersPrintLikeGo(double value, String text) {
++        assertEquals("{" + text + " 1 -2}", new Point(value, 1, -2).toString());
++        assertEquals("{1 " + text + " -2}", new Vector(1, value, -2).toString());
++    }
++
++    @Test
++    void projectilePrintsAsAPointer() {
++        Projectile projectile = new Projectile(Spring.fps(60), new Point(6, 100, 0), new Vector(2, 0, 0),
++                Projectile.GRAVITY);
++        assertEquals("&{{6 100 0} {2 0 0} {0 -9.81 0} 0.016666666}", projectile.toString());
++        projectile.update();
++        assertEquals("&{{6.033333332 100 0} {2 -0.16349999346000002 0} {0 -9.81 0} 0.016666666}", projectile.toString());
++    }
++}
+diff --git a/src/test/java/io/github/harmonica/ValueSemanticsTest.java b/src/test/java/io/github/harmonica/ValueSemanticsTest.java
+new file mode 100644
+index 0000000..c3d82d2
+--- /dev/null
++++ b/src/test/java/io/github/harmonica/ValueSemanticsTest.java
+@@ -0,0 +1,67 @@
++package io.github.harmonica;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertNotEquals;
++import static org.junit.jupiter.api.Assertions.assertNotSame;
++
++import org.junit.jupiter.api.Test;
++
++/** Point and Vector behave like the Go struct values they port: copied in and out, compared with ==. */
++class ValueSemanticsTest {
++
++    @Test
++    void projectileCopiesItsInputs() {
++        Point start = new Point(1, 2, 3);
++        Vector velocity = new Vector(4, 5, 6);
++        Vector acceleration = new Vector(7, 8, 9);
++        Projectile projectile = new Projectile(1, start, velocity, acceleration);
++        start.x = 100;
++        velocity.y = 100;
++        acceleration.z = 100;
++        assertEquals(new Point(1, 2, 3), projectile.position());
++        assertEquals(new Vector(4, 5, 6), projectile.velocity());
++        assertEquals(new Vector(7, 8, 9), projectile.acceleration());
++    }
++
++    @Test
++    void projectileHandsOutCopies() {
++        Projectile projectile = new Projectile(1, new Point(1, 2, 3), new Vector(4, 5, 6), new Vector(7, 8, 9));
++        Point pos = projectile.update();
++        pos.x = -1;
++        projectile.position().y = -1;
++        projectile.velocity().z = -1;
++        projectile.acceleration().x = -1;
++        assertEquals(new Point(5, 7, 9), projectile.position());
++        assertEquals(new Vector(11, 13, 15), projectile.velocity());
++        assertEquals(new Vector(7, 8, 9), projectile.acceleration());
++    }
++
++    @Test
++    void copyIsIndependent() {
++        Point p = new Point(1, 2, 3);
++        Point pc = p.copy();
++        assertNotSame(p, pc);
++        pc.x = 9;
++        assertEquals(1, p.x);
++        Vector v = new Vector(1, 2, 3);
++        Vector vc = v.copy();
++        assertNotSame(v, vc);
++        vc.z = 9;
++        assertEquals(3, v.z);
++    }
++
++    @Test
++    void equalityIsComponentwiseDoubleEquality() {
++        assertEquals(new Point(0.0, 1, 2), new Point(-0.0, 1, 2));
++        assertEquals(new Point(0.0, 1, 2).hashCode(), new Point(-0.0, 1, 2).hashCode());
++        assertEquals(new Vector(-0.0, -0.0, -0.0), new Vector(0, 0, 0));
++        assertEquals(new Vector(-0.0, -0.0, -0.0).hashCode(), new Vector(0, 0, 0).hashCode());
++        Point nan = new Point(Double.NaN, 0, 0);
++        assertNotEquals(nan, nan);
++        Vector vnan = new Vector(0, 0, Double.NaN);
++        assertNotEquals(vnan, vnan);
++        assertNotEquals(new Point(1, 2, 3), new Point(1, 2, 4));
++        assertNotEquals(new Vector(1, 2, 3), new Vector(1, 5, 3));
++        assertNotEquals(new Point(1, 2, 3), new Vector(1, 2, 3));
++    }
++}

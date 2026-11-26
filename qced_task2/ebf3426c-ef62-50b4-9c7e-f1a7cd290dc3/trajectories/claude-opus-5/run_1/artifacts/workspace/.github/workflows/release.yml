@@ -1,0 +1,31 @@
+name: Build release binaries
+
+on:
+  release:
+    types: [created]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+    - uses: actions/checkout@v4
+    - name: Install the Rust toolchain
+      run: rustup toolchain install stable --profile minimal
+    - name: Run tests
+      run: cargo test --release
+    - name: Build
+      run: cargo build --release
+    - name: Upload the binary
+      uses: actions/upload-artifact@v4
+      with:
+        name: sqlite-utils-${{ runner.os }}
+        path: |
+          target/release/sqlite-utils
+          target/release/sqlite-utils.exe
+        if-no-files-found: error

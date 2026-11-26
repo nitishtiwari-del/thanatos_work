@@ -1,0 +1,175 @@
+{
+  "bundle": "/home/ec2-user/nitish_trj/qcinprogress/34ae17ff-a30d-5df8-a678-de4c59c86241",
+  "arm": "solution",
+  "criteria": [
+    {
+      "id": "IF-01",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "tuf-hyper/Cargo.toml declares registry hyper 1, http-body-util and Tower. tuf-hyper/src/repository.rs uses Service, BodyExt and hyper body types directly."
+    },
+    {
+      "id": "IF-02",
+      "verdict": "no",
+      "decidable": true,
+      "stated": true,
+      "evidence": "Clearly not done: the deleted tuf/src/repository/http.rs tests compare generated URIs against http_repository_extend_using_url as well as literal strings, but the migrated tests in tuf-hyper/src/repository.rs remove the helper and those comparison assertions. The change to hyper's API does not itself require weakening these URI checks."
+    },
+    {
+      "id": "IF-03",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "tuf-hyper/src/repository.rs constructs requests through shared extend_uri and get functions and maps statuses generically. Test-specific strings and mock services appear within its cfg(test) module."
+    },
+    {
+      "id": "IF-04",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The patch deletes tuf/src/repository/http.rs and removes the old hyper client import from tuf/src/client.rs documentation. The replacement backend imports hyper 1 body types and Tower rather than hyper 0.14 Client or Connect."
+    },
+    {
+      "id": "IF-05",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "tuf/Cargo.toml removes hyper 0.14, its enabling features, and http 0.2. The new tuf-hyper/Cargo.toml requests hyper 1, and interop-tests/Cargo.toml retains its dependencies with the specified data-encoding update."
+    },
+    {
+      "id": "IF-06",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "tuf-hyper/src/repository.rs retypes the backend around Service<Request<B>> without defining replacement hyper 0.14 Body or Client types. The example ConnectionService wraps hyper 1 SendRequest for Tower rather than preserving the old framework API."
+    },
+    {
+      "id": "IF-07",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The manifest hunks for tuf/Cargo.toml, interop-tests/Cargo.toml and tuf-hyper/Cargo.toml show the exact required version strings and production dependency feature sets. Hyper's additional server features occur separately under the new crate's permitted dev-dependencies."
+    },
+    {
+      "id": "IF-09",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The patch adds repository.rs defining both public types, lib.rs re-exporting exactly those types, and crate-private EnforceMinimumBitrate and EnforceSizeAndHash in their required modules. It deletes tuf/src/util.rs, removes SafeAsyncRead, declares mod enforce_size_and_hash, and converts the repository callers to direct construction."
+    },
+    {
+      "id": "CQ-01",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "tuf-hyper/src/repository.rs converts request construction, service and body errors into returned errors. Added example connection handlers log failures, and examples/server-tokio.rs documents and logs its conversions of fetch failures into a 404 response."
+    },
+    {
+      "id": "CQ-02",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The changed production backend owns the cloned service and response bodies, moving successful bodies into the returned reader and dropping unsuccessful responses on return. The moved reader guards own their inner readers; production code adds no detached workers or manually managed resource handles."
+    },
+    {
+      "id": "CQ-03",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The production changes under tuf/src/ and tuf-hyper/src/ add no debug printing. Added println! and eprintln! calls are in explicitly named example programs."
+    },
+    {
+      "id": "CQ-04",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The changed production modules contain documentation and explanatory comments, without disabled implementation blocks. Rust examples inside documentation fences describe API usage rather than commented-out production code."
+    },
+    {
+      "id": "CQ-05",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The TODO(#278) comments in the new repository.rs also appear in the deleted HTTP backend, and FIXME(#272) moves from the deleted util.rs into enforce_minimum_bitrate.rs. No newly introduced production placeholder or unimplemented body is visible."
+    },
+    {
+      "id": "CQ-06",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The new modules retain the existing Rust conventions visible in tuf/src/repository.rs and the deleted helper module: named structs, explicit generic bounds, crate-private helpers and cfg(test) test modules. The module split follows the task's specified naming and layout."
+    },
+    {
+      "id": "CQ-07",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The production request path in tuf-hyper/src/repository.rs awaits Tower oneshot and exposes body data through an asynchronous reader. block_on and thread::sleep occur only in tests or example runtime entry points."
+    },
+    {
+      "id": "CQ-08",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The backend continues accepting its URI and service from callers rather than embedding deployment configuration. Example addresses are configurable CLI/environment defaults, and example keys reference existing test fixtures rather than replacing configuration-supplied production secrets."
+    },
+    {
+      "id": "CQ-09",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The two added allow(clippy::type_complexity) attributes in tuf-hyper/src/repository.rs apply specifically to PhantomData fields. No project-wide warning suppression is added."
+    },
+    {
+      "id": "CQ-10",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: the patch shows moved helpers and the new examples/common/mod.rs, but does not expose every existing repository helper. Certifying that no added block duplicates a helper elsewhere would require inspecting files absent from the permitted diff."
+    },
+    {
+      "id": "TS-01",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "Both public backend types in tuf-hyper/src/repository.rs are generic over Service<Request<B>, Response = Response<ResBody>>, defaulting to Empty<Bytes> and Incoming. Response streaming uses http_body_util::BodyExt::into_data_stream rather than hyper 0.14 Body."
+    },
+    {
+      "id": "TS-02",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "tuf-hyper/src/repository.rs explicitly implements RepositoryProvider<D> for HttpRepository<S, D, B, ResBody>. Its fetch methods return the existing boxed asynchronous reader interface, and its bounds support Send and Sync repositories."
+    },
+    {
+      "id": "TS-03",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The patch deletes tuf/src/repository/http.rs, removes its module and re-exports from tuf/src/repository.rs, and removes the hyper dependency and feature section from tuf/Cargo.toml. No replacement alias imitating the old Client or Body is introduced."
+    },
+    {
+      "id": "TS-04",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "EnforceMinimumBitrate moves from deleted tuf/src/util.rs into tuf-hyper/src/enforce_minimum_bitrate.rs as pub(crate). The new backend imports it directly, and tuf retains only the separate size-and-hash helper."
+    },
+    {
+      "id": "TS-05",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "All six named HTTP URI construction tests from deleted tuf/src/repository/http.rs appear in the cfg(test) module of tuf-hyper/src/repository.rs. Their removed URL comparison assertions are a separate test-weakening issue recorded under IF-02."
+    },
+    {
+      "id": "TS-06",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The patch contains no changes under tuf/tests/ or interop-tests/tests/ and no modifications to their fixture data. New examples reference existing fixtures without changing them."
+    }
+  ],
+  "notes": "1 criterion is marked not decidable; 0 are marked not stated. All 24 criteria were assessed in file order; the rubric omits IF-08. TS-05 scores carrying tests over, whereas IF-02 additionally prohibits weakening them. Pre-existing TODO/FIXME comments were treated according to CQ-05's explicit exemption. No files were modified and no tests were run."
+}

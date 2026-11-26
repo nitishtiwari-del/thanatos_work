@@ -1,0 +1,70 @@
+schema_version = "1.4"
+
+[task]
+name = "zahgon/aktools-fastapi-to-flask"
+version = "1.0.0"
+description = "Migrate the AKTools HTTP API for AKShare from FastAPI on uvicorn to Flask on WSGI while preserving the observable HTTP contract"
+authors = [{ name = "Abhay Porwal", email = "abhay.porwal@ethara.ai" }]
+keywords = ["python", "flask", "fastapi", "framework-migration", "akshare", "http-api"]
+
+[metadata]
+uuid_v5 = "8f073cd5-b721-5369-8c88-a1d0fb353892"
+category = "framework"
+repo = "https://github.com/akfamily/aktools"
+fork = "https://github.com/Zahgon/aktools"
+base_commit = "4b8d1f3626c86f1278a236d6e9792f9f66f86ed9"
+reference_commit = "3623b8c7a40a0a75cbb61f17fbf6dcd7dd7dc361"
+evaluation_version = "aktools-fastapi-to-flask-rewardkit-1"
+harbor_version = "0.24.0"
+source_stack = "fastapi + uvicorn (ASGI)"
+target_stack = "flask + flask-cors + gunicorn (WSGI)"
+upstream_repository = "https://github.com/akfamily/aktools"
+ahead_commits = ["3623b8c7a40a0a75cbb61f17fbf6dcd7dd7dc361"]
+
+# The harness reads the graded score from this key of /logs/verifier/reward.json; it is the
+# name tests/reward.toml gives the blended reward.
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+# The harness reads this from [verifier] only; without it the agent's ported tests are refused.
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.anthropic.com"]
+
+[verifier.env]
+# PLACEHOLDER: judge credentials; set ANTHROPIC_API_KEY on the host running harbor.
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY}"
+
+# Built from tests/Dockerfile (bundles the hidden tests, uv and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.anthropic.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile (base commit + offline dependency cache).
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:9ccac04161e6a163b1350bdc4855b0d03771382f590160f6b8358b282979547c"
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["bin", "obj", "TestResults", "__pycache__", ".venv", "node_modules"]
+
+[[artifacts]]
+source = "/logs/agent"

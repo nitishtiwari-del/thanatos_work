@@ -1,0 +1,30 @@
+name: build
+
+on: [push, pull_request]
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        java-version: ["17", "21"]
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java-version }}
+          cache: maven
+
+      - name: Build and Test
+        run: mvn --batch-mode --no-transfer-progress verify
+
+      - name: Build Examples
+        run: |
+          javac -d target/examples/particle -cp target/classes examples/particle/Main.java
+          javac -d target/examples/tui -cp target/classes examples/spring/tui/Main.java
+          javac -d target/examples/opengl -cp target/classes examples/spring/opengl/Main.java

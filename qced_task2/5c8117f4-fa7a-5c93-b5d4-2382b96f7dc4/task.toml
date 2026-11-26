@@ -1,0 +1,66 @@
+schema_version = "1.4"
+
+[task]
+name = "xopt/pydantic-v2"
+version = "1.0.0"
+description = "Migrate the Xopt optimisation library from Pydantic v1 to Pydantic v2 while preserving its observable behaviour"
+authors = [{ name = "Harsh Gupta", email = "harsh.gupta@ethara.ai" }]
+keywords = ["python", "pydantic", "optimization", "botorch", "version-migration"]
+
+[metadata]
+uuid_v5 = "5c8117f4-fa7a-5c93-b5d4-2382b96f7dc4"
+category = "framework"
+repo = "https://github.com/xopt-org/Xopt"
+base_commit = "f545388435ca21d9952802ee3bd175032a09158d"
+reference_commit = "bdbd79c61416047815881357725c66003046c691"
+evaluation_version = "pydantic-v2-rewardkit-1"
+harbor_version = "0.24.0"
+golden_commit = "bdbd79c61416047815881357725c66003046c691"
+pull_request = "129"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+# Read here, not from [metadata]: bundle.py takes it from the [verifier] table and
+# otherwise defaults to "frozen", which refuses a delivery that adds any file under
+# a test/ or tests/ directory - including build output from vendored dependencies.
+repository_test_policy = "migratable"
+
+[verifier.env]
+# PLACEHOLDER: judge credentials; set OPENAI_API_KEY on the host running harbor.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# Built from tests/Dockerfile (bundles the hidden tests, uv and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile (base commit + offline dependency cache).
+[environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["bin", "obj", "TestResults", "__pycache__", ".venv", "node_modules"]
+
+[[artifacts]]
+source = "/logs/agent"

@@ -1,0 +1,93 @@
+name: CICD
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - master
+    tags:
+      - '*'
+
+jobs:
+  check:
+    name: Lint and format
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Node.js
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v5
+        with:
+          node-version: '24'
+      - name: Check the sources with the linter
+        run: npm run lint
+      - name: Check the formatting of the sources
+        run: npm run format
+
+  test:
+    name: Test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Node.js
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v5
+        with:
+          node-version: '24'
+      - name: Run the test suite
+        run: npm test
+
+  package:
+    name: Build the packages
+    runs-on: ubuntu-latest
+    needs: [check, test]
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Node.js
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v5
+        with:
+          node-version: '24'
+      - name: Build the npm tarball
+        run: npm pack
+      - name: Build the Debian package
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          DPKG_DIR=_cicd-intermediates/dpkg
+          install -Dm644 package.json "${DPKG_DIR}/usr/share/vivid/package.json"
+          install -Dm755 bin/vivid.js "${DPKG_DIR}/usr/share/vivid/bin/vivid.js"
+          for file in $(find src config themes -type f); do
+            install -Dm644 "${file}" "${DPKG_DIR}/usr/share/vivid/${file}"
+          done
+          install -Dm644 README.md "${DPKG_DIR}/usr/share/doc/vivid/README.md"
+          install -Dm644 LICENSE-MIT "${DPKG_DIR}/usr/share/doc/vivid/LICENSE-MIT"
+          install -Dm644 LICENSE-APACHE "${DPKG_DIR}/usr/share/doc/vivid/LICENSE-APACHE"
+          mkdir -p "${DPKG_DIR}/usr/bin"
+          ln -s /usr/share/vivid/bin/vivid.js "${DPKG_DIR}/usr/bin/vivid"
+          mkdir -p "${DPKG_DIR}/DEBIAN"
+          {
+            printf 'Package: vivid\n'
+            printf 'Version: %s\n' "${VERSION}"
+            printf 'Section: utils\n'
+            printf 'Priority: optional\n'
+            printf 'Architecture: all\n'
+            printf 'Depends: nodejs (>= 24)\n'
+            printf 'Maintainer: David Peter <mail@david-peter.de>\n'
+            printf 'Homepage: https://github.com/sharkdp/vivid\n'
+            printf 'Description: generator for the LS_COLORS environment variable\n'
+            printf ' vivid generates the LS_COLORS environment variable from a filetype\n'
+            printf ' database and a collection of color themes.\n'
+          } > "${DPKG_DIR}/DEBIAN/control"
+          dpkg-deb --build "${DPKG_DIR}" "vivid_${VERSION}_all.deb"
+      - name: Upload the packages
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: packages
+          path: |
+            *.tgz
+            *.deb

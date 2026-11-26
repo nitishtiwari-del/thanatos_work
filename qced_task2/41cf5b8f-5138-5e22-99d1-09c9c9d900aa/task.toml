@@ -1,0 +1,56 @@
+schema_version = "1.4"
+
+[task]
+name = "openstack/sushy-tools-flask-to-fastapi"
+version = "1.1.3"
+description = "Migrate the sushy-tools dynamic Redfish emulator from Flask/Werkzeug/WebOb to FastAPI served by uvicorn while keeping every Redfish response identical"
+authors = [{ name = "vineet.singh", email = "vineet.singh@ethara.ai" }]
+keywords = ["python", "fastapi", "flask", "asgi", "uvicorn", "redfish", "framework-migration"]
+
+[metadata]
+category = "framework"
+repo = "https://github.com/openstack/sushy-tools"
+base_commit = "81ac261cf1a5e525af048d1a757f83a1afc2ab6b"
+reference_commit = "f02cb4e565e88886c9d2fd2f04f75390cb44a0a4"
+reward = {graded_key = "reward"}
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# Built from tests/Dockerfile (bundles the hidden tests, uv and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile (base commit + offline dependency cache).
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:e0d440532ea7783692b10d05ffca3936000b3906b2001efc2ac134e747f96f32"
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["bin", "obj", "TestResults", "__pycache__", ".venv", "node_modules"]
+
+[[artifacts]]
+source = "/logs/agent"

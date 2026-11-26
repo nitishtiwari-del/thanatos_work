@@ -1,0 +1,63 @@
+schema_version = "1.4"
+
+[task]
+name = "basitalisandhu/dev-mcp-servers-ts-to-go"
+version = "2.0.0"
+description = "Migrate the whole basitalisandhu/dev-mcp-servers monorepo from Node TypeScript to one Go module: ten MCP stdio servers whose tools, error texts, JavaScript runtime and library behaviour and JSON-RPC request handling match the original servers on hidden cases, every upstream node:test case ported to a Go test that catches seeded faults in the original servers, the server.json checker rewritten in Go, and the workflows, Dockerfile, registry metadata and documentation moved to Go with no Node left in the tree."
+authors = [{ name = "Priyanshu Shroti", email = "priyanshu.shroti@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "typescript", "go", "mcp", "monorepo", "json-rpc"]
+
+[metadata]
+uuid_v5 = "dd6206ee-4e97-52a4-af1f-2cb47a6ef701"
+category = "language-rewrite"
+repo = "https://github.com/basitalisandhu/dev-mcp-servers"
+base_commit = "7a9a953f2554b58eabeb44e458dce2ccdfe2133b"
+reference_commit = "ec6bc4906d511c508aa674b5bc98a8b764d2c984"
+evaluation_version = "stg-10-openapi-lint-ts-to-go-rewardkit-2026-10-19"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 7200
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+# Prebuilt task image, pinned by digest; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:5c1550a22b436e89aa434f8b18db1f5f4e8b833a14f3740376fa444e23254647"
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code and its logs/trajectory (for the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = []
+
+[[artifacts]]
+source = "/logs/agent"

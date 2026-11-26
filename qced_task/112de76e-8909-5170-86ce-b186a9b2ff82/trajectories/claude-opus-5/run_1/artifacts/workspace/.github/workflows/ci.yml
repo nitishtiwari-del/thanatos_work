@@ -1,0 +1,64 @@
+name: ci
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, review_requested]
+    branches:
+      - master
+  push:
+    branches:
+      - master
+      - prepare-release
+  # Support triggering the CI workflow manually.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test Rust ${{ matrix.rust }}
+    strategy:
+      fail-fast: false
+      matrix:
+        rust: ["stable", "1.90"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.rust }}
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ matrix.rust }}-${{ hashFiles('Cargo.lock') }}
+      - run: cargo build --all-targets
+      - run: cargo test
+
+  check:
+    name: Check formatting and lints
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets -- --deny warnings
+
+  release-build:
+    name: Release build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+      - run: cargo build --release
+      - name: Check the command line tools
+        run: |
+          ./target/release/jsonnet --version
+          ./target/release/jsonnetfmt --version

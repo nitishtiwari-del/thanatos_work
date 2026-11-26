@@ -1,0 +1,25 @@
+####
+# This Dockerfile is used in order to build a container that runs the application on a JVM
+#
+# Before building the container image run:
+#
+# ./mvnw package
+#
+# Then, build the image with:
+#
+# docker build -f src/main/docker/Dockerfile.jvm -t quarkus/quarkus-app-jvm .
+#
+# Then run the container using:
+#
+# docker run -i --rm -p 8701:8701 quarkus/quarkus-app-jvm
+#
+# You can configure the behavior using the following environment property:
+# - JAVA_OPTS: JVM options passed to the `java` command (example: "-verbose:class")
+#
+###
+FROM --platform=linux/amd64 eclipse-temurin:19-jre-alpine
+RUN addgroup -S quarkus && adduser -S quarkus -G quarkus
+USER quarkus:quarkus
+COPY target/quarkus-app-*.jar quarkus-app.jar
+CMD java -Dcom.sun.management.jmxremote ${JAVA_OPTS} -jar quarkus-app.jar
+EXPOSE 8701

@@ -1,0 +1,41 @@
+set export := true
+set positional-arguments := true
+set unstable
+
+user := file_stem(home_directory())
+curr_time := datetime("%Y.%m.%d-%H.%M.%S")
+
+# Open the devenv shell
+shell:
+    {{ if env("DEVENV_RUNTIME", "") == "" { "sudo -E devenv shell --impure --verbose" } else { "echo 'Already in devenv shell!'" } }}
+
+# Own the current directory as the logged in user
+own:
+    sudo chown -R {{ user }} .
+
+# Bump the version of the package
+bump type="" tag="false" dry="true":
+    git add .
+    BUMPVERSION_TAG={{ tag }} node bin/bump-my-version.js bump {{ type }} --verbose {{ if dry == "true" { "--dry-run" } else { "" } }}
+
+show-bump from-version="":
+    node bin/bump-my-version.js show-bump {{ from-version }}
+
+get-version:
+    node bin/bump-my-version.js show current_version
+
+# Check the project is ready to run
+ready:
+    node --version
+
+# Serve the documentation with live reload
+docs-dev:
+    cd docs && npm install && npm run dev
+
+# Build the documentation into docs/.vitepress/dist
+docs-build:
+    cd docs && npm ci && npm run build
+
+# Run the tests
+test:
+    npm test

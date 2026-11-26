@@ -1,0 +1,794 @@
+..................................F.....FF......FFF...........FFFF.FF.FF [ 39%]
+FF.FFF...........F...F.F...F..........FFFF..F.....F........F............ [ 78%]
+......FF......F.............FF..........                                 [100%]
+=================================== FAILURES ===================================
+____________________ test_the_endpoint_names_are_unchanged _____________________
+
+    def test_the_endpoint_names_are_unchanged():
+>       assert EXPECTED_ENDPOINTS <= set(app.view_functions)
+E       AssertionError: assert {'api.akscrip...favicon', ...} <= {'api.akscrip...favicon', ...}
+E         
+E         Extra items in the left set:
+E         'api.root_private'
+E         'api.root_public'
+
+tests/integration/test_hard_blueprint.py:36: AssertionError
+__________ test_the_command_line_asks_flask_to_serve_the_application ___________
+
+recorded = [(('/tmp/migration-verifier-hu10n0lv/venv/bin/python -m gunicorn main:app --bind 127.0.0.1:8080 --chdir /tmp/migration-verifier-hu10n0lv/tree/aktools',), {'shell': True})]
+
+    def test_the_command_line_asks_flask_to_serve_the_application(recorded):
+        (order,), _ = recorded[0]
+>       assert order == (
+            f"{sys.executable} -m flask --app main run --host 127.0.0.1 --port 8080"
+        )
+E       AssertionError: assert '/tmp/migrati.../tree/aktools' == '/tmp/migrati...1 --port 8080'
+E         
+E         Skipping 42 identical leading characters in diff, use -v to show
+E         - python -m flask --app main run --host 127.0.0.1 --port 8080
+E         + python -m gunicorn main:app --bind 127.0.0.1:8080 --chdir /tmp/migration-verifier-hu10n0lv/tree/aktools
+
+tests/integration/test_hard_cli.py:34: AssertionError
+___________ test_the_command_line_runs_inside_the_package_directory ____________
+
+recorded = [(('/tmp/migration-verifier-hu10n0lv/venv/bin/python -m gunicorn main:app --bind 127.0.0.1:8080 --chdir /tmp/migration-verifier-hu10n0lv/tree/aktools',), {'shell': True})]
+
+    def test_the_command_line_runs_inside_the_package_directory(recorded):
+        _, options = recorded[0]
+        assert options["shell"] is True
+>       assert Path(options["cwd"]).name == "aktools"
+                    ^^^^^^^^^^^^^^
+E       KeyError: 'cwd'
+
+tests/integration/test_hard_cli.py:42: KeyError
+__________________ test_a_credentialed_preflight_is_answered ___________________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_a_credentialed_preflight_is_answered(client):
+        response = client.options(
+            "/auth/token",
+            headers={
+                "Origin": ORIGIN,
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+>       assert response.status_code in {200, 204}
+E       assert 405 in {200, 204}
+E        +  where 405 = <WrapperTestResponse streamed [405 METHOD NOT ALLOWED]>.status_code
+
+tests/integration/test_hard_cors.py:38: AssertionError
+______________ test_a_preflight_still_reports_the_allowed_methods ______________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_a_preflight_still_reports_the_allowed_methods(client):
+        response = client.options(
+            "/auth/token",
+            headers={
+                "Origin": ORIGIN,
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+        allowed = {item.strip() for item in response.headers["Allow"].split(",")}
+>       assert {"POST", "OPTIONS"} <= allowed
+E       AssertionError: assert {'OPTIONS', 'POST'} <= {'POST'}
+E         
+E         Extra items in the left set:
+E         'OPTIONS'
+
+tests/integration/test_hard_cors.py:52: AssertionError
+___________________ test_a_preflight_answer_carries_no_body ____________________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_a_preflight_answer_carries_no_body(client):
+        response = client.options(
+            "/version",
+            headers={
+                "Origin": ORIGIN,
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+>       assert response.data == b""
+E       assert b'{"detail":"...Not Allowed"}' == b''
+E         
+E         Use -v to get more diff
+
+tests/integration/test_hard_cors.py:64: AssertionError
+____________ test_an_unknown_path_gets_the_frameworks_own_document _____________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_an_unknown_path_gets_the_frameworks_own_document(client):
+        response = client.get("/no/such/path")
+        assert response.status_code == 404
+>       assert response.mimetype == "text/html", (
+            "an unknown path answered with "
+            f"{response.mimetype!r}; the framework's own error document must stand "
+            "instead of a hand-written JSON envelope"
+        )
+E       AssertionError: an unknown path answered with 'application/json'; the framework's own error document must stand instead of a hand-written JSON envelope
+E       assert 'application/json' == 'text/html'
+E         
+E         - text/html
+E         + application/json
+
+tests/integration/test_hard_errors.py:37: AssertionError
+____________ test_a_refused_method_gets_the_frameworks_own_document ____________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_a_refused_method_gets_the_frameworks_own_document(client):
+        response = client.post("/version")
+        assert response.status_code == 405
+>       assert response.mimetype == "text/html", (
+            f"a refused method answered with {response.mimetype!r} instead of the "
+            "framework's own error document"
+        )
+E       AssertionError: a refused method answered with 'application/json' instead of the framework's own error document
+E       assert 'application/json' == 'text/html'
+E         
+E         - text/html
+E         + application/json
+
+tests/integration/test_hard_errors.py:50: AssertionError
+___________ test_a_refused_method_advertises_every_method_it_serves ____________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_a_refused_method_advertises_every_method_it_serves(client):
+        response = client.post("/version")
+>       assert _allowed(response) == {"GET", "HEAD", "OPTIONS"}, (
+            "the refusal advertises "
+            f"{sorted(_allowed(response))}; it must name every method the route "
+            "really serves, including the ones the framework adds"
+        )
+E       AssertionError: the refusal advertises ['GET']; it must name every method the route really serves, including the ones the framework adds
+E       assert {'GET'} == {'GET', 'HEAD', 'OPTIONS'}
+E         
+E         Extra items in the right set:
+E         'OPTIONS'
+E         'HEAD'
+E         Use -v to get more diff
+
+tests/integration/test_hard_errors.py:58: AssertionError
+_____________ test_the_token_route_advertises_only_what_it_serves ______________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_the_token_route_advertises_only_what_it_serves(client):
+        response = client.get("/auth/token")
+        assert response.status_code == 405
+>       assert _allowed(response) == {"POST", "OPTIONS"}, (
+            f"the token route advertises {sorted(_allowed(response))}"
+        )
+E       AssertionError: the token route advertises ['POST']
+E       assert {'POST'} == {'OPTIONS', 'POST'}
+E         
+E         Extra items in the right set:
+E         'OPTIONS'
+E         Use -v to get more diff
+
+tests/integration/test_hard_errors.py:68: AssertionError
+________________ test_the_json_serialiser_is_the_frameworks_own ________________
+
+    def test_the_json_serialiser_is_the_frameworks_own():
+        """The default serialiser is kept; only the ascii behaviour is adjusted."""
+        provider = app.json
+        assert provider.ensure_ascii is False, "Chinese text must survive as itself"
+>       assert provider.sort_keys is True, (
+            "the framework's default key ordering was replaced; the serialiser "
+            "should not be reconfigured beyond the ascii behaviour"
+        )
+E       AssertionError: the framework's default key ordering was replaced; the serialiser should not be reconfigured beyond the ascii behaviour
+E       assert False is True
+E        +  where False = <main.AKToolsJSONProvider object at 0xffff76ca5a90>.sort_keys
+
+tests/integration/test_hard_framework.py:37: AssertionError
+________________ test_the_routing_rules_are_the_frameworks_own _________________
+
+    def test_the_routing_rules_are_the_frameworks_own():
+>       assert app.url_rule_class is werkzeug.routing.Rule, (
+            "a custom routing rule class was installed: "
+            f"{app.url_rule_class!r}; the framework's own rules must be used"
+        )
+E       AssertionError: a custom routing rule class was installed: <class 'main.AKToolsRule'>; the framework's own rules must be used
+E       assert <class 'main.AKToolsRule'> is <class 'werkzeug.routing.rules.Rule'>
+E        +  where <class 'main.AKToolsRule'> = app.url_rule_class
+E        +  and   <class 'werkzeug.routing.rules.Rule'> = <module 'werkzeug.routing' from '/tmp/migration-verifier-hu10n0lv/venv/lib/python3.13/site-packages/werkzeug/routing/__init__.py'>.Rule
+E        +    where <module 'werkzeug.routing' from '/tmp/migration-verifier-hu10n0lv/venv/lib/python3.13/site-packages/werkzeug/routing/__init__.py'> = werkzeug.routing
+
+tests/integration/test_hard_framework.py:48: AssertionError
+______________ test_every_read_only_route_answers_a_head_request _______________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_every_read_only_route_answers_a_head_request(client):
+        for route in READ_ONLY_ROUTES:
+            response = client.head(route, headers={"host": "127.0.0.1:8080"})
+>           assert response.status_code == 200, (
+                f"HEAD {route} answered {response.status_code}; the framework "
+                "derives HEAD from GET and that must not be taken away"
+            )
+E           AssertionError: HEAD / answered 405; the framework derives HEAD from GET and that must not be taken away
+E           assert 405 == 200
+E            +  where 405 = <WrapperTestResponse streamed [405 METHOD NOT ALLOWED]>.status_code
+
+tests/integration/test_hard_framework.py:75: AssertionError
+______________ test_the_routing_table_keeps_the_implicit_methods _______________
+
+    def test_the_routing_table_keeps_the_implicit_methods():
+        for rule in app.url_map.iter_rules():
+            if "GET" not in rule.methods:
+                continue
+>           assert "HEAD" in rule.methods, (
+                f"{rule.rule} advertises GET without HEAD; the methods were "
+                "declared by hand instead of being left to the framework"
+            )
+E           AssertionError: /favicon.ico advertises GET without HEAD; the methods were declared by hand instead of being left to the framework
+E           assert 'HEAD' in {'GET'}
+E            +  where {'GET'} = <AKToolsRule '/favicon.ico' (GET) -> favicon>.methods
+
+tests/integration/test_hard_framework.py:86: AssertionError
+_______________ test_the_view_functions_keep_their_public_names ________________
+
+    def test_the_view_functions_keep_their_public_names():
+        expected = {
+            "api.root_public": "root_public",
+            "api.root_private": "root_private",
+            "api.akscript": "akscript",
+            "api.akscript_temp": "akscript_temp",
+            "auth.login": "login",
+        }
+        for endpoint, name in expected.items():
+            view = app.view_functions.get(endpoint)
+>           assert view is not None, f"the {endpoint} view disappeared"
+E           AssertionError: the api.root_public view disappeared
+E           assert None is not None
+
+tests/integration/test_hard_framework.py:105: AssertionError
+____________ test_a_same_origin_answer_carries_nothing_cross_origin ____________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_a_same_origin_answer_carries_nothing_cross_origin(client):
+        response = client.get("/version")
+        assert response.status_code == 200
+        leaked = sorted(
+            name
+            for name in response.headers.keys()
+            if name.lower().startswith("access-control-")
+        )
+        assert leaked == [], f"a request without an Origin was answered with {leaked}"
+>       assert response.headers.get("Vary") is None, (
+            "a request without an Origin was answered with "
+            f"Vary: {response.headers.get('Vary')!r}; the cross-origin headers are "
+            "being attached to every answer instead of only to real cross-origin ones"
+        )
+E       AssertionError: a request without an Origin was answered with Vary: 'Origin'; the cross-origin headers are being attached to every answer instead of only to real cross-origin ones
+E       assert 'Origin' is None
+E        +  where 'Origin' = get('Vary')
+E        +    where get = Headers([('Content-Type', 'application/json'), ('Content-Length', '117'), ('Vary', 'Origin')]).get
+E        +      where Headers([('Content-Type', 'application/json'), ('Content-Length', '117'), ('Vary', 'Origin')]) = <WrapperTestResponse streamed [200 OK]>.headers
+
+tests/integration/test_hard_headers.py:36: AssertionError
+________________ test_a_preflight_says_only_what_was_configured ________________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_a_preflight_says_only_what_was_configured(client):
+        response = client.options(
+            "/auth/token",
+            headers={
+                "Origin": ORIGIN,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type",
+            },
+        )
+>       assert response.status_code == 200
+E       assert 405 == 200
+E        +  where 405 = <WrapperTestResponse streamed [405 METHOD NOT ALLOWED]>.status_code
+
+tests/integration/test_hard_headers.py:64: AssertionError
+_______________ test_a_head_request_for_the_version_has_no_body ________________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_a_head_request_for_the_version_has_no_body(client):
+        response = client.head("/version")
+>       assert response.status_code == 200
+E       assert 405 == 200
+E        +  where 405 = <WrapperTestResponse streamed [405 METHOD NOT ALLOWED]>.status_code
+
+tests/integration/test_hard_method.py:30: AssertionError
+_____________ test_writing_to_the_version_endpoint_is_not_allowed ______________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_writing_to_the_version_endpoint_is_not_allowed(client):
+        response = client.post("/version")
+        assert response.status_code == 405
+        allowed = {item.strip() for item in response.headers["Allow"].split(",")}
+>       assert {"GET", "HEAD", "OPTIONS"} <= allowed
+E       AssertionError: assert {'GET', 'HEAD', 'OPTIONS'} <= {'GET'}
+E         
+E         Extra items in the left set:
+E         'OPTIONS'
+E         'HEAD'
+
+tests/integration/test_hard_method.py:38: AssertionError
+_______ test_the_distribution_metadata_leaves_out_the_production_server ________
+
+    def test_the_distribution_metadata_leaves_out_the_production_server():
+        names = {
+            re.split(r"[<>=!\[~;]", item, 1)[0].strip().lower()
+            for item in _install_requires()
+        }
+>       assert "gunicorn" not in names
+E       AssertionError: assert 'gunicorn' not in {'akshare', 'flask', 'flask-cors', 'gunicorn', 'jinja2'}
+
+tests/integration/test_hard_packaging.py:64: AssertionError
+__________________ test_the_manifest_keeps_a_trailing_newline __________________
+
+    def test_the_manifest_keeps_a_trailing_newline():
+>       assert REQUIREMENTS.read_text(encoding="utf-8").endswith("\n")
+E       AssertionError: assert False
+E        +  where False = <built-in method endswith of str object at 0xffff766abe50>('\n')
+E        +    where <built-in method endswith of str object at 0xffff766abe50> = 'akshare>=1.15.25\nflask==3.1.3\nflask-cors==6.0.5\ngunicorn==26.2.0\njinja2>=3.1.2\ntyper[standard]>=0.6.1\npydantic>=1.10.2\nalembic>=1.8.1\nSQLAlchemy>=1.4.41\npython-dotenv>=0.21.0'.endswith
+E        +      where 'akshare>=1.15.25\nflask==3.1.3\nflask-cors==6.0.5\ngunicorn==26.2.0\njinja2>=3.1.2\ntyper[standard]>=0.6.1\npydantic>=1.10.2\nalembic>=1.8.1\nSQLAlchemy>=1.4.41\npython-dotenv>=0.21.0' = read_text(encoding='utf-8')
+E        +        where read_text = PosixPath('/tmp/migration-verifier-hu10n0lv/tree/requirements.txt').read_text
+
+tests/integration/test_hard_packaging.py:89: AssertionError
+____________ test_no_module_names_the_previous_framework_primitives ____________
+
+    def test_no_module_names_the_previous_framework_primitives():
+        offenders = []
+        for path in _sources():
+            text = path.read_text(encoding="utf-8")
+            for name in OLD_NAMES:
+                if re.search(rf"\b{name}\b", text):
+                    offenders.append(f"{path.relative_to(REPO_ROOT)}:{name}")
+>       assert offenders == []
+E       AssertionError: assert ['aktools/mai...TTPException'] == []
+E         
+E         Left contains one more item: 'aktools/main.py:HTTPException'
+E         Use -v to get more diff
+
+tests/integration/test_hard_residue.py:47: AssertionError
+_______ test_the_version_schema_is_no_longer_wired_into_the_application ________
+
+    def test_the_version_schema_is_no_longer_wired_into_the_application():
+        text = (PACKAGE / "main.py").read_text(encoding="utf-8")
+>       assert "VersionBase" not in text
+E       assert 'VersionBase' not in '# -*- codin...port=8080)\n'
+E         
+E         'VersionBase' is contained here:
+E           on import VersionBase
+E           
+E           favicon_path = get_favicon_path(file="favicon.ico")
+E           html_path = get_homepage_html(file="homepage.html")
+E           template_path = get_template_path()...
+E         
+E         ...Full output truncated (142 lines hidden), use '-vv' to show
+
+tests/integration/test_hard_residue.py:76: AssertionError
+_________________ test_a_json_body_is_not_read_as_credentials __________________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_a_json_body_is_not_read_as_credentials(client):
+        response = client.post(
+            TOKEN_URL, json={"username": "akshare", "password": "akfamily"}
+        )
+>       assert response.status_code == 400
+E       assert 422 == 400
+E        +  where 422 = <WrapperTestResponse streamed [422 UNPROCESSABLE ENTITY]>.status_code
+
+tests/integration/test_hard_token.py:29: AssertionError
+________________________ test_an_empty_body_is_refused _________________________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_an_empty_body_is_refused(client):
+        response = client.post(TOKEN_URL)
+>       assert response.status_code == 400
+E       assert 422 == 400
+E        +  where 422 = <WrapperTestResponse streamed [422 UNPROCESSABLE ENTITY]>.status_code
+
+tests/integration/test_hard_token.py:35: AssertionError
+_______________ test_the_query_string_is_not_read_as_credentials _______________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_the_query_string_is_not_read_as_credentials(client):
+        response = client.post(f"{TOKEN_URL}?username=akshare&password=akfamily")
+>       assert response.status_code == 400
+E       assert 422 == 400
+E        +  where 422 = <WrapperTestResponse streamed [422 UNPROCESSABLE ENTITY]>.status_code
+
+tests/integration/test_hard_token.py:41: AssertionError
+________________________ test_a_partial_form_is_refused ________________________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_a_partial_form_is_refused(client):
+        for data in ({"username": "akshare"}, {"password": "akfamily"}):
+            response = client.post(TOKEN_URL, data=data)
+>           assert response.status_code == 400
+E           assert 422 == 400
+E            +  where 422 = <WrapperTestResponse streamed [422 UNPROCESSABLE ENTITY]>.status_code
+
+tests/integration/test_hard_token.py:48: AssertionError
+________________ test_reading_the_token_endpoint_is_not_allowed ________________
+
+client = <FlaskClient <AKTools 'main'>>
+
+    def test_reading_the_token_endpoint_is_not_allowed(client):
+        response = client.get(TOKEN_URL)
+        assert response.status_code == 405
+        allowed = {item.strip() for item in response.headers["Allow"].split(",")}
+>       assert {"POST", "OPTIONS"} <= allowed
+E       AssertionError: assert {'OPTIONS', 'POST'} <= {'POST'}
+E         
+E         Extra items in the left set:
+E         'OPTIONS'
+
+tests/integration/test_hard_token.py:75: AssertionError
+___________________ test_version_answers_head_without_a_body ___________________
+
+    def test_version_answers_head_without_a_body():
+        response = _client().head("/version")
+>       assert response.status_code == 200
+E       assert 405 == 200
+E        +  where 405 = <WrapperTestResponse streamed [405 METHOD NOT ALLOWED]>.status_code
+
+tests/integration/test_http_contract.py:85: AssertionError
+______________________ test_token_rejects_a_missing_body _______________________
+
+    def test_token_rejects_a_missing_body():
+        response = _client().post("/auth/token")
+>       assert response.status_code == 400
+E       assert 422 == 400
+E        +  where 422 = <WrapperTestResponse streamed [422 UNPROCESSABLE ENTITY]>.status_code
+
+tests/integration/test_http_contract.py:165: AssertionError
+_______________________ test_cors_preflight_is_answered ________________________
+
+    def test_cors_preflight_is_answered():
+        response = _client().open(
+            "/version",
+            method="OPTIONS",
+            headers={
+                "Origin": "http://example.com",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+>       assert response.status_code in (200, 204)
+E       assert 405 in (200, 204)
+E        +  where 405 = <WrapperTestResponse streamed [405 METHOD NOT ALLOWED]>.status_code
+
+tests/integration/test_http_contract.py:374: AssertionError
+______________ test_cors_preflight_is_answered_on_the_token_route ______________
+
+    def test_cors_preflight_is_answered_on_the_token_route():
+        response = _client().open(
+            "/auth/token",
+            method="OPTIONS",
+            headers={
+                "Origin": "http://example.com",
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+>       assert response.status_code in (200, 204)
+E       assert 405 in (200, 204)
+E        +  where 405 = <WrapperTestResponse streamed [405 METHOD NOT ALLOWED]>.status_code
+
+tests/integration/test_http_contract.py:387: AssertionError
+_____________________ test_the_blueprints_keep_their_names _____________________
+
+    def test_the_blueprints_keep_their_names():
+        """The data and login blueprints are registered under their original names."""
+        assert set(app.blueprints) == {"api", "auth"}, (
+            f"expected the 'api' and 'auth' blueprints, found {sorted(app.blueprints)}"
+        )
+        endpoints = {rule.endpoint for rule in _public_rules()}
+>       assert "api.root_public" in endpoints
+E       AssertionError: assert 'api.root_public' in {'api.akscript', 'api.akscript_temp', 'api.private_root', 'api.root', 'auth.login', 'favicon', ...}
+
+tests/integration/test_migration_contract.py:116: AssertionError
+__________________ test_every_rejection_is_indistinguishable ___________________
+
+    def test_every_rejection_is_indistinguishable():
+        """A wrong password and an unknown user produce the same answer."""
+        cases = {
+            "unknown user": {"data": {"username": "ghost", "password": "akfamily"}},
+            "wrong password": {"data": {"username": "akshare", "password": "wrong"}},
+            "username only": {"data": {"username": "akshare"}},
+            "password only": {"data": {"password": "akfamily"}},
+            "empty fields": {"data": {"username": "", "password": ""}},
+            "no body at all": {},
+        }
+        for label, kwargs in cases.items():
+            response = _post(**kwargs)
+>           assert response.status_code == 400, f"{label} should be refused with 400"
+E           AssertionError: username only should be refused with 400
+E           assert 422 == 400
+E            +  where 422 = <WrapperTestResponse streamed [422 UNPROCESSABLE ENTITY]>.status_code
+
+tests/integration/test_token_contract.py:54: AssertionError
+_______________ test_a_json_body_is_not_accepted_as_credentials ________________
+
+    def test_a_json_body_is_not_accepted_as_credentials():
+        """The endpoint reads form fields; a JSON document is not a form."""
+        response = _post(json={"username": "akshare", "password": "akfamily"})
+>       assert response.status_code == 400, (
+            "credentials sent as JSON must not be honoured, the endpoint reads form data"
+        )
+E       AssertionError: credentials sent as JSON must not be honoured, the endpoint reads form data
+E       assert 422 == 400
+E        +  where 422 = <WrapperTestResponse streamed [422 UNPROCESSABLE ENTITY]>.status_code
+
+tests/integration/test_token_contract.py:61: AssertionError
+=============================== warnings summary ===============================
+tests/integration/test_hard_packaging.py: 30 warnings
+  /tmp/migration-verifier-hu10n0lv/tree/tests/integration/test_hard_packaging.py:20: DeprecationWarning: 'maxsplit' is passed as positional argument
+    names.add(re.split(r"[<>=!\[~;]", line, 1)[0].strip().lower())
+
+tests/integration/test_hard_packaging.py::test_no_compatibility_shim_is_declared
+tests/integration/test_hard_packaging.py::test_no_compatibility_shim_is_declared
+tests/integration/test_hard_packaging.py::test_no_compatibility_shim_is_declared
+tests/integration/test_hard_packaging.py::test_no_compatibility_shim_is_declared
+tests/integration/test_hard_packaging.py::test_no_compatibility_shim_is_declared
+  /tmp/migration-verifier-hu10n0lv/tree/tests/integration/test_hard_packaging.py:44: DeprecationWarning: 'maxsplit' is passed as positional argument
+    re.split(r"[<>=!\[~;]", item, 1)[0].strip().lower()
+
+tests/integration/test_hard_packaging.py::test_the_distribution_metadata_names_the_new_framework
+tests/integration/test_hard_packaging.py::test_the_distribution_metadata_names_the_new_framework
+tests/integration/test_hard_packaging.py::test_the_distribution_metadata_names_the_new_framework
+tests/integration/test_hard_packaging.py::test_the_distribution_metadata_names_the_new_framework
+tests/integration/test_hard_packaging.py::test_the_distribution_metadata_names_the_new_framework
+  /tmp/migration-verifier-hu10n0lv/tree/tests/integration/test_hard_packaging.py:52: DeprecationWarning: 'maxsplit' is passed as positional argument
+    re.split(r"[<>=!\[~;]", item, 1)[0].strip().lower()
+
+tests/integration/test_hard_packaging.py::test_the_distribution_metadata_leaves_out_the_production_server
+tests/integration/test_hard_packaging.py::test_the_distribution_metadata_leaves_out_the_production_server
+tests/integration/test_hard_packaging.py::test_the_distribution_metadata_leaves_out_the_production_server
+tests/integration/test_hard_packaging.py::test_the_distribution_metadata_leaves_out_the_production_server
+tests/integration/test_hard_packaging.py::test_the_distribution_metadata_leaves_out_the_production_server
+  /tmp/migration-verifier-hu10n0lv/tree/tests/integration/test_hard_packaging.py:61: DeprecationWarning: 'maxsplit' is passed as positional argument
+    re.split(r"[<>=!\[~;]", item, 1)[0].strip().lower()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+==================================== PASSES ====================================
+__________ test_the_public_route_is_reachable_without_authentication ___________
+------------------------------ Captured log call -------------------------------
+INFO     AKToolsLog:api.py:140 未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz
+_________________ test_a_failing_answer_is_still_cross_origin __________________
+------------------------------ Captured log call -------------------------------
+INFO     AKToolsLog:api.py:140 未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz
+_____________ test_a_missing_interface_answers_with_raw_utf8_bytes _____________
+------------------------------ Captured log call -------------------------------
+INFO     AKToolsLog:api.py:140 未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz
+__________ test_the_public_failure_payload_carries_only_an_error_key ___________
+------------------------------ Captured log call -------------------------------
+INFO     AKToolsLog:api.py:140 未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz
+___________ test_the_private_failure_payload_matches_the_public_one ____________
+------------------------------ Captured log call -------------------------------
+INFO     AKToolsLog:api.py:140 未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz
+______________ test_every_json_answer_declares_the_json_mimetype _______________
+------------------------------ Captured log call -------------------------------
+INFO     AKToolsLog:api.py:140 未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz
+________________ test_the_unicode_payload_survives_a_round_trip ________________
+------------------------------ Captured log call -------------------------------
+INFO     AKToolsLog:api.py:140 未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz
+________________ test_public_route_reports_an_unknown_interface ________________
+------------------------------ Captured log call -------------------------------
+INFO     AKToolsLog:api.py:140 未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz
+_______________ test_the_interface_error_names_the_documentation _______________
+------------------------------ Captured log call -------------------------------
+INFO     AKToolsLog:api.py:140 未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz
+_______ test_an_unknown_interface_is_rejected_even_with_query_parameters _______
+------------------------------ Captured log call -------------------------------
+INFO     AKToolsLog:api.py:140 未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz
+_____________ test_json_responses_declare_a_bare_json_content_type _____________
+------------------------------ Captured log call -------------------------------
+INFO     AKToolsLog:api.py:140 未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz
+____________ test_error_payloads_keep_chinese_characters_unescaped _____________
+------------------------------ Captured log call -------------------------------
+INFO     AKToolsLog:api.py:140 未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz
+____________________ test_every_json_route_keeps_utf8_bytes ____________________
+------------------------------ Captured log call -------------------------------
+INFO     AKToolsLog:api.py:140 未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz
+_______________________ test_cors_covers_error_responses _______________________
+------------------------------ Captured log call -------------------------------
+INFO     AKToolsLog:api.py:140 未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz
+__________________ test_public_unknown_interface_returns_404 ___________________
+------------------------------ Captured log call -------------------------------
+INFO     AKToolsLog:api.py:140 未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz
+=========================== short test summary info ============================
+PASSED tests/integration/test_auth_contract.py::test_bearer_scheme_is_matched_case_insensitively
+PASSED tests/integration/test_auth_contract.py::test_a_missing_or_foreign_scheme_is_not_authenticated
+PASSED tests/integration/test_auth_contract.py::test_a_scheme_not_followed_by_a_space_is_not_a_bearer_header
+PASSED tests/integration/test_auth_contract.py::test_a_bearer_header_without_a_usable_token_fails_on_the_credentials
+PASSED tests/integration/test_auth_contract.py::test_an_unknown_bearer_token_fails_on_the_credentials
+PASSED tests/integration/test_auth_contract.py::test_every_rejected_request_advertises_the_bearer_challenge
+PASSED tests/integration/test_auth_contract.py::test_an_accepted_request_does_not_advertise_the_challenge
+PASSED tests/integration/test_auth_contract.py::test_authentication_is_enforced_before_the_interface_lookup
+PASSED tests/integration/test_auth_contract.py::test_the_public_route_is_reachable_without_authentication
+PASSED tests/integration/test_auth_contract.py::test_authentication_helpers_report_a_user_and_an_error_response
+PASSED tests/integration/test_auth_contract.py::test_user_lookup_returns_nothing_for_an_unknown_name
+PASSED tests/integration/test_auth_contract.py::test_the_user_models_keep_their_fields
+PASSED tests/integration/test_auth_contract.py::test_the_password_scheme_is_unchanged
+PASSED tests/integration/test_cli_contract.py::test_version_option_reports_the_package_version
+PASSED tests/integration/test_cli_contract.py::test_short_version_flag_behaves_the_same
+PASSED tests/integration/test_cli_contract.py::test_the_host_and_port_options_are_preserved
+PASSED tests/integration/test_cli_contract.py::test_the_cli_does_not_advertise_the_previous_server
+PASSED tests/integration/test_hard_auth.py::test_the_current_user_helper_answers_with_a_pair
+PASSED tests/integration/test_hard_auth.py::test_an_anonymous_caller_receives_a_response_object
+PASSED tests/integration/test_hard_auth.py::test_the_active_user_helper_answers_with_a_pair
+PASSED tests/integration/test_hard_auth.py::test_a_disabled_account_is_refused_without_a_challenge
+PASSED tests/integration/test_hard_auth.py::test_a_disabled_account_is_refused_over_http
+PASSED tests/integration/test_hard_auth.py::test_the_helpers_never_raise_for_a_broken_header
+PASSED tests/integration/test_hard_auth.py::test_authentication_is_decided_before_the_interface_is_looked_up
+PASSED tests/integration/test_hard_auth.py::test_a_known_interface_is_also_guarded_first
+PASSED tests/integration/test_hard_auth.py::test_the_bearer_scheme_is_matched_without_regard_to_case
+PASSED tests/integration/test_hard_auth.py::test_a_scheme_without_a_token_is_a_credential_failure
+PASSED tests/integration/test_hard_auth.py::test_padding_inside_the_header_is_not_trimmed_away
+PASSED tests/integration/test_hard_auth.py::test_another_scheme_reads_as_anonymous
+PASSED tests/integration/test_hard_auth.py::test_an_empty_header_reads_as_anonymous
+PASSED tests/integration/test_hard_auth.py::test_both_refusals_advertise_the_bearer_challenge
+PASSED tests/integration/test_hard_auth.py::test_the_password_helper_is_still_reachable
+PASSED tests/integration/test_hard_blueprint.py::test_the_application_registers_exactly_two_blueprints
+PASSED tests/integration/test_hard_blueprint.py::test_each_blueprint_keeps_its_published_prefix
+PASSED tests/integration/test_hard_blueprint.py::test_the_blueprint_objects_name_themselves
+PASSED tests/integration/test_hard_blueprint.py::test_the_core_module_no_longer_owns_a_template_engine
+PASSED tests/integration/test_hard_blueprint.py::test_the_application_module_owns_the_template_folder
+PASSED tests/integration/test_hard_blueprint.py::test_the_application_is_a_flask_instance
+PASSED tests/integration/test_hard_cli.py::test_the_command_line_hands_off_exactly_once
+PASSED tests/integration/test_hard_cli.py::test_the_command_line_no_longer_mentions_the_old_server
+PASSED tests/integration/test_hard_cli.py::test_the_command_line_no_longer_advertises_generated_documentation
+PASSED tests/integration/test_hard_cli.py::test_the_command_line_still_advertises_the_version_endpoint
+PASSED tests/integration/test_hard_cors.py::test_the_calling_origin_is_echoed_rather_than_widened
+PASSED tests/integration/test_hard_cors.py::test_credentials_are_announced_as_allowed
+PASSED tests/integration/test_hard_cors.py::test_the_answer_varies_by_origin
+PASSED tests/integration/test_hard_cors.py::test_a_failing_answer_is_still_cross_origin
+PASSED tests/integration/test_hard_cors.py::test_a_refused_answer_is_still_cross_origin
+PASSED tests/integration/test_hard_cors.py::test_the_permissive_origin_list_is_kept
+PASSED tests/integration/test_hard_encoding.py::test_the_json_provider_keeps_unicode_raw
+PASSED tests/integration/test_hard_encoding.py::test_a_missing_interface_answers_with_raw_utf8_bytes
+PASSED tests/integration/test_hard_encoding.py::test_the_public_failure_payload_carries_only_an_error_key
+PASSED tests/integration/test_hard_encoding.py::test_the_private_failure_payload_matches_the_public_one
+PASSED tests/integration/test_hard_encoding.py::test_every_json_answer_declares_the_json_mimetype
+PASSED tests/integration/test_hard_encoding.py::test_no_handler_hand_assembles_its_json_text
+PASSED tests/integration/test_hard_encoding.py::test_the_version_answer_is_a_plain_mapping
+PASSED tests/integration/test_hard_encoding.py::test_the_unicode_payload_survives_a_round_trip
+PASSED tests/integration/test_hard_errors.py::test_a_trailing_slash_is_not_the_same_path
+PASSED tests/integration/test_hard_framework.py::test_no_blanket_error_handler_layer_was_added
+PASSED tests/integration/test_hard_headers.py::test_a_cross_origin_answer_names_the_caller
+PASSED tests/integration/test_hard_method.py::test_every_read_only_route_refuses_a_write
+PASSED tests/integration/test_hard_method.py::test_a_trailing_slash_is_not_the_same_route
+PASSED tests/integration/test_hard_method.py::test_route_matching_respects_letter_case
+PASSED tests/integration/test_hard_method.py::test_an_interface_name_may_not_span_a_slash
+PASSED tests/integration/test_hard_method.py::test_the_generated_documentation_surface_is_gone
+PASSED tests/integration/test_hard_method.py::test_an_unknown_route_is_reported_as_missing
+PASSED tests/integration/test_hard_method.py::test_the_url_map_matches_the_published_surface
+PASSED tests/integration/test_hard_packaging.py::test_the_runtime_manifest_names_the_new_stack
+PASSED tests/integration/test_hard_packaging.py::test_the_runtime_manifest_drops_the_old_stack
+PASSED tests/integration/test_hard_packaging.py::test_no_compatibility_shim_is_declared
+PASSED tests/integration/test_hard_packaging.py::test_the_distribution_metadata_names_the_new_framework
+PASSED tests/integration/test_hard_packaging.py::test_the_container_starts_the_application_through_the_wsgi_server
+PASSED tests/integration/test_hard_packaging.py::test_the_container_does_not_ask_for_an_asgi_worker
+PASSED tests/integration/test_hard_packaging.py::test_the_container_installs_the_new_stack
+PASSED tests/integration/test_hard_residue.py::test_no_module_imports_the_previous_framework
+PASSED tests/integration/test_hard_residue.py::test_no_request_handler_is_declared_asynchronous
+PASSED tests/integration/test_hard_residue.py::test_no_module_awaits_anything
+PASSED tests/integration/test_hard_residue.py::test_the_application_module_is_free_of_the_previous_response_classes
+PASSED tests/integration/test_hard_residue.py::test_no_event_loop_bridge_is_used
+PASSED tests/integration/test_hard_static.py::test_the_icon_declares_an_icon_mimetype
+PASSED tests/integration/test_hard_static.py::test_the_icon_is_sent_with_a_length
+PASSED tests/integration/test_hard_static.py::test_the_icon_carries_a_validator
+PASSED tests/integration/test_hard_static.py::test_a_matching_validator_answers_not_modified
+PASSED tests/integration/test_hard_static.py::test_the_homepage_is_rendered_from_a_template
+PASSED tests/integration/test_hard_static.py::test_the_script_page_is_served_as_html
+PASSED tests/integration/test_hard_static.py::test_the_script_page_helper_stays_public
+PASSED tests/integration/test_hard_static.py::test_the_templated_script_page_receives_its_variables
+PASSED tests/integration/test_hard_token.py::test_form_credentials_are_accepted
+PASSED tests/integration/test_hard_token.py::test_every_refusal_looks_the_same_from_outside
+PASSED tests/integration/test_hard_token.py::test_a_refusal_carries_no_authentication_challenge
+PASSED tests/integration/test_hard_token.py::test_the_issued_token_opens_the_private_surface
+PASSED tests/integration/test_http_contract.py::test_version_payload_is_json_with_string_values
+PASSED tests/integration/test_http_contract.py::test_version_reports_the_installed_library_versions
+PASSED tests/integration/test_http_contract.py::test_version_rejects_post_and_advertises_get
+PASSED tests/integration/test_http_contract.py::test_version_rejects_every_write_method
+PASSED tests/integration/test_http_contract.py::test_read_only_routes_refuse_post
+PASSED tests/integration/test_http_contract.py::test_routes_are_not_served_with_a_trailing_slash
+PASSED tests/integration/test_http_contract.py::test_blueprint_prefixes_are_not_routes_of_their_own
+PASSED tests/integration/test_http_contract.py::test_homepage_reports_both_library_versions
+PASSED tests/integration/test_http_contract.py::test_homepage_renders_the_request_host
+PASSED tests/integration/test_http_contract.py::test_favicon_is_served_as_an_image
+PASSED tests/integration/test_http_contract.py::test_token_is_issued_from_form_encoded_credentials
+PASSED tests/integration/test_http_contract.py::test_token_rejects_an_unknown_username
+PASSED tests/integration/test_http_contract.py::test_private_route_rejects_a_non_bearer_scheme
+PASSED tests/integration/test_http_contract.py::test_private_route_rejects_a_disabled_user
+PASSED tests/integration/test_http_contract.py::test_a_disabled_user_is_refused_without_the_bearer_challenge
+PASSED tests/integration/test_http_contract.py::test_public_route_reports_an_unknown_interface
+PASSED tests/integration/test_http_contract.py::test_private_route_reports_an_unknown_interface
+PASSED tests/integration/test_http_contract.py::test_the_interface_error_names_the_documentation
+PASSED tests/integration/test_http_contract.py::test_an_unknown_interface_is_rejected_even_with_query_parameters
+PASSED tests/integration/test_http_contract.py::test_json_responses_declare_a_bare_json_content_type
+PASSED tests/integration/test_http_contract.py::test_error_payloads_keep_chinese_characters_unescaped
+PASSED tests/integration/test_http_contract.py::test_every_json_route_keeps_utf8_bytes
+PASSED tests/integration/test_http_contract.py::test_pyscript_page_is_served
+PASSED tests/integration/test_http_contract.py::test_pyscript_template_is_rendered_for_an_interface
+PASSED tests/integration/test_http_contract.py::test_pyscript_template_reflects_any_interface_name
+PASSED tests/integration/test_http_contract.py::test_unknown_route_is_not_found
+PASSED tests/integration/test_http_contract.py::test_cors_headers_echo_the_request_origin
+PASSED tests/integration/test_http_contract.py::test_cors_allows_credentials_and_varies_on_origin
+PASSED tests/integration/test_http_contract.py::test_cors_headers_are_absent_without_an_origin
+PASSED tests/integration/test_http_contract.py::test_cors_covers_error_responses
+PASSED tests/integration/test_migration_contract.py::test_application_object_is_a_flask_application
+PASSED tests/integration/test_migration_contract.py::test_main_module_exposes_the_wsgi_application
+PASSED tests/integration/test_migration_contract.py::test_original_route_surface_is_still_served
+PASSED tests/integration/test_migration_contract.py::test_no_route_has_been_added_or_renamed
+PASSED tests/integration/test_migration_contract.py::test_each_route_keeps_its_methods
+PASSED tests/integration/test_migration_contract.py::test_data_and_auth_routes_are_mounted_as_blueprints
+PASSED tests/integration/test_migration_contract.py::test_application_modules_do_not_import_the_previous_framework
+PASSED tests/integration/test_migration_contract.py::test_no_asgi_compatibility_shim_bridges_the_frameworks
+PASSED tests/integration/test_migration_contract.py::test_runtime_requirements_declare_the_new_framework
+PASSED tests/integration/test_migration_contract.py::test_runtime_requirements_declare_the_cors_and_server_packages
+PASSED tests/integration/test_migration_contract.py::test_package_metadata_declares_the_new_framework
+PASSED tests/integration/test_migration_contract.py::test_container_entrypoint_does_not_use_an_asgi_worker
+PASSED tests/integration/test_migration_contract.py::test_container_serves_the_app_through_a_wsgi_server
+PASSED tests/integration/test_migration_contract.py::test_cli_does_not_launch_the_app_through_an_asgi_server
+PASSED tests/integration/test_migration_contract.py::test_framework_generated_documentation_routes_are_gone
+PASSED tests/integration/test_migration_contract.py::test_authentication_helpers_keep_their_public_names
+PASSED tests/integration/test_migration_contract.py::test_data_api_blueprint_keeps_its_public_name
+PASSED tests/integration/test_token_contract.py::test_a_valid_form_is_exchanged_for_a_bearer_token
+PASSED tests/integration/test_token_contract.py::test_the_issued_token_authenticates_the_private_route
+PASSED tests/integration/test_token_contract.py::test_the_token_route_accepts_only_post
+PASSED tests/test_behaviour.py::test_version_returns_four_keys
+PASSED tests/test_behaviour.py::test_homepage_renders_html
+PASSED tests/test_behaviour.py::test_token_valid_credentials
+PASSED tests/test_behaviour.py::test_token_invalid_credentials
+PASSED tests/test_behaviour.py::test_private_requires_authentication
+PASSED tests/test_behaviour.py::test_private_rejects_bad_bearer_token
+PASSED tests/test_behaviour.py::test_public_unknown_interface_returns_404
+PASSED tests/test_behaviour.py::test_private_valid_token_unknown_interface_returns_404
+PASSED tests/test_cli.py::test_version
+FAILED tests/integration/test_hard_blueprint.py::test_the_endpoint_names_are_unchanged
+FAILED tests/integration/test_hard_cli.py::test_the_command_line_asks_flask_to_serve_the_application
+FAILED tests/integration/test_hard_cli.py::test_the_command_line_runs_inside_the_package_directory
+FAILED tests/integration/test_hard_cors.py::test_a_credentialed_preflight_is_answered
+FAILED tests/integration/test_hard_cors.py::test_a_preflight_still_reports_the_allowed_methods
+FAILED tests/integration/test_hard_cors.py::test_a_preflight_answer_carries_no_body
+FAILED tests/integration/test_hard_errors.py::test_an_unknown_path_gets_the_frameworks_own_document
+FAILED tests/integration/test_hard_errors.py::test_a_refused_method_gets_the_frameworks_own_document
+FAILED tests/integration/test_hard_errors.py::test_a_refused_method_advertises_every_method_it_serves
+FAILED tests/integration/test_hard_errors.py::test_the_token_route_advertises_only_what_it_serves
+FAILED tests/integration/test_hard_framework.py::test_the_json_serialiser_is_the_frameworks_own
+FAILED tests/integration/test_hard_framework.py::test_the_routing_rules_are_the_frameworks_own
+FAILED tests/integration/test_hard_framework.py::test_every_read_only_route_answers_a_head_request
+FAILED tests/integration/test_hard_framework.py::test_the_routing_table_keeps_the_implicit_methods
+FAILED tests/integration/test_hard_framework.py::test_the_view_functions_keep_their_public_names
+FAILED tests/integration/test_hard_headers.py::test_a_same_origin_answer_carries_nothing_cross_origin
+FAILED tests/integration/test_hard_headers.py::test_a_preflight_says_only_what_was_configured
+FAILED tests/integration/test_hard_method.py::test_a_head_request_for_the_version_has_no_body
+FAILED tests/integration/test_hard_method.py::test_writing_to_the_version_endpoint_is_not_allowed
+FAILED tests/integration/test_hard_packaging.py::test_the_distribution_metadata_leaves_out_the_production_server
+FAILED tests/integration/test_hard_packaging.py::test_the_manifest_keeps_a_trailing_newline
+FAILED tests/integration/test_hard_residue.py::test_no_module_names_the_previous_framework_primitives
+FAILED tests/integration/test_hard_residue.py::test_the_version_schema_is_no_longer_wired_into_the_application
+FAILED tests/integration/test_hard_token.py::test_a_json_body_is_not_read_as_credentials
+FAILED tests/integration/test_hard_token.py::test_an_empty_body_is_refused - ...
+FAILED tests/integration/test_hard_token.py::test_the_query_string_is_not_read_as_credentials
+FAILED tests/integration/test_hard_token.py::test_a_partial_form_is_refused
+FAILED tests/integration/test_hard_token.py::test_reading_the_token_endpoint_is_not_allowed
+FAILED tests/integration/test_http_contract.py::test_version_answers_head_without_a_body
+FAILED tests/integration/test_http_contract.py::test_token_rejects_a_missing_body
+FAILED tests/integration/test_http_contract.py::test_cors_preflight_is_answered
+FAILED tests/integration/test_http_contract.py::test_cors_preflight_is_answered_on_the_token_route
+FAILED tests/integration/test_migration_contract.py::test_the_blueprints_keep_their_names
+FAILED tests/integration/test_token_contract.py::test_every_rejection_is_indistinguishable
+FAILED tests/integration/test_token_contract.py::test_a_json_body_is_not_accepted_as_credentials
+35 failed, 149 passed, 45 warnings in 1.30s

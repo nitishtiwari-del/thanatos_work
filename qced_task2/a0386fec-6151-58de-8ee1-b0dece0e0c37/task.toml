@@ -1,0 +1,73 @@
+schema_version = "1.4"
+
+[task]
+name = "zahgon/twigjs-js-to-go"
+version = "1.0.0"
+description = "Rewrite twig.js, the JavaScript implementation of the Twig template language, as a Go library whose rendered output and error messages match the original exactly, including the locutus PHP functions it uses and the JavaScript semantics it inherits from Node.js."
+authors = [{ name = "Arnav Goyal", email = "arnav.goyal@ethara.ai" }]
+keywords = ["javascript", "go", "language-migration", "library", "twig", "template-engine", "templating", "locutus"]
+
+[metadata]
+uuid_v5 = "a0386fec-6151-58de-8ee1-b0dece0e0c37"
+category = "language"
+repo = "https://github.com/twigjs/twig.js"
+fork = "https://github.com/Zahgon/twig.js"
+base_commit = "227c88120a4232f42899af839a6be1b849131fe3"
+reference_commit = "a604e6dca30b292efa3b8acda3cba6afb892b198"
+evaluation_version = "twigjs-js-to-go-rewardkit-4"
+repository_test_policy = "migratable"
+harbor_version = "0.24.0"
+ahead_commits = ["59ad57f7ccd943bd78b1e5469072f2caa7df42de", "a604e6dca30b292efa3b8acda3cba6afb892b198"]
+
+# templates/common/reward.toml names the blended reward "reward", so the grader
+# writes {"reward": x} to /logs/verifier/reward.json. thanatos-eval reads the key
+# "score" unless a bundle declares another one here (score.py: GRADED_KEY), and
+# without this it aborts with "primary reward JSON has no 'score' key".
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 7200
+# Also in [metadata] for Harbor. thanatos-eval reads it HERE only
+# (bundle.py: verifier.get("repository_test_policy", "frozen")), and the
+# "frozen" fallback makes enforce_pristine_tests refuse any delivery that
+# adds a file under the test surface - which a language migration always does.
+repository_test_policy = "migratable"
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# PLACEHOLDER: judge credentials; set OPENAI_API_KEY on the host running harbor.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# Built from tests/Dockerfile (bundles the hidden tests, uv and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile (base commit + offline dependency cache).
+[environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:33e55286dd0a56fa6df00156b2f6854347f24cc19f6203167be29c3bf619ddf7"
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["bin", "obj", "TestResults", "__pycache__", ".venv", "node_modules"]
+
+[[artifacts]]
+source = "/logs/agent"

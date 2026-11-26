@@ -1,0 +1,88 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.apache.tika.server.core.resource;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.util.MultiValueMap;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.apache.tika.server.core.web.TikaAttachment;
+import org.apache.tika.server.core.web.TikaContentDisposition;
+import org.apache.tika.server.core.web.TikaResponse;
+import org.apache.tika.server.core.web.TikaStreamingOutput;
+import org.apache.tika.server.core.web.TikaUriInfo;
+import org.apache.tika.server.core.web.TikaWebException;
+import java.io.IOException;
+import java.io.InputStream;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import org.apache.tika.io.TikaInputStream;
+import org.apache.tika.metadata.Metadata;
+import org.apache.tika.metadata.TikaCoreProperties;
+import org.apache.tika.mime.MediaType;
+import org.apache.tika.parser.ParseContext;
+import org.apache.tika.server.core.ServerStatus;
+
+@RequestMapping(value = "/detect")
+public class DetectorResource {
+    private static final Logger LOG = LoggerFactory.getLogger(DetectorResource.class);
+    private final ServerStatus serverStatus;
+
+    public DetectorResource(ServerStatus serverStatus) {
+        this.serverStatus = serverStatus;
+    }
+
+    @PutMapping(value = "stream", consumes = {"*/*"}, produces = {"text/plain"})
+    public String detect(final InputStream is, HttpHeaders httpHeaders, final TikaUriInfo info) {
+        Metadata met = new Metadata();
+
+        String filename = TikaResource.detectFilename(httpHeaders);
+        LOG.info("Detecting media type for Filename: {}", filename);
+        met.add(TikaCoreProperties.RESOURCE_NAME_KEY, filename);
+        ParseContext parseContext = new ParseContext();
+        TikaResource.fillParseContext(httpHeaders, met, parseContext);
+        long timeoutMillis = TikaResource.getTaskTimeout(parseContext);
+        long taskId = serverStatus.start(ServerStatus.TASK.DETECT, filename, timeoutMillis);
+
+        try (TikaInputStream tis = TikaInputStream.get(TikaResource.getInputStream(is, met, httpHeaders, info))) {
+            return TikaResource
+                    .getConfig()
+                    .getDetector()
+                    .detect(tis, met)
+                    .toString();
+        } catch (IOException e) {
+            LOG.warn("Unable to detect MIME type for file. Reason: {} ({})", e.getMessage(), filename, e);
+            return MediaType.OCTET_STREAM.toString();
+        } catch (OutOfMemoryError e) {
+            LOG.error("OOM while detecting: ({})", filename, e);
+            serverStatus.setStatus(ServerStatus.STATUS.ERROR);
+            throw e;
+        } catch (Throwable e) {
+            LOG.error("Exception while detecting: ({})", filename, e);
+            throw e;
+        } finally {
+            serverStatus.complete(taskId);
+        }
+    }
+}
+

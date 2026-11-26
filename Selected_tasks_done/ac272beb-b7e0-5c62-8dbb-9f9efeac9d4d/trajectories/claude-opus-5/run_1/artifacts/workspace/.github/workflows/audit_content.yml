@@ -1,0 +1,33 @@
+name: Audit Content
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  audit:
+    name: Integrity Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install UKSFTA Tools
+        run: |
+          ROOT=".uksf_tools"; if [ ! -f "$ROOT/Cargo.toml" ]; then ROOT="."; fi
+          cargo install --path "$ROOT" --root "$HOME/.local" --locked
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          echo "UKSFTA_TOOLS_ROOT=$(cd "$ROOT" && pwd)" >> $GITHUB_ENV
+
+      - name: Audit Assets (Orphans)
+        run: uksft-tools asset_auditor .
+
+      - name: Audit Localization (Strings)
+        run: uksft-tools string_auditor .

@@ -1,0 +1,77 @@
+schema_version = "1.4"
+
+[task]
+name = "thanatos/react-router-v6-to-v7"
+version = "1.0.0"
+description = "Migrate React Router from v6 to the v7 framework-merged packaging, preserving path matching, generation and resolution behaviour"
+keywords = ["migration", "framework-rewrite", "typescript", "react-router", "routing"]
+authors = [{ name = "Ayush Dixit", email = "ayush.dixit@ethara.ai" }]
+
+[metadata]
+uuid_v5 = "01f32baf-cec8-52ac-a887-986c77b50f97"
+category = "framework-rewrite"
+repo = "https://github.com/remix-run/react-router"
+repository_id = "19872456"
+base_commit = "365fefc90b861c51a1a9008df5aa035f2d7dc165"
+base_commit_date = "2024-11-06T15:56:38-08:00"
+reference_commit = "e8e3b004d94a949372e77ce97a543bff5bc6fb89"
+reference_commit_date = "2024-11-22T07:41:21Z"
+license = "MIT"
+source_stack = "React Router 6"
+target_stack = "React Router 7"
+judge_scope = "code quality of the migrated diff"
+pull_request = "none: the window spans many merged PRs, listed in solution/TRUTH.md"
+harbor_version = "0.24.0"
+evaluation_version = "react-router-v6-to-v7-rewardkit-2026-10-20"
+# difficulty is deliberately absent: no model rollouts were run for this bundle.
+
+[verifier]
+# must live in [verifier]: bundle.py reads it from this table, not [metadata].
+# "frozen" (the default) rejects any delivery carrying undeclared files, which
+# an installed node_modules always does.
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]        # loopback only: reaches mocked local services
+user = "1000"
+
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:2a5668c9d619887e2e99294bbcdd1f6be598f8726eccf219e6d4d7c4b4c410dc"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+gpus = 0
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+workdir = "/workspace"
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["node_modules", "dist", "build", "out", "coverage"]
+
+[[artifacts]]
+source = "/logs/agent"
+
+# The verifier writes Harbor's {"reward": N}; thanatos-eval reads a declared
+# graded key rather than assuming "score".
+[metadata.reward]
+graded_key = "reward"

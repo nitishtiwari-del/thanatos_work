@@ -1,0 +1,63 @@
+schema_version = "1.4"
+
+[task]
+name = "google/go-jsonnet-go-to-rust"
+version = "1.0.0"
+description = "Rewrite go-jsonnet v0.22.0 (the Jsonnet interpreter, its standard library, the jsonnet command and the jsonnetfmt formatter) from Go into one Rust 1.90 Cargo package with a jsonnet library crate and jsonnet and jsonnetfmt binaries that match the original byte for byte on output, errors, stack traces, exit statuses and written files over a large recorded corpus of programs and command lines, with the golden test suites ported to cargo test, CI, release, pre-commit hook and README moved to Rust, and the Go implementation and the out-of-scope tools removed."
+authors = [{ name = "Priyanshu Shroti", email = "priyanshu.shroti@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "go", "rust", "jsonnet", "interpreter", "formatter", "cli"]
+
+[metadata]
+uuid_v5 = "112de76e-8909-5170-86ce-b186a9b2ff82"
+category = "language-rewrite"
+repo = "https://github.com/google/go-jsonnet"
+base_commit = "567b61ac4a6c23546a62d79324bb4aaed6bdc941"
+reference_commit = "90c6fb10cbced574aebe3e105b10795a50b533c0"
+evaluation_version = "jsnt-go-to-rust-differential-2026-10-24"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 7200
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+# Prebuilt task image, pinned by digest; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:5fd5a9f4a29553769f3cf5f4c7b77af5f47a1835eda0f5730eb7469b3d34b145"
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code and its logs/trajectory (for the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = []
+
+[[artifacts]]
+source = "/logs/agent"

@@ -1,0 +1,78 @@
+schema_version = "1.4"
+
+[task]
+name = "thanatos/britecharts-webpack-to-vite"
+version = "1.1.0"
+description = "Migrate Britecharts from webpack 5 + Yarn 3 to Vite + pnpm, adding ESM, CommonJS and generated declaration outputs while preserving the published API"
+authors = [{ name = "Ayush Dixit", email = "ayush.dixit@ethara.ai" }]
+keywords = ["javascript", "typescript", "bundler-migration", "vite", "pnpm"]
+
+[metadata]                       # free-form, not checked by Harbor
+uuid_v5 = "58596d75-7a50-5a10-ab7f-e318542d5423"
+category = "framework"
+repo = "https://github.com/britecharts/britecharts"
+pull_request = "https://github.com/britecharts/britecharts/pull/1134"
+base_commit = "b71fe79f3bcc1e3f5deacef0b0062fbcce9ebccb"
+reference_commit = "7e55149cef82dab85d4323ae1f900b3bf8606215"
+evaluation_version = "britecharts-vite-rewardkit-2026-10-19"
+repository_test_policy = "migratable"
+harbor_version = "0.24.0"
+license = "Apache-2.0"
+source_stack = "webpack 5 + Yarn 3.8.7"
+target_stack = "Vite 8.3.0 + pnpm 12.6.0"
+contamination = "low"
+# The migration landed across 96 merged pull requests over 36 days; pull_request above
+# names the one the completion commit belongs to, not the whole migration.
+
+[verifier]
+environment_mode = "separate"    # verifier runs in its own container
+timeout_sec = 5400               # a full offline install, build, pack and test run
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+# Read here, not from [metadata]: the harness takes this from the [verifier] table
+# (bundle.py reads verifier["repository_test_policy"]), and [metadata] is free-form.
+# Declared only under [metadata], it defaulted to "frozen", and the frozen guard
+# refuses any delivery carrying files it never declared - which an installed
+# node_modules always does, so a completed migration was refused rather than graded.
+repository_test_policy = "migratable"
+
+[verifier.env]
+# Must match the judge model's provider. Harbor refuses to start when a ${VAR} here is
+# unset; a dummy value is fine for behaviour-only runs with REWARDKIT_DISABLE_JUDGE=1.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+[verifier.environment]           # no docker_image: Harbor builds tests/Dockerfile
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:3161437bf4be546852d6d39e8363170203de2e8dd457c81a04b2474334cfa4bf"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+gpus = 0
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+workdir = "/workspace"
+
+[[artifacts]]                    # the agent's delivery, copied into the verifier
+source = "/workspace"
+exclude = ["node_modules", "dist", ".tarballs", "coverage", "test-results"]
+
+[[artifacts]]                    # agent logs and trajectory, for the judge's process criteria
+source = "/logs/agent"
+
+# The verifier writes Harbor's {"reward": N}; thanatos-eval reads a declared
+# graded key rather than assuming "score".
+[metadata.reward]
+graded_key = "reward"

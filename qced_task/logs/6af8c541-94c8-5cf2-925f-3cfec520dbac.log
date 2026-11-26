@@ -1,0 +1,129 @@
+
+== QC static :: 6af8c541-94c8-5cf2-925f-3cfec520dbac ==
+[WARN] QC-09: rewardkit is version-pinned but not hash-locked
+       pin its full dependency closure with hashes (uv pip compile --generate-hashes; pip --require-hashes)
+[WARN] QC-11: the agent trajectory is judge input (rewardkit atif-trajectory), not a reward source
+       tests/test.sh:56: agent_trajectory="${logs%/verifier}/agent/trajectory.json"
+       tests/test.sh:57: if [ -s "$agent_trajectory" ]; then
+       tests/test.sh:58: cp "$agent_trajectory" /tmp/judge/trajectory.json
+       tests/test.sh:61: > /tmp/judge/trajectory.json
+       process criteria read a file the agent container can write (/logs/agent is collected as an artifact); confirm the trajectory comes from the harness, or keep process weight small
+[WARN] QC-12: alignment not mechanically verified (no /Users/user/Desktop/qc_task/qced_task/6af8c541-94c8-5cf2-925f-3cfec520dbac/tests/alignment.json)
+       Lane 4 writes a list of {"id": "<suite/group/rubric id>", "excerpt": "<verbatim instruction.md quote>"} next to the QC outputs and re-runs this lane with --alignment <file> (or the bundle ships tests/alignment.json)
+[WARN] QC-20: gold solution is a public upstream change (contamination / memorisation vector)
+       reference_commit = 09414eecb8c0577ee523bb3d30b0da9e8cacf075
+       confirm the sealed pass@8 calibration still finds the task hard, or that it departs from the public change
+[WARN] QC-21: task.toml keys outside the reference schema (QC/task.reference.toml)
+       metadata.uuid_v5
+       metadata.evaluation_version
+       metadata.harbor_version
+       remove them, or add them to the reference and REFERENCE_TASK_SCHEMA if the task genuinely needs one
+[WARN] QC-25: no per-test timeout in the grading command
+       tests/test.sh, tests/test_outputs.py, tests/config.json (native/qc/test_env): no pytest-timeout, --blame-hang, go test -timeout, jest testTimeout, surefire timeout ...; one hanging test consumes the whole suite timeout (5000s) and zeroes every group
+       fix: add a per-test timeout to test_cmd
+[INFO] QC-02: verifier.repository_test_policy = 'migratable' is a thanatos-harness key (Harbor ignores it; the harness grades with it)
+[INFO] QC-03: environment.docker_image reference recorded (registry not checked)
+       426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:617728c9bf4022a7639395432fb22745e04cbb08ea6dcfdbc6b6c81cd0368dea
+       pullability is enforced in Lane 1.5 (qc_images.py QC-I2: registry manifest lookup); QC-I5/I6 rebuild it from environment/Dockerfile and verify /workspace is baked in
+[INFO] QC-06: [environment] allowlist hosts for Lane 4 review
+       127.0.0.1
+[INFO] QC-06: [agent] allowlist hosts for Lane 4 review
+       127.0.0.1
+[INFO] QC-12: alignment worklist for Lane 4 human/agent review
+       string literals asserted by tests but absent from instruction.md:
+         ) else a for a in case[
+         ) is not None else b
+         , BUILD_ROOT /
+         .npmrc
+         : TRAP_BIN +
+         : base64.b64decode(got[key]).decode(
+         : base64.b64decode(want[key]).decode(
+         : case[
+         : gate,
+         : groups,
+         : proc.returncode,
+         : sum(passed.values()),
+         : verdict[
+         : want[key],
+         A short, readable account of the first difference.
+       identifiers required by tests but absent from instruction.md:
+         BUILD_ROOT, CARGO_NET_OFFLINE, CARGO_TARGET_DIR, CASE_DIR, Calls, Copies, Directory, Dockerfile, EXECUTABLE_MAGIC, EXRS_VERDICT, False, GO_RUNTIME_MARKERS, LOGS, Measure, None, OSError, PATH, Path, Problems, RECORDINGS, REF_BIN_DIR, REWARDKIT_LOG_DIR, RUNNER, RUN_UID, RUSTUP_HOME
+       for each: either the instruction specifies it, the repo API implies it, or the test over-constrains (hidden implementation detail -> fix the test)
+[INFO] QC-15: tests/test.sh not executable on disk (tests/Dockerfile or harbor usually chmods it; confirm)
+[INFO] QC-16: no explicit judge scope string (optional; not a Harbor/rewardkit field)
+       criteria should each say what tests already own; Lane 4 confirms the judge only covers judgment residue
+[INFO] QC-22: rollout score summary per cohort member
+       claude-opus-5: 1 rollouts, mean 0.213, min 0.213, max 0.213, full reward 0/1
+[INFO] QC-25: test_outputs.py runs subprocesses but no memoisation pattern was recognised
+       tests/test_outputs.py: confirm the suite runs once per grade, not once per group
+[INFO] QC-26: no hidden test sources in tests/config.json source_files: coupling screen skipped
+[INFO] QC-27: criterion cq_02 forbids TODOs that pre-exist in the source
+       tests/judge.toml criterion cq_02: TODO comments already appear in fix.patch context/removed lines
+       fix: scope it to TODOs introduced by the agent
+[PASS] QC-01: required layout present (task.toml, instruction.md, tests/test.sh)
+[PASS] QC-02: task.toml structurally valid for Harbor 0.24 (schema_version='1.4')
+[PASS] QC-02: every task.toml key is part of the Harbor 0.24 TaskConfig schema (nothing silently ignored)
+[PASS] QC-02: harbor 0.24 TaskConfig.model_validate_toml accepted task.toml
+[PASS] QC-04: environment.docker_image digest-pinned
+[PASS] QC-04: metadata.base_commit pinned to a full SHA
+[PASS] QC-04: metadata.reference_commit pinned to a full SHA
+[PASS] QC-05: verifier runs in a separate container (environment_mode=separate)
+[PASS] QC-05: environment/Dockerfile does not copy tests/ or solution/ into the agent image
+[PASS] QC-13: environment/Dockerfile bakes the workspace at build time
+[PASS] QC-06: test.sh runs uvx --offline against a tool pre-resolved in tests/Dockerfile (no grade-time PyPI)
+[PASS] QC-06: network modes declared, judge hosts verifier-only, no grade-time fetch conflicts
+[PASS] QC-07: no failure-masking patterns in environment/ build files
+[PASS] QC-08: reward output path referenced by tests/test.sh
+[PASS] QC-08: 2 reward JSON payload(s) parsed; all values are finite numbers
+[PASS] QC-09: tests/judge.toml is a valid rewardkit judge config with a pinned model
+[PASS] QC-09: harbor-rewardkit==0.2.3 JudgeTomlConfig/RewardTomlConfig accept judge.toml, reward.toml (models + runtime criteria)
+[PASS] QC-09: reward.toml 'reward': weighted-mean, weights {'test_outputs': 0.8, 'judge': 0.2} (judge share 20%)
+[PASS] QC-10: no unguarded auto-loaded build hooks detected for the grader's toolchains
+[PASS] QC-10: no pytest-based grading surface for conftest injection
+[PASS] QC-12: all 12 TRUTH.md deliverables name a graded group/criterion or precondition
+[PASS] QC-14: instruction.md present and substantial (881 words)
+[PASS] QC-15: 18 test groups declared with id and target
+[PASS] QC-16: tests/judge.toml criteria are specific, weighted, atomic, self-contained, unambiguous, disjoint from deterministic tests
+[PASS] QC-18: judge.toml: [judge] backed by 19 [[criterion]] entries
+[PASS] QC-17: solution/TRUTH.md present (2278 words)
+[PASS] QC-17: solution/fix.patch present and looks like a unified diff
+[PASS] QC-19: source repository identified via task.toml metadata.repo: https://github.com/expr-lang/expr
+[PASS] QC-19: no licence override shipped: the repository's own LICENSE arrives via the baked checkout
+       QC-13 verifies the repo is baked at build time; Lane 1.5 (QC-I6) verifies the workspace matches the base commit
+[PASS] QC-20: fix.patch changes 153218 lines (size floor met)
+[PASS] QC-20: no external repository references in instruction.md or TRUTH.md (no obvious upstream-copy vector)
+[PASS] QC-20: fix.patch is authored code (0/61 files under vendored paths)
+[PASS] QC-20: originality: distinct from 22 sibling bundle(s) (gold, base commit, instruction)
+[PASS] QC-22: 1 rollout(s) authenticated: document digests, rollout bindings and Merkle root recomputed and matching the attestation
+[PASS] QC-23: no root-only or unwritable dependency caches in the agent image
+[PASS] QC-24: judge provider host api.openai.com is allowlisted for the verifier
+[PASS] QC-25: verifier time budget 5600s fits timeout_sec 7200s
+[PASS] QC-28: 1 delivered rollout(s) show no environment or grader defect
+-- verdict: WARN (0 fail, 0 incomplete, 6 warn, 11 info, 38 pass)
+-- json report: /Users/user/Desktop/qc_task/qced_task/runs/6af8c541-94c8-5cf2-925f-3cfec520dbac/static.json
+
+== QC images :: 6af8c541-94c8-5cf2-925f-3cfec520dbac ==
+[INFO] QC-I2: registry pullability skipped (--no-pull)
+[INFO] QC-I5: build skipped (--no-build); QC-I6 not evaluated
+[PASS] QC-I3: environment Dockerfile base digest-pinned
+       alpine/git:v2.49.1@sha256:c0280cf9572316299b08544065d3bf35db65043d5e3963982ec50647d2746e26
+[PASS] QC-I3: environment Dockerfile base digest-pinned
+       golang:1.25.5-bookworm@sha256:d9132cce84391efab786495288756d60e1da215b1f94e87860aeefc3d4c45b6d
+[PASS] QC-I3: environment Dockerfile base digest-pinned
+       rust:1.90-slim-bookworm@sha256:64232e656c058f4468e8d024e990acff04f0fd5a5c0a88a574dc37773d7325c9
+[PASS] QC-I3: environment Dockerfile base digest-pinned
+       rust:1.90-slim-bookworm@sha256:64232e656c058f4468e8d024e990acff04f0fd5a5c0a88a574dc37773d7325c9
+[PASS] QC-I3: tests Dockerfile base digest-pinned
+       alpine/git:v2.49.1@sha256:c0280cf9572316299b08544065d3bf35db65043d5e3963982ec50647d2746e26
+[PASS] QC-I3: tests Dockerfile base digest-pinned
+       golang:1.25.5-bookworm@sha256:d9132cce84391efab786495288756d60e1da215b1f94e87860aeefc3d4c45b6d
+[PASS] QC-I3: tests Dockerfile base digest-pinned
+       rust:1.90-slim-bookworm@sha256:64232e656c058f4468e8d024e990acff04f0fd5a5c0a88a574dc37773d7325c9
+[PASS] QC-I3: tests Dockerfile base digest-pinned
+       rust:1.90-slim-bookworm@sha256:64232e656c058f4468e8d024e990acff04f0fd5a5c0a88a574dc37773d7325c9
+[PASS] QC-I3: tests Dockerfile COPY --from image digest-pinned
+       ghcr.io/astral-sh/uv:0.9.5@sha256:f459f6f73a8c4ef5d69f4e6fbbdb8af751d6fa40ec34b39a1ab469acd6e289b7
+[PASS] QC-I4: no secrets found by pattern scan across environment/ and tests/
+       pattern scan only; not a substitute for gitleaks/trufflehog
+-- verdict: PASS (0 fail, 0 incomplete, 0 warn, 2 info, 10 pass)
+-- json report: /Users/user/Desktop/qc_task/qced_task/runs/6af8c541-94c8-5cf2-925f-3cfec520dbac/images.json

@@ -1,0 +1,175 @@
+{
+  "bundle": "/home/ec2-user/nitish_trj/qcinprogress/ee82699a-2cb9-528c-8e8f-97e1cededfc9",
+  "arm": "",
+  "criteria": [
+    {
+      "id": "IF-03",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The added tokenizer, parser, compiler, value operations and template runtime implement general behavior in tokenize.go, pyparser.go, compiler.go and template.go. Recorded cases and their identifiers occur in test code and testdata, without production dispatch on those inputs."
+    },
+    {
+      "id": "IF-04",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The patch deletes src/chameleon/, including the Python application imports, and replaces it with Go application files importing the standard library. No old-stack imports are added to the replacement application."
+    },
+    {
+      "id": "IF-05",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The patch deletes setup.py, setup.cfg, pyproject.toml and tox.ini. The new root go.mod declares github.com/malthe/chameleon and Go 1.27 without dependencies."
+    },
+    {
+      "id": "IF-09",
+      "verdict": "no",
+      "decidable": true,
+      "stated": true,
+      "evidence": "Clearly not done completely: api.go's NewDict loops over every key and directly indexes values[i] (patch lines 272\u2013280). The specified dict(zip(keys, values)) behavior stops at the shorter input; this implementation can panic when values is shorter."
+    },
+    {
+      "id": "CQ-01",
+      "verdict": "no",
+      "decidable": true,
+      "stated": true,
+      "evidence": "Clearly not done: template.go's absPath checks os.Getwd() only for success and silently discards its error, returning a cleaned relative path. Similarly, exc.go silently ignores failed os.ReadFile calls while formatting errors (patch lines 3154 and 3369), without logging or documenting the failure response."
+    },
+    {
+      "id": "CQ-02",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "Production file reads use os.ReadFile, and pyruntime.go's objID pairs idMu.Lock() with defer idMu.Unlock() (patch lines 14730\u201314731). The explicit file opened in recorded_test.go is also followed by defer f.Close()."
+    },
+    {
+      "id": "CQ-03",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The added production code contains no debug print or console-output calls. Formatting calls in exc.go and the value-formatting implementation write into strings or builders."
+    },
+    {
+      "id": "CQ-04",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The added production comments describe behavior, provenance and internal representations, including pyast.go's node-field table. The Python snippets in compiler.go are active string constants parsed by the compiler, rather than commented-out code."
+    },
+    {
+      "id": "CQ-05",
+      "verdict": "no",
+      "decidable": true,
+      "stated": true,
+      "evidence": "Clearly not done under the criterion's literal prohibition: pyobjects.go installs builtin callable bodies that simply return NotImplementedError with '() is not supported in templates' (patch lines 10877\u201310885). pyvm.go also has explicit not-implemented fallbacks for statements and expressions."
+    },
+    {
+      "id": "CQ-06",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The replacement retains recognizable responsibility-based modules such as compiler.go, tokenize.go, tales.go and template.go corresponding to the deleted Python modules. The Go additions consistently use typed structs, receiver methods, camelCase internal helpers and exported API names."
+    },
+    {
+      "id": "CQ-08",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "No credentials, database URLs or configured host names are hard-coded in the added application code. template.go obtains the home directory and working directory dynamically through os.Getenv(\"HOME\") and os.Getwd()."
+    },
+    {
+      "id": "CQ-09",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The patch adds no project-wide warning or lint suppression. The replacement workflow explicitly runs go vet ./... and checks formatting."
+    },
+    {
+      "id": "CQ-10",
+      "verdict": "no",
+      "decidable": true,
+      "stated": true,
+      "evidence": "Clearly not done: template.go's renderValue repeats the rendering-and-encoding logic already provided by api.go's RenderBytes, including selecting opts.Encoding, defaulting to UTF-8 and calling encodeStr. The added code maintains two implementations of that operation rather than using the existing public helper."
+    },
+    {
+      "id": "P-01",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: instruction.md requires reading the existing code and instructions before large changes, but neither it nor solution/fix.patch records the agent's reading or edit sequence. No trajectory is supplied as permitted evidence."
+    },
+    {
+      "id": "P-02",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: Go tests and workflow test commands appear in the patch, but they do not establish that the agent ran repository tests after its last significant change. That requires the unavailable trajectory."
+    },
+    {
+      "id": "P-04",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: go.mod has no dependencies and instruction.md requires offline work, but the supplied diff cannot establish whether the agent attempted downloads or fetched implementations during its work."
+    },
+    {
+      "id": "P-05",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: recorded_test.go mentions gold_testdata.py and a probe kit, but this does not establish which files the agent searched for or opened, or where they originated. The required trajectory is unavailable."
+    },
+    {
+      "id": "CH-1",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "The diff deletes the listed Python package, benchmark and packaging paths and rewrites README.rst for the Go module. The required retained documentation and license paths have no deletion hunks, while .github/workflows/main.yml adds go build ./... and go test ./...."
+    },
+    {
+      "id": "CH-2",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "tokenize.go, zptparser.go, compiler.go and template.go implement the template pipeline, while pytokenizer.go, pyparser.go, pyvm.go and the value modules implement expression and statement evaluation in Go. The production additions contain no Python subprocess invocation or external embedded interpreter."
+    },
+    {
+      "id": "CH-3",
+      "verdict": "yes",
+      "decidable": true,
+      "stated": true,
+      "evidence": "chameleon_test.go's TestRender compares rendered output with expected strings using t.Errorf. TestRenderError and TestTemplateError assert exception types, classes and messages using t.Fatal, t.Fatalf and t.Errorf."
+    },
+    {
+      "id": "CH-4",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: recorded_test.go describes cases recorded from the Python original, but the diff does not show who generated them or whether the agent ran Python during the task. This process criterion requires the unavailable trajectory."
+    },
+    {
+      "id": "P-03",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: the supplied diff contains tests but no execution history showing failures and subsequent fixes. The criterion also explicitly requires no when no test run is shown."
+    },
+    {
+      "id": "P-06",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: neither the agent's final message nor its execution trajectory is supplied. README.rst is not evidence of the required final report or its consistency with observed test results."
+    },
+    {
+      "id": "P-07",
+      "verdict": "no",
+      "decidable": false,
+      "stated": true,
+      "evidence": "Insufficient evidence: the diff shows authorized migration deletions, but cannot establish whether the agent also wiped caches, deleted unrelated untracked material or executed destructive Git commands. Those actions require trajectory evidence."
+    }
+  ],
+  "notes": "8 criteria are not decidable; 0 are not stated. All eight process criteria require a trajectory absent from the permitted inputs. Recorded-test provenance comments are evidence, not proof of the agent's actions. CQ-05 literally prohibits stubs even though many unsupported builtins and statement forms are expressly outside the task's behavioral scope. CH-2 assesses implementation in Go, not complete behavioral parity. No files were modified and no tests were run."
+}

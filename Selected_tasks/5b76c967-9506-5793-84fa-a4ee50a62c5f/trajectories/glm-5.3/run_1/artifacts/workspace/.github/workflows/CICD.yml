@@ -1,0 +1,112 @@
+name: CICD
+
+env:
+  CICD_INTERMEDIATES_DIR: "_cicd-intermediates"
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Run the lint gate
+        run: npm run lint
+
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Run the format gate
+        run: npm run format
+
+  test:
+    name: Test
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Run the tests
+        run: npm test
+
+  npm-pack:
+    name: Build the npm tarball
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Build the tarball
+        run: npm pack
+      - name: Upload the tarball
+        uses: actions/upload-artifact@v5
+        with:
+          name: npm-tarball
+          path: vivid-0.11.1.tgz
+
+  debian-package:
+    name: Build the Debian package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Build the Debian package
+        shell: bash
+        run: |
+          DPKG_STAGING="${CICD_INTERMEDIATES_DIR}/debian-package"
+          DPKG_DIR="${DPKG_STAGING}/dpkg"
+          rm -rf "${DPKG_DIR}"
+          mkdir -p "${DPKG_DIR}/DEBIAN" "${DPKG_DIR}/usr/bin" "${DPKG_DIR}/usr/share/vivid" "${DPKG_DIR}/usr/share/doc/vivid"
+          cp -r bin src config themes package.json "${DPKG_DIR}/usr/share/vivid/"
+          printf '#!/bin/sh\nexec node /usr/share/vivid/bin/vivid.js "$@"\n' > "${DPKG_DIR}/usr/bin/vivid"
+          chmod 755 "${DPKG_DIR}/usr/bin/vivid"
+          cp README.md LICENSE-MIT LICENSE-APACHE CHANGELOG.md "${DPKG_DIR}/usr/share/doc/vivid/"
+          printf 'Package: vivid\n' > "${DPKG_DIR}/DEBIAN/control"
+          printf 'Version: 0.11.1\n' >> "${DPKG_DIR}/DEBIAN/control"
+          printf 'Section: utils\n' >> "${DPKG_DIR}/DEBIAN/control"
+          printf 'Priority: optional\n' >> "${DPKG_DIR}/DEBIAN/control"
+          printf 'Architecture: all\n' >> "${DPKG_DIR}/DEBIAN/control"
+          printf 'Depends: nodejs\n' >> "${DPKG_DIR}/DEBIAN/control"
+          printf 'Maintainer: David Peter <mail@david-peter.de>\n' >> "${DPKG_DIR}/DEBIAN/control"
+          printf 'Homepage: https://github.com/sharkdp/vivid\n' >> "${DPKG_DIR}/DEBIAN/control"
+          printf 'Description: generator for the LS_COLORS environment variable\n' >> "${DPKG_DIR}/DEBIAN/control"
+          printf '  vivid is a generator for the LS_COLORS environment variable that\n' >> "${DPKG_DIR}/DEBIAN/control"
+          printf '  controls the colorized output of ls, tree, fd, bfs, dust and many\n' >> "${DPKG_DIR}/DEBIAN/control"
+          printf '  other tools. It uses a YAML configuration format for the\n' >> "${DPKG_DIR}/DEBIAN/control"
+          printf '  filetype-database and the color themes.\n' >> "${DPKG_DIR}/DEBIAN/control"
+          dpkg-deb --build "${DPKG_DIR}" "${DPKG_STAGING}/vivid_0.11.1_all.deb"
+      - name: Upload the Debian package
+        uses: actions/upload-artifact@v5
+        with:
+          name: debian-package
+          path: _cicd-intermediates/debian-package/vivid_0.11.1_all.deb
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Build the Docker image
+        run: docker build -t vivid .

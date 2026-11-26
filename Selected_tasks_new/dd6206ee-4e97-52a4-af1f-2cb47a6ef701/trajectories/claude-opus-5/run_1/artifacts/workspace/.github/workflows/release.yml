@@ -1,0 +1,64 @@
+name: release
+
+# Builds every server for linux and darwin on amd64 and arm64 when a version tag is pushed,
+# then attaches one archive per server and platform, plus a SHA-256 checksum file, to the
+# GitHub release for the tag. No secret is needed: the workflow's GITHUB_TOKEN uploads the
+# assets. Container images are published by publish-github-packages.yml on the same tags.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  archives:
+    name: Build and attach release archives
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache: true
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go run ./scripts/check-server-json
+      - name: Build every server for every platform
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          for dir in packages/*/; do
+            SERVER=$(basename "$dir")
+            for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+              GOOS="${platform%/*}"
+              GOARCH="${platform#*/}"
+              stage="build/mcp-${SERVER}_${VERSION}_${GOOS}_${GOARCH}"
+              mkdir -p "$stage"
+              GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath \
+                -ldflags "-s -w" \
+                -o "$stage/mcp-$SERVER" "./packages/$SERVER/cmd/mcp-$SERVER"
+              cp "packages/$SERVER/README.md" "$stage/README.md"
+              cp LICENSE "$stage/LICENSE"
+              tar -czf "dist/$(basename "$stage").tar.gz" -C "$stage" .
+            done
+          done
+      - name: Write the checksum file
+        run: |
+          cd dist
+          sha256sum *.tar.gz > checksums.txt
+          cat checksums.txt
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "$TAG"
+          fi

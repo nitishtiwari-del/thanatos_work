@@ -1,0 +1,80 @@
+schema_version = "1.4"
+
+[task]
+name = "zahgon/go-gin-clean-starter_-gin-to-chi"
+version = "1.0.0"
+description = "Migrate a Go clean-architecture REST API scaffold from Gin v1.12.0 to chi v5.3.2, re-creating in application code the entire observable surface Gin supplied by default: the plain-text 404 that is also the 405, the bidirectional trailing-slash redirect, the ShouldBind dispatch table and its decoder error text, the bodiless static 404, json.Marshal rendering, and Gin's access log and startup banner"
+authors = [{ name = "Abhishek Singh", email = "abhishek.singh2@ethara.ai" }]
+keywords = ["go", "framework-migration", "gin", "chi", "http", "gorm", "jwt"]
+
+[metadata]
+uuid_v5 = "cc785886-6950-579a-a8b9-73acfb689aa9"
+category = "framework"
+repo = "https://github.com/Mobilizes/go-gin-clean-starter"
+# No upstream PR: the migration is a single commit on the fork, named here instead.
+pull_request = "https://github.com/Zahgon/go-gin-clean-starter_/commit/0e026c6fc39ac657d76d82526a813a17999fde79"
+fork = "https://github.com/Zahgon/go-gin-clean-starter_"
+base_commit = "bd68156a6bfc2be8bd8b7633ccab43bfde52232b"
+reference_commit = "0e026c6fc39ac657d76d82526a813a17999fde79"
+evaluation_version = "go-gin-clean-starter-gin-to-chi-rewardkit-1"
+harbor_version = "0.24.0"
+ahead_commits = ["0e026c6fc39ac657d76d82526a813a17999fde79"]
+
+# The verifier writes stock Harbor's reward shape: RewardKit names the blended score `reward`
+# (tests/reward.toml) and so does the early-exit path for an absent migration. The harness names its
+# graded score `score`, and converts a Harbor reward only when the task declares the key it used.
+# Left undeclared, BOTH paths raise ScoreError and a measured reward cannot be recorded at all: that
+# is what discarded a complete 318-action rollout graded 0.18 on 2026-10-21, and a 188-action,
+# $59.18 rollout on 2026-10-25.
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com", "api.anthropic.com"]
+
+[verifier.env]
+# tests/judge.toml names an openai/ model, and the OpenAI client refuses to build a request
+# unless this is set, even though the relay in front of it holds the real credential.
+OPENAI_API_KEY = "not-used-the-codex-bridge-holds-the-credential"
+# PLACEHOLDER: judge credentials; must match the judge model named in tests/judge.toml.
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY}"
+
+# Built from tests/Dockerfile (bundles the hidden Go suite, the warm module cache and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com", "api.anthropic.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Environment image: multi-arch (linux/amd64 + linux/arm64) OCI index pushed to ECR by
+# _sessions/ecr_pin.sh and pinned below by digest. A tag is not acceptable: the harness
+# resolves the reference rather than building it, and a tag can be repointed after a
+# measurement lands. The index digest is pinned, not a per-arch child.
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:df551357cd72ac5140096a9160ebaeed837b9d5c60299f932fe7869c4f8e3b0a"
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code, copied into the grader; it is the only graded artifact. The agent logs
+# are collected for inspection only. `bin` and `tmp` are Go build output; `vendor` is never excluded.
+[[artifacts]]
+source = "/workspace"
+exclude = ["bin", "tmp", "obj", "TestResults", "node_modules"]
+
+[[artifacts]]
+source = "/logs/agent"

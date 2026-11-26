@@ -1,0 +1,122 @@
+
+== QC static :: bc638524-e312-5c6f-830c-cef926f3a92f ==
+[WARN] QC-12: alignment not mechanically verified (no /Users/user/Desktop/qc_task/qced_task/bc638524-e312-5c6f-830c-cef926f3a92f/tests/alignment.json)
+       Lane 4 writes a list of {"id": "<suite/group/rubric id>", "excerpt": "<verbatim instruction.md quote>"} next to the QC outputs and re-runs this lane with --alignment <file> (or the bundle ships tests/alignment.json)
+[WARN] QC-20: gold solution is a public upstream change (contamination / memorisation vector)
+       reference_commit = 13a47c3a2cc3742f0e3ebea4ea9212a1c6b6aa90
+       confirm the sealed pass@8 calibration still finds the task hard, or that it departs from the public change
+[WARN] QC-21: task.toml keys outside the reference schema (QC/task.reference.toml)
+       metadata.uuid_v5
+       metadata.evaluation_version
+       metadata.harbor_version
+       remove them, or add them to the reference and REFERENCE_TASK_SCHEMA if the task genuinely needs one
+[INFO] QC-02: verifier.repository_test_policy = 'migratable' is a thanatos-harness key (Harbor ignores it; the harness grades with it)
+[INFO] QC-03: environment.docker_image reference recorded (registry not checked)
+       426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:e2263c511dc59e9729720ce80ada2cf9469c65344eb1c7ef80cd97bbe69dcce1
+       pullability is enforced in Lane 1.5 (qc_images.py QC-I2: registry manifest lookup); QC-I5/I6 rebuild it from environment/Dockerfile and verify /workspace is baked in
+[INFO] QC-06: [environment] allowlist hosts for Lane 4 review
+       127.0.0.1
+[INFO] QC-06: [agent] allowlist hosts for Lane 4 review
+       127.0.0.1
+[INFO] QC-12: alignment worklist for Lane 4 human/agent review
+       string literals asserted by tests but absent from instruction.md:
+         (exit {rc}); see cargo-test.log
+         *.crate
+         , *CONFIG.get(
+         .pytest_cache
+         : str(scratch /
+         ::__contract__
+         C.UTF-8
+         CARGO_HOME
+         CARGO_NET_OFFLINE
+         CARGO_TARGET_DIR
+         Empty submission
+         FAILED
+         LC_ALL
+         Measurement unavailable: cargo test produced no parsable results
+         Measurement unavailable: prebuilt cargo home/target under {PREBUILT} is absent
+       identifiers required by tests but absent from instruction.md:
+         Agent, CARGO_HOME, CARGO_NET_OFFLINE, CARGO_TARGET_DIR, CONTRACT_GROUP, DEVNULL, FAILED, False, HOME, IGNORED, KILL, LC_ALL, LOGS, MULTILINE, Measurement, None, PIPE, PREBUILT, REWARDKIT_LOG_DIR, RUNNER, RUSTUP_HOME, Replace, RewardKit, RuntimeError, STDOUT
+       for each: either the instruction specifies it, the repo API implies it, or the test over-constrains (hidden implementation detail -> fix the test)
+[INFO] QC-16: no explicit judge scope string (optional; not a Harbor/rewardkit field)
+       criteria should each say what tests already own; Lane 4 confirms the judge only covers judgment residue
+[INFO] QC-22: rollout score summary per cohort member
+       claude-opus-5: 1 rollouts, mean 0.464, min 0.464, max 0.464, full reward 0/1
+[INFO] QC-25: test_outputs.py runs subprocesses but no memoisation pattern was recognised
+       tests/test_outputs.py: confirm the suite runs once per grade, not once per group
+[INFO] QC-26: hidden tests compile as one unit (7 files)
+       one compile error in any hidden test file zeroes all groups; reference-only symbols in compiled tests are escalated to FAIL
+[PASS] QC-01: required layout present (task.toml, instruction.md, tests/test.sh)
+[PASS] QC-02: task.toml structurally valid for Harbor 0.24 (schema_version='1.4')
+[PASS] QC-02: every task.toml key is part of the Harbor 0.24 TaskConfig schema (nothing silently ignored)
+[PASS] QC-02: harbor 0.24 TaskConfig.model_validate_toml accepted task.toml
+[PASS] QC-04: environment.docker_image digest-pinned
+[PASS] QC-04: metadata.base_commit pinned to a full SHA
+[PASS] QC-04: metadata.reference_commit pinned to a full SHA
+[PASS] QC-05: verifier runs in a separate container (environment_mode=separate)
+[PASS] QC-05: environment/Dockerfile does not copy tests/ or solution/ into the agent image
+[PASS] QC-13: environment/Dockerfile bakes the workspace at build time
+[PASS] QC-06: network modes declared, judge hosts verifier-only, no grade-time fetch conflicts
+[PASS] QC-07: no failure-masking patterns in environment/ build files
+[PASS] QC-08: reward output path referenced by tests/test.sh
+[PASS] QC-08: 1 reward JSON payload(s) parsed; all values are finite numbers
+[PASS] QC-09: tests/judge.toml is a valid rewardkit judge config with a pinned model
+[PASS] QC-09: rewardkit 0.2.3 exact-pinned, pre-resolved and hash-locked in the verifier image
+[PASS] QC-09: harbor-rewardkit==0.2.3 JudgeTomlConfig/RewardTomlConfig accept judge.toml, reward.toml (models + runtime criteria)
+[PASS] QC-09: reward.toml 'reward': weighted-mean, weights {'test_outputs': 0.8, 'judge': 0.2} (judge share 20%)
+[PASS] QC-10: no unguarded auto-loaded build hooks detected for the grader's toolchains
+[PASS] QC-10: no pytest-based grading surface for conftest injection
+[PASS] QC-11: no grading on agent-authored report files or trajectories
+[PASS] QC-12: all 14 TRUTH.md deliverables name a graded group/criterion or precondition
+[PASS] QC-14: instruction.md present and substantial (1433 words)
+[PASS] QC-15: 14 test groups declared with id and target
+[PASS] QC-16: tests/judge.toml criteria are specific, weighted, atomic, self-contained, unambiguous, disjoint from deterministic tests
+[PASS] QC-18: judge.toml: [judge] backed by 18 [[criterion]] entries
+[PASS] QC-17: solution/TRUTH.md present (906 words)
+[PASS] QC-17: solution/fix.patch present and looks like a unified diff
+[PASS] QC-19: source repository identified via task.toml metadata.repo: https://github.com/sharkdp/fd
+[PASS] QC-19: no licence override shipped: the repository's own LICENSE arrives via the baked checkout
+       QC-13 verifies the repo is baked at build time; Lane 1.5 (QC-I6) verifies the workspace matches the base commit
+[PASS] QC-20: fix.patch changes 2195 lines (size floor met)
+[PASS] QC-20: no external repository references in instruction.md or TRUTH.md (no obvious upstream-copy vector)
+[PASS] QC-20: fix.patch is authored code (0/13 files under vendored paths)
+[PASS] QC-20: originality: distinct from 22 sibling bundle(s) (gold, base commit, instruction)
+[PASS] QC-22: 1 rollout(s) authenticated: document digests, rollout bindings and Merkle root recomputed and matching the attestation
+[PASS] QC-23: no root-only or unwritable dependency caches in the agent image
+[PASS] QC-24: judge provider host api.openai.com is allowlisted for the verifier
+[PASS] QC-25: verifier time budget 3900s fits timeout_sec 5400s
+[PASS] QC-26: no hidden test (7 files) uses reference-only symbols (18 candidates from fix.patch)
+[PASS] QC-27: 18 judge criteria name no reference-only symbols
+[PASS] QC-28: 1 delivered rollout(s) show no environment or grader defect
+-- verdict: WARN (0 fail, 0 incomplete, 3 warn, 9 info, 41 pass)
+-- json report: /Users/user/Desktop/qc_task/qced_task/runs/bc638524-e312-5c6f-830c-cef926f3a92f/static.json
+
+== QC images :: bc638524-e312-5c6f-830c-cef926f3a92f ==
+[INFO] QC-I2: registry pullability skipped (--no-pull)
+[INFO] QC-I5: build skipped (--no-build); QC-I6 not evaluated
+[PASS] QC-I3: environment Dockerfile base digest-pinned
+       rust:1.70-bookworm@sha256:69cfa6c3ee75f81e63164fe645d0484c9456b99fafb36d878d4e1d863cdca2ba
+[PASS] QC-I3: environment Dockerfile base digest-pinned
+       rust:1.70-bookworm@sha256:69cfa6c3ee75f81e63164fe645d0484c9456b99fafb36d878d4e1d863cdca2ba
+[PASS] QC-I3: environment Dockerfile base digest-pinned
+       rust:1.70-bookworm@sha256:69cfa6c3ee75f81e63164fe645d0484c9456b99fafb36d878d4e1d863cdca2ba
+[PASS] QC-I3: environment Dockerfile base digest-pinned
+       rust:1.70-bookworm@sha256:69cfa6c3ee75f81e63164fe645d0484c9456b99fafb36d878d4e1d863cdca2ba
+[PASS] QC-I3: environment Dockerfile COPY --from image digest-pinned
+       python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258
+[PASS] QC-I3: tests Dockerfile base digest-pinned
+       rust:1.70-bookworm@sha256:69cfa6c3ee75f81e63164fe645d0484c9456b99fafb36d878d4e1d863cdca2ba
+[PASS] QC-I3: tests Dockerfile base digest-pinned
+       rust:1.70-bookworm@sha256:69cfa6c3ee75f81e63164fe645d0484c9456b99fafb36d878d4e1d863cdca2ba
+[PASS] QC-I3: tests Dockerfile base digest-pinned
+       rust:1.70-bookworm@sha256:69cfa6c3ee75f81e63164fe645d0484c9456b99fafb36d878d4e1d863cdca2ba
+[PASS] QC-I3: tests Dockerfile base digest-pinned
+       rust:1.70-bookworm@sha256:69cfa6c3ee75f81e63164fe645d0484c9456b99fafb36d878d4e1d863cdca2ba
+[PASS] QC-I3: tests Dockerfile COPY --from image digest-pinned
+       python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258
+[PASS] QC-I3: tests Dockerfile COPY --from image digest-pinned
+       ghcr.io/astral-sh/uv:0.9.5@sha256:f459f6f73a8c4ef5d69f4e6fbbdb8af751d6fa40ec34b39a1ab469acd6e289b7
+[PASS] QC-I4: no secrets found by pattern scan across environment/ and tests/
+       pattern scan only; not a substitute for gitleaks/trufflehog
+-- verdict: PASS (0 fail, 0 incomplete, 0 warn, 2 info, 12 pass)
+-- json report: /Users/user/Desktop/qc_task/qced_task/runs/bc638524-e312-5c6f-830c-cef926f3a92f/images.json

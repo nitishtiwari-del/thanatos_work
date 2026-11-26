@@ -1,0 +1,60 @@
+schema_version = "1.4"
+
+[task]
+name = "formulajs/formulajs-javascript-to-java"
+version = "1.0.0"
+description = "Rewrite formulajs (most Excel formula functions: math and trigonometry, statistics on jStat, engineering on bessel, financial, date and time, text, lookup and reference, logical, information and database functions) as one Java Maven module with a formulajs command that answers JSON-lines requests exactly as the reference command built on the original does, JavaScript runtime semantics included: every result, number and date printing, error value, thrown error and JSON error, on a large recorded corpus of upstream and generated requests."
+authors = [{ name = "vineet.singh", email = "vineet.singh@ethara.ai" }, { name = "Nitish Tiwari", email = "nitish.tiwari@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "javascript", "java", "maven", "excel", "formulas", "differential"]
+
+[metadata]
+category = "language-rewrite"
+repo = "https://github.com/formulajs/formulajs"
+base_commit = "af0f0b41ed9786b795909b93ace268b139cbdb08"
+reference_commit = "e1b291d3d0836c00912a76e148236d0c5296e4d6"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 8000
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# Built from tests/Dockerfile (bundles the hidden tests, uv and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 43200
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The task image: environment/Dockerfile (base commit + offline dependency cache), built for linux/arm64 and
+# linux/amd64 and pinned by the digest of its multi-arch index.
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:1e1f71c24b95ef6b3114371f9bf6f0d89a6810b77def8763478d4fdb407f1813"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["target"]
+
+[[artifacts]]
+source = "/logs/agent"

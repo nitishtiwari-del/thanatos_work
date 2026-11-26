@@ -1,0 +1,63 @@
+schema_version = "1.4"
+
+[task]
+name = "expr-lang/expr-go-to-rust"
+version = "1.0.0"
+description = "Rewrite expr v1.17.8 (the expr expression language: parser, type checker, optimizer, compiler, virtual machine and builtins) and its expr command from Go into one Rust 1.90 Cargo package whose expr binary matches the original byte for byte on results, type-check output, errors with source snippets and exit statuses over a large recorded corpus of expressions, environments and command lines, with the upstream tests ported to cargo test, CI and README moved to Rust, and the Go implementation removed."
+authors = [{ name = "Priyanshu Shroti", email = "priyanshu.shroti@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "go", "rust", "expression-language", "interpreter", "cli"]
+
+[metadata]
+uuid_v5 = "6af8c541-94c8-5cf2-925f-3cfec520dbac"
+category = "language-rewrite"
+repo = "https://github.com/expr-lang/expr"
+base_commit = "21f4f0575591d7097e576edd7983daf23c1e4afe"
+reference_commit = "09414eecb8c0577ee523bb3d30b0da9e8cacf075"
+evaluation_version = "exrs-go-to-rust-differential-2026-10-24"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 7200
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+# Prebuilt task image, pinned by digest; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:617728c9bf4022a7639395432fb22745e04cbb08ea6dcfdbc6b6c81cd0368dea"
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code and its logs/trajectory (for the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = []
+
+[[artifacts]]
+source = "/logs/agent"

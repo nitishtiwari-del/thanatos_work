@@ -1,0 +1,210 @@
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+name: Build
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    name: Lint
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install stable
+        uses: actions/setup-go@v6
+        with:
+          go-version: stable
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: gorelease
+        run: go run golang.org/x/exp/cmd/gorelease@latest
+        continue-on-error: true
+
+  vet:
+    runs-on: ubuntu-latest
+    name: Vet (${{ matrix.toolchain }})
+    needs: [lint]
+
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: [stable, oldstable]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install ${{ matrix.toolchain }}
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ matrix.toolchain }}
+
+      - name: go vet
+        run: go vet ./...
+
+  minimum:
+    runs-on: ubuntu-latest
+    name: Minimum Go (${{ matrix.go }})
+    needs: [lint]
+
+    strategy:
+      matrix:
+        go: ["1.25"]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install ${{ matrix.go }}
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ matrix.go }}
+
+      - name: go build
+        run: go build ./...
+
+  docs:
+    runs-on: ubuntu-latest
+    name: Docs
+    needs: [lint]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install stable
+        uses: actions/setup-go@v6
+        with:
+          go-version: stable
+
+      - name: go doc
+        run: |
+          go doc -all . > /dev/null
+          go doc -all ./lexer > /dev/null
+          go doc -all ./evaluator > /dev/null
+
+      - name: README is in step with the documentation
+        run: |
+          grep -q "go get github.com/ryanmab/ignored" README.md
+          grep -q "ignored.IsIgnored(" README.md
+          grep -q "evaluator.NewEvaluator(" README.md
+
+  test:
+    name: Tests (${{ matrix.os }} / ${{ matrix.toolchain }})
+    runs-on: ${{ matrix.os }}
+    needs: [vet, minimum, docs]
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        toolchain: [stable, oldstable]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install ${{ matrix.toolchain }}
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ matrix.toolchain }}
+
+      - name: go test
+        run: go test ./...
+
+      - name: go test (examples)
+        run: go test -run Example ./...
+
+  minimal:
+    runs-on: ubuntu-latest
+    name: Test (minimal versions)
+    needs: [vet, minimum, docs]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install stable
+        uses: actions/setup-go@v6
+        with:
+          go-version: stable
+
+      - name: go mod tidy is in step
+        run: go mod tidy -diff
+
+      - name: go test
+        run: go test -mod=mod ./...
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    needs: [vet, minimum, docs]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install stable
+        uses: actions/setup-go@v6
+        with:
+          go-version: stable
+
+      - run: go test ./... -covermode=atomic -coverpkg=./... -coverprofile=coverage_unit.out
+
+      - run: go test -run Example ./... -covermode=atomic -coverpkg=./... -coverprofile=coverage_docs.out
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage_*.out
+
+      - uses: coverage-robot/action@v1.0.13
+        with:
+          token: ${{ secrets.COVERAGE_TOKEN }}
+          files: |
+            coverage_unit.out
+          tag: unit-tests
+        continue-on-error: true
+
+      - uses: coverage-robot/action@v1.0.13
+        with:
+          token: ${{ secrets.COVERAGE_TOKEN }}
+          files: |
+            coverage_docs.out
+          tag: doc-tests
+        continue-on-error: true
+
+  publish:
+    name: Publish Module
+    needs: [test, coverage]
+    if: ${{ startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install stable
+        uses: actions/setup-go@v6
+        with:
+          go-version: stable
+
+      # A module is published by asking the module proxy to fetch the tag, so
+      # that the version is available to everyone from then on.
+      - name: Publish version
+        run: |
+          version=${GITHUB_REF#refs/tags/}
+          GOPROXY=https://proxy.golang.org GOFLAGS=-mod=mod go list -m github.com/ryanmab/ignored@${version}

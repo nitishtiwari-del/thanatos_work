@@ -1,0 +1,1123 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2017-present, Jon Schlinkert.
+
+//! Ported from test/posix-classes.js of the JavaScript library.
+
+mod support;
+
+use support::*;
+
+#[test]
+fn should_create_regex_character_classes_from_posix_bracket_expressions() {
+    assert_eq!(
+        parse_output(
+            "foo[[:lower:]]bar",
+            r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+        ),
+        "foo[a-z]bar"
+    );
+    assert_eq!(
+        parse_output(
+            "foo[[:lower:][:upper:]]bar",
+            r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+        ),
+        "foo[a-zA-Z]bar"
+    );
+    assert_eq!(
+        parse_output(
+            "[[:alpha:]123]",
+            r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+        ),
+        "(?=.)[a-zA-Z123]"
+    );
+    assert_eq!(
+        parse_output(
+            "[[:lower:]]",
+            r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+        ),
+        "(?=.)[a-z]"
+    );
+    assert_eq!(
+        parse_output(
+            "[![:lower:]]",
+            r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+        ),
+        "(?=.)[^a-z]"
+    );
+    assert_eq!(
+        parse_output(
+            "[[:digit:][:upper:][:space:]]",
+            r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+        ),
+        "(?=.)[0-9A-Z \\t\\r\\n\\v\\f]"
+    );
+    assert_eq!(
+        parse_output(
+            "[[:xdigit:]]",
+            r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+        ),
+        "(?=.)[A-Fa-f0-9]"
+    );
+    assert_eq!(parse_output("[[:alnum:][:alpha:][:blank:][:cntrl:][:digit:][:graph:][:lower:][:print:][:punct:][:space:][:upper:][:xdigit:]]", r#"{"strictSlashes":true,"posix":true,"regex":true}"#), "(?=.)[a-zA-Z0-9a-zA-Z \\t\\x00-\\x1F\\x7F0-9\\x21-\\x7Ea-z\\x20-\\x7E \\-!\"#$%&'()\\*+,./:;<=>?@[\\\\\\]^_`{|}~ \\t\\r\\n\\v\\fA-ZA-Fa-f0-9]");
+    assert_eq!(
+        parse_output(
+            "[^[:alnum:][:alpha:][:blank:][:cntrl:][:digit:][:lower:][:space:][:upper:][:xdigit:]]",
+            r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+        ),
+        "(?=.)[^a-zA-Z0-9a-zA-Z \\t\\x00-\\x1F\\x7F0-9a-z \\t\\r\\n\\v\\fA-ZA-Fa-f0-9]"
+    );
+    assert_eq!(
+        parse_output(
+            "[a-c[:digit:]x-z]",
+            r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+        ),
+        "(?=.)[a-c0-9x-z]"
+    );
+    assert_eq!(
+        parse_output(
+            "[_[:alpha:]][_[:alnum:]][_[:alnum:]]*",
+            r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+        ),
+        "(?=.)[_a-zA-Z][_a-zA-Z0-9][_a-zA-Z0-9]*"
+    );
+}
+
+#[test]
+fn should_support_posix_2_character_classes() {
+    assert!(is_match_with(
+        "e",
+        "[[:xdigit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a",
+        "[[:alpha:]123]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "1",
+        "[[:alpha:]123]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "5",
+        "[[:alpha:]123]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "A",
+        "[[:alpha:]123]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "A",
+        "[[:alpha:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "9",
+        "[[:alpha:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "b",
+        "[[:alpha:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "A",
+        "[![:alpha:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "9",
+        "[![:alpha:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "b",
+        "[![:alpha:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "A",
+        "[^[:alpha:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "9",
+        "[^[:alpha:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "b",
+        "[^[:alpha:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "A",
+        "[[:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "9",
+        "[[:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "b",
+        "[[:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "A",
+        "[^[:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "9",
+        "[^[:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "b",
+        "[^[:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "A",
+        "[![:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "9",
+        "[![:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "b",
+        "[![:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a",
+        "[[:lower:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "A",
+        "[[:lower:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "9",
+        "[[:lower:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a",
+        "[:alpha:]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "l",
+        "[:alpha:]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "p",
+        "[:alpha:]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "h",
+        "[:alpha:]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        ":",
+        "[:alpha:]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "b",
+        "[:alpha:]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_support_multiple_posix_brackets_in_one_character_class() {
+    assert!(is_match_with(
+        "9",
+        "[[:lower:][:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a",
+        "[[:lower:][:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "A",
+        "[[:lower:][:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "aa",
+        "[[:lower:][:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "99",
+        "[[:lower:][:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "a9",
+        "[[:lower:][:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "9a",
+        "[[:lower:][:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "aA",
+        "[[:lower:][:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "9A",
+        "[[:lower:][:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "aa",
+        "[[:lower:][:digit:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "99",
+        "[[:lower:][:digit:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a9",
+        "[[:lower:][:digit:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "9a",
+        "[[:lower:][:digit:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "aA",
+        "[[:lower:][:digit:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "9A",
+        "[[:lower:][:digit:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a",
+        "[[:lower:][:digit:]]*",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "A",
+        "[[:lower:][:digit:]]*",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "AA",
+        "[[:lower:][:digit:]]*",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "aa",
+        "[[:lower:][:digit:]]*",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "aaa",
+        "[[:lower:][:digit:]]*",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "999",
+        "[[:lower:][:digit:]]*",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_match_word_characters() {
+    assert!(!is_match_with(
+        "a c",
+        "a[[:word:]]+c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "a.c",
+        "a[[:word:]]+c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "a.xy.zc",
+        "a[[:word:]]+c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "a.zc",
+        "a[[:word:]]+c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "abq",
+        "a[[:word:]]+c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "axy zc",
+        "a[[:word:]]+c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "axy",
+        "a[[:word:]]+c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "axy.zc",
+        "a[[:word:]]+c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a123c",
+        "a[[:word:]]+c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a1c",
+        "a[[:word:]]+c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "abbbbc",
+        "a[[:word:]]+c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "abbbc",
+        "a[[:word:]]+c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "abbc",
+        "a[[:word:]]+c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "abc",
+        "a[[:word:]]+c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "a c",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "a.c",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "a.xy.zc",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "a.zc",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "axy zc",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "axy.zc",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a123c",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a1c",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "abbbbc",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "abbbc",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "abbc",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "abc",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "abq",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "axy",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "axyzc",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "axyzc",
+        "a[[:word:]]+",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_not_create_an_invalid_posix_character_class() {
+    assert_eq!(
+        parse_output(
+            "[:al:]",
+            r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+        ),
+        "(?:\\[:al:\\]|[:al:])"
+    );
+    assert_eq!(
+        parse_output(
+            "[abc[:punct:][0-9]",
+            r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+        ),
+        "(?=.)[abc\\-!\"#$%&'()\\*+,./:;<=>?@[\\\\\\]^_`{|}~\\[0-9]"
+    );
+}
+
+#[test]
+fn should_return_true_when_the_pattern_matches() {
+    assert!(is_match_with(
+        "a",
+        "[[:lower:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "A",
+        "[[:upper:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "A",
+        "[[:digit:][:upper:][:space:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "1",
+        "[[:digit:][:upper:][:space:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        " ",
+        "[[:digit:][:upper:][:space:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "5",
+        "[[:xdigit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "f",
+        "[[:xdigit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "D",
+        "[[:xdigit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with("_", "[[:alnum:][:alpha:][:blank:][:cntrl:][:digit:][:graph:][:lower:][:print:][:punct:][:space:][:upper:][:xdigit:]]", r#"{"strictSlashes":true,"posix":true,"regex":true}"#));
+    assert!(is_match_with("_", "[[:alnum:][:alpha:][:blank:][:cntrl:][:digit:][:graph:][:lower:][:print:][:punct:][:space:][:upper:][:xdigit:]]", r#"{"strictSlashes":true,"posix":true,"regex":true}"#));
+    assert!(is_match_with(
+        ".",
+        "[^[:alnum:][:alpha:][:blank:][:cntrl:][:digit:][:lower:][:space:][:upper:][:xdigit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "5",
+        "[a-c[:digit:]x-z]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "b",
+        "[a-c[:digit:]x-z]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "y",
+        "[a-c[:digit:]x-z]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_return_false_when_the_pattern_does_not_match() {
+    assert!(!is_match_with(
+        "A",
+        "[[:lower:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "A",
+        "[![:lower:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "a",
+        "[[:upper:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "a",
+        "[[:digit:][:upper:][:space:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        ".",
+        "[[:digit:][:upper:][:space:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        ".",
+        "[[:alnum:][:alpha:][:blank:][:cntrl:][:digit:][:lower:][:space:][:upper:][:xdigit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "q",
+        "[a-c[:digit:]x-z]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_match_literal_brackets_when_escaped() {
+    assert!(is_match_with(
+        "a [b]",
+        "a [b]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a b",
+        "a [b]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a [b] c",
+        "a [b] c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a b c",
+        "a [b] c",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a [b]",
+        "a \\[b\\]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "a b",
+        "a \\[b\\]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a [b]",
+        "a ([b])",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a b",
+        "a ([b])",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a b",
+        "a (\\[b\\]|[b])",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a [b]",
+        "a (\\[b\\]|[b])",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn first_test_posix_2_character_classes() {
+    assert!(is_match_with(
+        "e",
+        "[[:xdigit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "1",
+        "[[:xdigit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a",
+        "[[:alpha:]123]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "1",
+        "[[:alpha:]123]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_match_using_posix_2_negation_patterns() {
+    assert!(is_match_with(
+        "9",
+        "[![:alpha:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "9",
+        "[^[:alpha:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_match_word_characters_2() {
+    assert!(is_match_with(
+        "A",
+        "[[:word:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "B",
+        "[[:word:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a",
+        "[[:word:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "b",
+        "[[:word:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_match_digits_with_word_class() {
+    assert!(is_match_with(
+        "1",
+        "[[:word:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "2",
+        "[[:word:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_not_digits() {
+    assert!(is_match_with(
+        "1",
+        "[[:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "2",
+        "[[:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_not_match_word_characters_with_digit_class() {
+    assert!(!is_match_with(
+        "a",
+        "[[:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "A",
+        "[[:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_match_uppercase_alpha_characters() {
+    assert!(is_match_with(
+        "A",
+        "[[:upper:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "B",
+        "[[:upper:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_not_match_lowercase_alpha_characters() {
+    assert!(!is_match_with(
+        "a",
+        "[[:upper:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "b",
+        "[[:upper:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_not_match_digits_with_upper_class() {
+    assert!(!is_match_with(
+        "1",
+        "[[:upper:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "2",
+        "[[:upper:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_match_lowercase_alpha_characters() {
+    assert!(is_match_with(
+        "a",
+        "[[:lower:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "b",
+        "[[:lower:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_not_match_uppercase_alpha_characters() {
+    assert!(!is_match_with(
+        "A",
+        "[[:lower:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "B",
+        "[[:lower:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_match_one_lower_and_one_upper_character() {
+    assert!(is_match_with(
+        "aA",
+        "[[:lower:]][[:upper:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "AA",
+        "[[:lower:]][[:upper:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "Aa",
+        "[[:lower:]][[:upper:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_match_hexadecimal_digits() {
+    assert!(is_match_with(
+        "ababab",
+        "[[:xdigit:]]*",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "020202",
+        "[[:xdigit:]]*",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "900",
+        "[[:xdigit:]]*",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_only_match_one_character() {
+    assert!(!is_match_with(
+        "?*+",
+        "[[:punct:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_only_match_zero_or_more_punctuation_characters() {
+    assert!(is_match_with(
+        "?*+",
+        "[[:punct:]]*",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "foo",
+        "foo[[:punct:]]*",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "foo?*+",
+        "foo[[:punct:]]*",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn invalid_character_class_expressions_are_just_characters_to_be_matched() {
+    assert!(is_match_with(
+        "a",
+        "[:al:]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a",
+        "[[:al:]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "!",
+        "[abc[:punct:][0-9]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_match_the_start_of_a_valid_sh_identifier() {
+    assert!(is_match_with(
+        "PATH",
+        "[_[:alpha:]]*",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_match_the_first_two_characters_of_a_valid_sh_identifier() {
+    assert!(is_match_with(
+        "PATH",
+        "[_[:alpha:]][_[:alnum:]]*",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn should_match_multiple_posix_classses() {
+    assert!(is_match_with(
+        "a1B",
+        "[[:alpha:]][[:digit:]][[:upper:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "a1b",
+        "[[:alpha:]][[:digit:]][[:upper:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        ".",
+        "[[:digit:][:punct:][:space:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "a",
+        "[[:digit:][:punct:][:space:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "!",
+        "[[:digit:][:punct:][:space:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "!",
+        "[[:digit:]][[:punct:]][[:space:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "1! ",
+        "[[:digit:]][[:punct:]][[:space:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "1!  ",
+        "[[:digit:]][[:punct:]][[:space:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn how_about_a() {
+    assert!(is_match_with(
+        "9",
+        "[[:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "X",
+        "[[:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "aB",
+        "[[:lower:]][[:upper:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "a",
+        "[[:alpha:][:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "3",
+        "[[:alpha:][:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "aa",
+        "[[:alpha:][:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "a3",
+        "[[:alpha:][:digit:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "a",
+        "[[:alpha:]\\]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "b",
+        "[[:alpha:]\\]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn ok_what_s_a_tab_is_it_a_blank_a_space() {
+    assert!(is_match_with(
+        "\t",
+        "[[:blank:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        "\t",
+        "[[:space:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(is_match_with(
+        " ",
+        "[[:space:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn let_s_check_out_characters_in_the_ascii_range() {
+    assert!(!is_match_with(
+        "\\377",
+        "[[:ascii:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "9",
+        "[1[:alpha:]123]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn punctuation() {
+    assert!(!is_match_with(
+        " ",
+        "[[:punct:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}
+
+#[test]
+fn graph() {
+    assert!(is_match_with(
+        "A",
+        "[[:graph:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "\\b",
+        "[[:graph:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "\\n",
+        "[[:graph:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+    assert!(!is_match_with(
+        "\\s",
+        "[[:graph:]]",
+        r#"{"strictSlashes":true,"posix":true,"regex":true}"#
+    ));
+}

@@ -1,0 +1,2982 @@
+diff --git a/releasenotes/notes/migrate-emulator-to-fastapi-3f9c2a7d41e6b508.yaml b/releasenotes/notes/migrate-emulator-to-fastapi-3f9c2a7d41e6b508.yaml
+new file mode 100644
+index 0000000..a789069
+--- /dev/null
++++ b/releasenotes/notes/migrate-emulator-to-fastapi-3f9c2a7d41e6b508.yaml
+@@ -0,0 +1,9 @@
++---
++upgrade:
++  - |
++    The dynamic Redfish emulator is now a FastAPI (ASGI) application served
++    by uvicorn instead of a Flask application served by the Werkzeug
++    development server. Flask, Werkzeug and WebOb are no longer
++    dependencies; FastAPI, uvicorn and Jinja2 are required instead. The
++    ``sushy-emulator`` command and its options are unchanged, and
++    ``sushy_tools.emulator.main:app`` can be served by any ASGI server.
+diff --git a/requirements.txt b/requirements.txt
+index 8683cf4..3a0efd8 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -6,8 +6,9 @@
+ # of appearance. Changing the order has an impact on the overall integration
+ # process, which may cause wedges in the gate later.
+ 
+-Flask>=1.0.2 # BSD
++fastapi>=0.100.0 # MIT
++uvicorn>=0.20.0 # BSD
++Jinja2>=3.0.0 # BSD
+ requests>=2.14.2 # Apache-2.0
+ tenacity>=6.2.0 # Apache-2.0
+ bcrypt>=3.1.3 # Apache-2.0
+-WebOb>=1.7.1 # MIT
+diff --git a/sushy_tools/emulator/api_utils.py b/sushy_tools/emulator/api_utils.py
+index 62e97a0..db2ecf3 100644
+--- a/sushy_tools/emulator/api_utils.py
++++ b/sushy_tools/emulator/api_utils.py
+@@ -11,32 +11,44 @@
+ #    under the License.
+ 
+ import functools
++import html
++import json
++import logging
++import re
+ 
+-import flask
++import fastapi
++from fastapi import responses
++from fastapi import routing
++from starlette import routing as starlette_routing
++
++from sushy_tools import error as sushy_error
++
++# The application's logger, which these helpers have always logged through
++LOG = logging.getLogger('sushy_tools.emulator.main')
+ 
+ 
+ def debug(*args, **kwargs):
+-    flask.current_app.logger.debug(*args, **kwargs)
++    LOG.debug(*args, **kwargs)
+ 
+ 
+ def info(*args, **kwargs):
+-    flask.current_app.logger.info(*args, **kwargs)
++    LOG.info(*args, **kwargs)
+ 
+ 
+ def warning(*args, **kwargs):
+-    flask.current_app.logger.warning(*args, **kwargs)
++    LOG.warning(*args, **kwargs)
+ 
+ 
+ def error(*args, **kwargs):
+-    flask.current_app.logger.error(*args, **kwargs)
++    LOG.error(*args, **kwargs)
+ 
+ 
+-def instance_denied(**kwargs):
++def instance_denied(config, **kwargs):
+     deny = True
+ 
+     try:
+         deny = (kwargs['identity'] not in
+-                flask.current_app.config['SUSHY_EMULATOR_ALLOWED_INSTANCES'])
++                config['SUSHY_EMULATOR_ALLOWED_INSTANCES'])
+ 
+     except KeyError:
+         deny = False
+@@ -48,29 +60,146 @@ def instance_denied(**kwargs):
+         return deny
+ 
+ 
+-def ensure_instance_access(decorated_func):
+-    @functools.wraps(decorated_func)
+-    def decorator(*args, **kwargs):
+-        if instance_denied(**kwargs):
+-            raise error.NotFound()
++# The page the Flask release sends along with the Location header. Clients
++# receive it as the redirect's body, and RedirectResponse has an empty one.
++_REDIRECT_PAGE = (
++    '<!doctype html>\n'
++    '<html lang=en>\n'
++    '<title>Redirecting...</title>\n'
++    '<h1>Redirecting...</h1>\n'
++    '<p>You should be redirected automatically to the target URL: '
++    '<a href="{url}">{url}</a>. If not, click the link.\n'
++)
++_REPEATED_SLASHES = re.compile('/{2,}')
+ 
+-        return decorated_func(*args, **kwargs)
+ 
+-    return decorator
++def redirect(url, code):
++    return responses.HTMLResponse(
++        _REDIRECT_PAGE.format(url=html.escape(url)), status_code=code,
++        headers={'Location': url})
+ 
+ 
++def ensure_instance_access(request: fastapi.Request):
++    if instance_denied(request.app.config, **request.path_params):
++        # The statement of the Flask release, kept for its answer. error is
++        # the logging helper above in both releases, so this AttributeError
++        # reaches all_exception_handler and a denied instance gets the same
++        # 500 document as before, not a 404 that clients never received.
++        raise error.NotFound()
++
++
++# The decorator of the Flask release; only the response class is different.
+ def returns_json(decorated_func):
+     @functools.wraps(decorated_func)
+     def decorator(*args, **kwargs):
+         response = decorated_func(*args, **kwargs)
+-        if isinstance(response, flask.Response):
++        if isinstance(response, responses.Response):
+             return response
+         if isinstance(response, tuple):
+             contents, status, *headers = response
+         else:
+             contents, status, headers = response, 200, ()
+         kwargs = {'headers': headers[0]} if headers else {}
+-        return flask.Response(response=contents, status=status,
+-                              content_type='application/json', **kwargs)
++        return responses.Response(content=contents, status_code=status,
++                                  media_type='application/json', **kwargs)
+ 
+     return decorator
++
++
++class JsonBody(object):
++    """Request body decoded on first access, like Flask's request.json
++
++    A route that never reads it accepts any body. One that does answers 415
++    unless the body is declared as JSON and 400 unless it parses. FastAPI's
++    body parameters cannot express this: they are parsed before the handler
++    runs, whether or not it reads them, and failures answer 422.
++    """
++
++    def __init__(self, data, content_type):
++        self._data = data
++        self._mimetype = content_type.split(';')[0].strip().lower()
++
++    @functools.cached_property
++    def json(self):
++        if not (self._mimetype == 'application/json'
++                or (self._mimetype.startswith('application/')
++                    and self._mimetype.endswith('+json'))):
++            raise sushy_error.UnsupportedMediaType()
++        try:
++            return json.loads(self._data)
++        except ValueError as exc:
++            raise sushy_error.InvalidJSONBody() from exc
++
++
++async def json_body(request: fastapi.Request):
++    return JsonBody(await request.body(),
++                    request.headers.get('content-type', ''))
++
++
++def allowed_methods(request):
++    """The methods the application's routes answer for this request's URL"""
++    return [method for method in ('DELETE', 'GET', 'HEAD', 'OPTIONS', 'PATCH',
++                                  'POST', 'PUT')
++            if any(route.matches({**request.scope, 'method': method})[0]
++                   is starlette_routing.Match.FULL
++                   for route in request.app.routes)]
++
++
++class RedfishRoute(routing.APIRoute):
++    """Route answering like a Flask rule with strict_slashes turned off
++
++    FastAPI has no such option: redirect_slashes either answers 307 or leaves
++    the other form 404. So this plugs into FastAPI's route_class hook, and the
++    path matching itself stays APIRoute.matches, asked about each path form.
++    Both trailing slash forms are served directly, never through a redirect,
++    and repeated slashes get the 308 to the merged URL. A rule answers OPTIONS
++    with the methods of its URL and, when it serves GET, also answers HEAD,
++    neither of which APIRoute adds by itself.
++    Every exception raised by a handler or its dependencies goes to the
++    application's Exception handler, which renders error.json, so FastAPI's
++    {"detail": ...} and 422 documents are not produced.
++    """
++
++    def __init__(self, path, endpoint, *, methods=None, **kwargs):
++        methods = set(methods or ())
++        if 'GET' in methods:
++            methods.add('HEAD')
++        super().__init__(path, endpoint, methods=methods | {'OPTIONS'},
++                         **kwargs)
++
++    def matches(self, scope):
++        path = scope.get('path')
++        merged = path and _REPEATED_SLASHES.sub('/', path)
++        if merged != path:
++            match, child_scope = self.matches({**scope, 'path': merged})
++            return match, {**child_scope, 'merged_path': merged}
++        match, child_scope = super().matches(scope)
++        if match is not starlette_routing.Match.NONE or path in (None, '/'):
++            return match, child_scope
++        if path.endswith('/'):
++            return super().matches({**scope, 'path': path[:-1]})
++        # A path missing the trailing slash of its route is only served
++        # when the method matches too; otherwise it is not found.
++        match, child_scope = super().matches({**scope, 'path': path + '/'})
++        if match is starlette_routing.Match.FULL:
++            return match, child_scope
++        return starlette_routing.Match.NONE, {}
++
++    def get_route_handler(self):
++        handler = super().get_route_handler()
++
++        async def redfish_route_handler(request):
++            merged_path = request.scope.get('merged_path')
++            if merged_path:
++                return redirect(str(request.url.replace(path=merged_path)),
++                                308)
++            if request.method == 'OPTIONS':
++                return responses.HTMLResponse(
++                    headers={'Allow': ', '.join(allowed_methods(request))})
++            try:
++                return await handler(request)
++            except Exception as exc:
++                return request.app.exception_handlers[Exception](
++                    request, exc)
++
++        return redfish_route_handler
+diff --git a/sushy_tools/emulator/auth_basic.py b/sushy_tools/emulator/auth_basic.py
+index c3be082..77f6d1b 100644
+--- a/sushy_tools/emulator/auth_basic.py
++++ b/sushy_tools/emulator/auth_basic.py
+@@ -18,7 +18,7 @@ import binascii
+ import logging
+ 
+ import bcrypt
+-import webob
++from fastapi import responses
+ 
+ from sushy_tools import error
+ 
+@@ -34,28 +34,36 @@ class BasicAuthMiddleware(object):
+         self.auth_file = auth_file
+         validate_auth_file(auth_file)
+ 
++    def error_body(self, e):
++        return {'error': {'message': str(e), 'code': e.code}}
++
+     def format_exception(self, e):
+-        result = {'error': {'message': str(e), 'code': e.code}}
+-        headers = list(e.headers.items()) + [
+-            ('Content-Type', 'application/json')
+-        ]
+-        return webob.Response(content_type='application/json',
+-                              status_code=e.code,
+-                              json_body=result,
+-                              headerlist=headers)
++        return responses.JSONResponse(self.error_body(e), status_code=e.code,
++                                      headers=dict(e.headers))
+ 
+-    def __call__(self, env, start_response):
++    async def __call__(self, scope, receive, send):
++        if scope['type'] != 'http':
++            await self.app(scope, receive, send)
++            return
+ 
++        env = {'HTTP_' + name.decode('latin-1').upper().replace('-', '_'):
++               value.decode('latin-1')
++               for name, value in scope['headers']}
+         try:
+             token = parse_header(env)
+             username, password = parse_token(token)
+-            env.update(authenticate(self.auth_file, username, password))
+-
+-            return self.app(env, start_response)
++            user = authenticate(self.auth_file, username, password)
+ 
+         except error.FishyError as e:
+             response = self.format_exception(e)
+-            return response(env, start_response)
++            await response(scope, receive, send)
++            return
++
++        headers = [(name, value) for name, value in scope['headers']
++                   if name != b'authorization']
++        headers += [(key[5:].lower().replace('_', '-').encode('latin-1'),
++                     value.encode('utf-8')) for key, value in user.items()]
++        await self.app(dict(scope, headers=headers), receive, send)
+ 
+ 
+ def authenticate(auth_file, username, password):
+@@ -70,7 +78,7 @@ def authenticate(auth_file, username, password):
+     :param: auth_file: Path to user auth file
+     :param: username: Username to authenticate
+     :param: password: Password encoded as bytes
+-    :returns: A dictionary of WSGI environment values to append to the request
++    :returns: A dictionary of CGI-style header values to add to the request
+     :raises: Unauthorized, if no file entries match supplied username/password
+     """
+     line_prefix = username + ':'
+@@ -94,7 +102,7 @@ def auth_entry(entry, password):
+ 
+     :param: entry: Line from auth user file to use for authentication
+     :param: password: Password encoded as bytes
+-    :returns: A dictionary of WSGI environment values to append to the request
++    :returns: A dictionary of CGI-style header values to add to the request
+     :raises: Unauthorized, if the entry doesn't match supplied password or
+         if the entry is encrypted with a method other than bcrypt
+     """
+@@ -166,9 +174,9 @@ def parse_token(token):
+ 
+ 
+ def parse_header(env):
+-    """Parse WSGI environment for Authorization header of type Basic
++    """Parse request headers for Authorization header of type Basic
+ 
+-    :param: env: WSGI environment to get header from
++    :param: env: CGI-style mapping of request headers to get header from
+     :returns: Token portion of the header value
+     :raises: Unauthorized, if header is missing or if the type is not Basic
+     """
+diff --git a/sushy_tools/emulator/controllers/certificate_service.py b/sushy_tools/emulator/controllers/certificate_service.py
+index 1c6d1a8..51988a9 100644
+--- a/sushy_tools/emulator/controllers/certificate_service.py
++++ b/sushy_tools/emulator/controllers/certificate_service.py
+@@ -12,15 +12,15 @@
+ 
+ import re
+ 
+-import flask
++import fastapi
+ 
+ from sushy_tools.emulator import api_utils
+ from sushy_tools import error
+ 
+ 
+-certificate_service = flask.Blueprint(
+-    'CertificateService', __name__,
+-    url_prefix='/redfish/v1/CertificateService')
++certificate_service = fastapi.APIRouter(
++    prefix='/redfish/v1/CertificateService',
++    route_class=api_utils.RedfishRoute)
+ 
+ 
+ _VMEDIA_URI_PATTERN = re.compile(
+@@ -28,22 +28,22 @@ _VMEDIA_URI_PATTERN = re.compile(
+ )
+ 
+ 
+-@certificate_service.route('', methods=['GET'])
++@certificate_service.api_route('', methods=['GET'])
+ @api_utils.returns_json
+-def certificate_service_resource():
++def certificate_service_resource(request: fastapi.Request):
+     api_utils.debug('Serving certificate service')
+-    return flask.render_template('certificate_service.json')
++    return request.app.render_template('certificate_service.json')
+ 
+ 
+-@certificate_service.route('/CertificateLocations', methods=['GET'])
++@certificate_service.api_route('/CertificateLocations', methods=['GET'])
+ @api_utils.returns_json
+-def certificate_service_locations():
++def certificate_service_locations(request: fastapi.Request):
+     api_utils.debug('Serving certificate locations')
+     locations = []
+-    for mgr in flask.current_app.managers.managers:
+-        for dev in flask.current_app.vmedia.devices:
++    for mgr in request.app.managers.managers:
++        for dev in request.app.vmedia.devices:
+             try:
+-                certs = flask.current_app.vmedia.list_certificates(mgr, dev)
++                certs = request.app.vmedia.list_certificates(mgr, dev)
+             except error.NotFound:
+                 api_utils.debug('No certificates for manager %s, virtual '
+                                 'media device %s', mgr, dev)
+@@ -55,22 +55,24 @@ def certificate_service_locations():
+                     f'/Certificates/{cert.id}'
+                 )
+ 
+-    return flask.render_template('certificate_locations.json',
+-                                 certificates=locations)
++    return request.app.render_template('certificate_locations.json',
++                                       certificates=locations)
+ 
+ 
+-@certificate_service.route('/Actions/CertificateService.ReplaceCertificate',
+-                           methods=['POST'])
+-@api_utils.ensure_instance_access
++@certificate_service.api_route(
++    '/Actions/CertificateService.ReplaceCertificate', methods=['POST'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+-def certificate_service_replace_certificate():
+-    if not flask.request.json:
++def certificate_service_replace_certificate(
++        request: fastapi.Request,
++        body=fastapi.Depends(api_utils.json_body)):
++    if not body.json:
+         raise error.BadRequest("Empty or malformed certificate")
+ 
+     try:
+-        cert_string = flask.request.json['CertificateString']
+-        cert_type = flask.request.json['CertificateType']
+-        cert_uri = flask.request.json['CertificateUri']
++        cert_string = body.json['CertificateString']
++        cert_type = body.json['CertificateType']
++        cert_uri = body.json['CertificateUri']
+     except KeyError as exc:
+         raise error.BadRequest(f"Missing required parameter {exc}")
+ 
+@@ -85,8 +87,8 @@ def certificate_service_replace_certificate():
+ 
+     manager_id, device, cert_id = match.groups()
+ 
+-    flask.current_app.managers.get_manager(manager_id)
+-    flask.current_app.vmedia.replace_certificate(
++    request.app.managers.get_manager(manager_id)
++    request.app.vmedia.replace_certificate(
+         manager_id, device, cert_id, cert_string, cert_type)
+ 
+     return '', 204
+diff --git a/sushy_tools/emulator/controllers/update_service.py b/sushy_tools/emulator/controllers/update_service.py
+index ba0a066..7bdfa15 100644
+--- a/sushy_tools/emulator/controllers/update_service.py
++++ b/sushy_tools/emulator/controllers/update_service.py
+@@ -10,57 +10,60 @@
+ #    License for the specific language governing permissions and limitations
+ #    under the License.
+ 
+-import flask
++import fastapi
+ 
+ from sushy_tools.emulator import api_utils
+ from sushy_tools import error
+ 
+ 
+-update_service = flask.Blueprint(
+-    'UpdateService', __name__,
+-    url_prefix='/redfish/v1/UpdateService/')
++update_service = fastapi.APIRouter(
++    prefix='/redfish/v1/UpdateService',
++    route_class=api_utils.RedfishRoute)
+ 
+ 
+-@update_service.route('', methods=['GET'])
++@update_service.api_route('/', methods=['GET'])
+ @api_utils.returns_json
+-def update_service_resource():
++def update_service_resource(request: fastapi.Request):
+     api_utils.debug('Serving update service resources')
+ 
+-    return flask.render_template(
++    return request.app.render_template(
+         'update_service.json'
+     )
+ 
+ 
+-@update_service.route('/FirmwareInventory', methods=['GET'])
++@update_service.api_route('/FirmwareInventory', methods=['GET'])
+ @api_utils.returns_json
+-def firmware_inventory_collection():
+-    if flask.current_app.feature_set != "full":
++def firmware_inventory_collection(request: fastapi.Request):
++    if request.app.feature_set != "full":
+         raise error.FeatureNotAvailable("FirmwareInventory")
+ 
+     # Stub: advertise an empty firmware inventory (no members).
+     api_utils.debug('Serving firmware inventory (stub, empty collection)')
+-    return flask.render_template('firmware_inventory_collection.json')
++    return request.app.render_template('firmware_inventory_collection.json')
+ 
+ 
+-@update_service.route('/Actions/UpdateService.SimpleUpdate',
+-                      methods=['POST'])
++@update_service.api_route('/Actions/UpdateService.SimpleUpdate',
++                          methods=['POST'])
+ @api_utils.returns_json
+-def update_service_simple_update():
+-    image_uri = flask.request.json.get('ImageURI')
+-    targets = flask.request.json.get('Targets')
++def update_service_simple_update(request: fastapi.Request,
++                                 body=fastapi.Depends(api_utils.json_body)):
++    image_uri = body.json.get('ImageURI')
++    targets = body.json.get('Targets')
+     api_utils.debug('Received Targets: "%s"', targets)
+     if not image_uri or not targets:
+         message = "Missing ImageURI and/or Targets."
+-        return flask.render_template('error.json', message=message), 400
++        return request.app.render_template('error.json', message=message), 400
+ 
+     for target in targets:
+         # NOTE(janders) since we only support BIOS let's ignore Manager targets
+         if "Manager" in target:
+             message = "Manager is not currently a supported Target."
+-            return flask.render_template('error.json', message=message), 400
++            return (request.app.render_template('error.json',
++                                                message=message),
++                    400)
+         try:
+             name = target.rstrip("/").rsplit('/', 1)[-1]
+-            uuid = flask.current_app.systems.uuid(name)
++            uuid = request.app.systems.uuid(name)
+         except error.AliasAccessError as exc:
+             api_utils.debug('Received a redirect in response to GET System '
+                             '"%s". New System ID: "%s"', name, exc)
+@@ -75,14 +78,16 @@ def update_service_simple_update():
+         api_utils.debug('Fetching BIOS information for System "%s"',
+                         uuid)
+         try:
+-            versions = flask.current_app.systems.get_versions(uuid)
++            versions = request.app.systems.get_versions(uuid)
+ 
+         except error.NotSupportedError as ex:
+             api_utils.warning(
+                 'System failed to fetch BIOS information with exception %s',
+                 ex)
+             message = "Failed fetching BIOS information"
+-            return flask.render_template('error.json', message=message), 500
++            return (request.app.render_template('error.json',
++                                                message=message),
++                    500)
+ 
+         bios_version = versions.get('BiosVersion')
+ 
+@@ -96,13 +101,15 @@ def update_service_simple_update():
+         firmware_versions = {"BiosVersion": bios_version}
+ 
+         try:
+-            flask.current_app.systems.set_pending_versions(
++            request.app.systems.set_pending_versions(
+                 uuid, firmware_versions)
+         except error.NotSupportedError as ex:
+             api_utils.warning('System failed to update bios with exception %s',
+                               ex)
+             message = "Failed updating BIOS version"
+-            return flask.render_template('error.json', message=message), 500
++            return (request.app.render_template('error.json',
++                                                message=message),
++                    500)
+ 
+         api_utils.info(
+             'Emulated BIOS upgrade staged for System %s, '
+diff --git a/sushy_tools/emulator/controllers/virtual_media.py b/sushy_tools/emulator/controllers/virtual_media.py
+index 37e03d7..f1b3cca 100644
+--- a/sushy_tools/emulator/controllers/virtual_media.py
++++ b/sushy_tools/emulator/controllers/virtual_media.py
+@@ -10,47 +10,47 @@
+ #    License for the specific language governing permissions and limitations
+ #    under the License.
+ 
+-import flask
++import fastapi
+ 
+ from sushy_tools.emulator import api_utils
+ from sushy_tools import error
+ 
+ 
+-virtual_media = flask.Blueprint(
+-    'VirtualMedia', __name__,
+-    url_prefix='/redfish/v1/Systems/<identity>/VirtualMedia')
++virtual_media = fastapi.APIRouter(
++    prefix='/redfish/v1/Systems/{identity}/VirtualMedia',
++    route_class=api_utils.RedfishRoute)
+ 
+ 
+-@virtual_media.route('', methods=['GET'])
++@virtual_media.api_route('', methods=['GET'])
+ @api_utils.returns_json
+-def virtual_media_collection_resource(identity):
++def virtual_media_collection_resource(request: fastapi.Request, identity):
+     api_utils.debug('Serving virtual media resources for system "%s"',
+                     identity)
+ 
+-    return flask.render_template(
++    return request.app.render_template(
+         'virtual_media_collection.json',
+         identity=identity,
+-        uuid=flask.current_app.systems.uuid(identity),
+-        devices=flask.current_app.vmedia.devices
++        uuid=request.app.systems.uuid(identity),
++        devices=request.app.vmedia.devices
+     )
+ 
+ 
+-@virtual_media.route('/<device>', methods=['GET'])
++@virtual_media.api_route('/{device}', methods=['GET'])
+ @api_utils.returns_json
+-def virtual_media_resource(identity, device):
+-    device_name = flask.current_app.vmedia.get_device_name(
++def virtual_media_resource(request: fastapi.Request, identity, device):
++    device_name = request.app.vmedia.get_device_name(
+         identity, device)
+ 
+-    media_types = flask.current_app.vmedia.get_device_media_types(
++    media_types = request.app.vmedia.get_device_media_types(
+         identity, device)
+ 
+-    device_info = flask.current_app.vmedia.get_device_image_info(
++    device_info = request.app.vmedia.get_device_image_info(
+         identity, device)
+ 
+     api_utils.debug('Serving virtual media %s at system "%s"',
+                     device, identity)
+ 
+-    return flask.render_template(
++    return request.app.render_template(
+         'virtual_media.json',
+         identity=identity,
+         device=device,
+@@ -66,52 +66,54 @@ def virtual_media_resource(identity, device):
+     )
+ 
+ 
+-@virtual_media.route('/<device>', methods=['PATCH'])
++@virtual_media.api_route('/{device}', methods=['PATCH'])
+ @api_utils.returns_json
+-def virtual_media_patch(identity, device):
+-    flask.current_app.systems.uuid(identity)
+-    if not flask.request.json:
++def virtual_media_patch(request: fastapi.Request, identity, device,
++                        body=fastapi.Depends(api_utils.json_body)):
++    request.app.systems.uuid(identity)
++    if not body.json:
+         raise error.BadRequest("Empty or malformed patch")
+ 
+     api_utils.debug('Updating virtual media %s at system "%s"',
+                     device, identity)
+ 
+-    verify = flask.request.json.get('VerifyCertificate')
++    verify = body.json.get('VerifyCertificate')
+     if verify is not None:
+         if not isinstance(verify, bool):
+             raise error.BadRequest("VerifyCertificate must be a boolean")
+ 
+-        flask.current_app.vmedia.update_device_info(
++        request.app.vmedia.update_device_info(
+             identity, device, verify=verify)
+         return '', 204
+     else:
+         raise error.BadRequest("Empty or malformed patch")
+ 
+ 
+-@virtual_media.route('/<device>/Certificates', methods=['GET'])
++@virtual_media.api_route('/{device}/Certificates', methods=['GET'])
+ @api_utils.returns_json
+-def virtual_media_certificates(identity, device):
+-    flask.current_app.systems.uuid(identity)
++def virtual_media_certificates(request: fastapi.Request, identity, device):
++    request.app.systems.uuid(identity)
+     location = \
+         f'/redfish/v1/Systems/{identity}/VirtualMedia/{device}/Certificates'
+-    certificates = flask.current_app.vmedia.list_certificates(identity, device)
+-    return flask.render_template(
++    certificates = request.app.vmedia.list_certificates(identity, device)
++    return request.app.render_template(
+         'certificate_collection.json',
+         location=location,
+         certificates=[cert.id for cert in certificates],
+     )
+ 
+ 
+-@virtual_media.route('/<device>/Certificates', methods=['POST'])
++@virtual_media.api_route('/{device}/Certificates', methods=['POST'])
+ @api_utils.returns_json
+-def virtual_media_add_certificate(identity, device):
+-    flask.current_app.systems.uuid(identity)
+-    if not flask.request.json:
++def virtual_media_add_certificate(request: fastapi.Request, identity, device,
++                                  body=fastapi.Depends(api_utils.json_body)):
++    request.app.systems.uuid(identity)
++    if not body.json:
+         raise error.BadRequest("Empty or malformed certificate")
+ 
+     try:
+-        cert_string = flask.request.json['CertificateString']
+-        cert_type = flask.request.json['CertificateType']
++        cert_string = body.json['CertificateString']
++        cert_type = body.json['CertificateType']
+     except KeyError as exc:
+         raise error.BadRequest(f"Missing required parameter {exc}")
+ 
+@@ -122,7 +124,7 @@ def virtual_media_add_certificate(identity, device):
+     api_utils.debug('Adding certificate for virtual media %s at '
+                     'system "%s"', device, identity)
+ 
+-    cert = flask.current_app.vmedia.add_certificate(
++    cert = request.app.vmedia.add_certificate(
+         identity, device, cert_string, cert_type)
+ 
+     location = (
+@@ -132,21 +134,22 @@ def virtual_media_add_certificate(identity, device):
+     return '', 204, {'Location': location}
+ 
+ 
+-@virtual_media.route('/<device>/Certificates/<cert_id>', methods=['GET'])
++@virtual_media.api_route('/{device}/Certificates/{cert_id}', methods=['GET'])
+ @api_utils.returns_json
+-def virtual_media_get_certificate(identity, device, cert_id):
+-    flask.current_app.systems.uuid(identity)
++def virtual_media_get_certificate(request: fastapi.Request, identity, device,
++                                  cert_id):
++    request.app.systems.uuid(identity)
+     location = (
+         f'/redfish/v1/Systems/{identity}/VirtualMedia/{device}'
+         f'/Certificates/{cert_id}'
+     )
+-    certificates = flask.current_app.vmedia.list_certificates(identity, device)
++    certificates = request.app.vmedia.list_certificates(identity, device)
+     try:
+         cert = next(c for c in certificates if c.id == cert_id)
+     except StopIteration:
+         raise error.NotFound()
+ 
+-    return flask.render_template(
++    return request.app.render_template(
+         'certificate.json',
+         location=location,
+         cert_id=cert.id,
+@@ -155,38 +158,41 @@ def virtual_media_get_certificate(identity, device, cert_id):
+     )
+ 
+ 
+-@virtual_media.route('/<device>/Certificates/<cert_id>', methods=['DELETE'])
++@virtual_media.api_route('/{device}/Certificates/{cert_id}',
++                         methods=['DELETE'])
+ @api_utils.returns_json
+-def virtual_media_delete_certificate(identity, device, cert_id):
+-    flask.current_app.systems.uuid(identity)
++def virtual_media_delete_certificate(request: fastapi.Request, identity,
++                                     device, cert_id):
++    request.app.systems.uuid(identity)
+     api_utils.debug('Removing certificate %s for virtual media %s at '
+                     'system "%s"', cert_id, device, identity)
+-    flask.current_app.vmedia.delete_certificate(identity, device, cert_id)
++    request.app.vmedia.delete_certificate(identity, device, cert_id)
+     return '', 204
+ 
+ 
+-@virtual_media.route('/<device>/Actions/VirtualMedia.InsertMedia',
+-                     methods=['POST'])
++@virtual_media.api_route('/{device}/Actions/VirtualMedia.InsertMedia',
++                         methods=['POST'])
+ @api_utils.returns_json
+-def virtual_media_insert(identity, device):
+-    image = flask.request.json.get('Image')
+-    inserted = flask.request.json.get('Inserted', True)
+-    write_protected = flask.request.json.get('WriteProtected', True)
+-    username = flask.request.json.get('UserName', '')
+-    password = flask.request.json.get('Password', '')
++def virtual_media_insert(request: fastapi.Request, identity, device,
++                         body=fastapi.Depends(api_utils.json_body)):
++    image = body.json.get('Image')
++    inserted = body.json.get('Inserted', True)
++    write_protected = body.json.get('WriteProtected', True)
++    username = body.json.get('UserName', '')
++    password = body.json.get('Password', '')
+ 
+     if (not username and password) or (username and not password):
+         message = "UserName and Password must be passed together"
+-        return flask.render_template('error.json', message=message), 400
++        return request.app.render_template('error.json', message=message), 400
+ 
+-    system = flask.current_app.systems.uuid(identity)
++    system = request.app.systems.uuid(identity)
+ 
+-    image_path = flask.current_app.vmedia.insert_image(
++    image_path = request.app.vmedia.insert_image(
+         identity, device, image, inserted, write_protected,
+         username=username, password=password)
+ 
+     try:
+-        flask.current_app.systems.set_boot_image(
++        request.app.systems.set_boot_image(
+             system, device, boot_image=image_path,
+             write_protected=write_protected)
+ 
+@@ -204,14 +210,14 @@ def virtual_media_insert(identity, device):
+     return '', 204
+ 
+ 
+-@virtual_media.route('/<device>/Actions/VirtualMedia.EjectMedia',
+-                     methods=['POST'])
++@virtual_media.api_route('/{device}/Actions/VirtualMedia.EjectMedia',
++                         methods=['POST'])
+ @api_utils.returns_json
+-def virtual_media_eject(identity, device):
+-    flask.current_app.vmedia.eject_image(identity, device)
++def virtual_media_eject(request: fastapi.Request, identity, device):
++    request.app.vmedia.eject_image(identity, device)
+ 
+     try:
+-        flask.current_app.systems.set_boot_image(identity, device)
++        request.app.systems.set_boot_image(identity, device)
+ 
+     except error.NotSupportedError as ex:
+         api_utils.warning(
+diff --git a/sushy_tools/emulator/main.py b/sushy_tools/emulator/main.py
+index 42544ba..4121096 100755
+--- a/sushy_tools/emulator/main.py
++++ b/sushy_tools/emulator/main.py
+@@ -16,13 +16,19 @@
+ import argparse
+ from datetime import datetime
+ import json
++import logging
+ import os
+ import signal
+ import ssl
+ import sys
+ 
+-import flask
+-from werkzeug import exceptions as wz_exc
++import fastapi
++from fastapi import exceptions as fastapi_exc
++from fastapi import responses
++import jinja2
++from starlette import exceptions as starlette_exc
++from starlette import routing as starlette_routing
++import uvicorn
+ 
+ from sushy_tools.emulator import api_utils
+ from sushy_tools.emulator import auth_basic
+@@ -94,41 +100,98 @@ def _render_error(message):
+     }
+ 
+ 
++def all_exception_handler(request, message):
++    """Render a failure as the Flask error handler did
++
++    An alias redirects with 307 to the same route of the resolved identity.
++    Anything else is error.json under its own code, or 500 when it has none.
++    Router 404 and 405 errors keep the wording of the Flask release.
++    """
++    if isinstance(message, error.AliasAccessError):
++        route = request.scope['route']
++        try:
++            url = request.app.url_path_for(route.name,
++                                           identity=message.args[0])
++        except starlette_routing.NoMatchFound:
++            message = error.HTTPError(500)
++        else:
++            return api_utils.redirect(url, 307)
++
++    if isinstance(message, starlette_exc.HTTPException):
++        # The Flask handler also answered Werkzeug's exceptions with a new
++        # response, so their headers never reached the client: a 405 from the
++        # Flask release has no Allow header, and neither does this one.
++        message = error.HTTPError(message.status_code)
++
++    code = getattr(message, 'code', 500)
++    if isinstance(message, error.FishyError):
++        request.app.logger.debug(
++            'Request failed with %s: %s', message.__class__.__name__, message)
++    else:
++        request.app.logger.exception(
++            'Unexpected %s: %s', message.__class__.__name__, message)
++
++    return responses.Response(
++        request.app.render_template('error.json', message=message),
++        status_code=code, media_type='application/json')
++
++
+ class RedfishAuthMiddleware(auth_basic.BasicAuthMiddleware):
+ 
+     _EXCLUDE_PATHS = frozenset(['', 'redfish', 'redfish/v1'])
+ 
+-    def __call__(self, env, start_response):
+-        path = env.get('PATH_INFO', '')
++    async def __call__(self, scope, receive, send):
++        path = scope.get('path', '')
+         if path.strip('/') in self._EXCLUDE_PATHS:
+-            return self.app(env, start_response)
++            await self.app(scope, receive, send)
+         else:
+-            return super().__call__(env, start_response)
++            await super().__call__(scope, receive, send)
+ 
+-    def format_exception(self, e):
+-        response = super().format_exception(e)
+-        response.json_body = _render_error(str(e))
+-        return response
++    def error_body(self, e):
++        return _render_error(str(e))
+ 
+ 
+-class Application(flask.Flask):
++def _load_config_file(filename):
++    namespace = {'__file__': filename}
++    with open(filename, mode='rb') as config_file:
++        exec(compile(config_file.read(), filename, 'exec'), namespace)
++    return {key: value for key, value in namespace.items() if key.isupper()}
++
++
++class Application(fastapi.FastAPI):
+ 
+     def __init__(self):
+-        super().__init__(__name__)
+-        # Turn off strict_slashes on all routes
+-        self.url_map.strict_slashes = False
+-        # This is needed for WSGI since it cannot process argv
++        # Flask generated no documentation routes and, with strict_slashes
++        # turned off, never redirected between trailing slash forms.
++        super().__init__(openapi_url=None, docs_url=None, redoc_url=None,
++                         redirect_slashes=False)
++        self.router.route_class = api_utils.RedfishRoute
++        self.config = {}
++        self.logger = logging.getLogger(__name__)
++        self.templates = jinja2.Environment(
++            loader=jinja2.FileSystemLoader(
++                os.path.join(os.path.dirname(__file__), 'templates')))
++        # Every failure renders error.json. Replacing these defaults keeps
++        # FastAPI's {"detail": ...} and 422 documents off the wire. No route
++        # declares anything FastAPI would validate, so RequestValidationError
++        # is only a safeguard: bad bodies get their 400 and 415 from JsonBody.
++        for exc_class in (starlette_exc.HTTPException,
++                          fastapi_exc.RequestValidationError, Exception):
++            self.add_exception_handler(exc_class, all_exception_handler)
++        # This is needed for ASGI servers since they cannot process argv
+         self.configure(config_file=os.environ.get('SUSHY_EMULATOR_CONFIG'))
+ 
+     def configure(self, config_file=None, extra_config=None):
+         if config_file:
+-            self.config.from_pyfile(os.path.abspath(config_file))
++            self.config.update(
++                _load_config_file(os.path.abspath(config_file)))
+         if extra_config:
+             self.config.update(extra_config)
+ 
+         auth_file = self.config.get("SUSHY_EMULATOR_AUTH_FILE")
+-        if auth_file and not isinstance(self.wsgi_app, RedfishAuthMiddleware):
+-            self.wsgi_app = RedfishAuthMiddleware(self.wsgi_app, auth_file)
++        if auth_file and not any(middleware.cls is RedfishAuthMiddleware
++                                 for middleware in self.user_middleware):
++            self.add_middleware(RedfishAuthMiddleware, auth_file=auth_file)
+ 
+         feature_set = self.config.get('SUSHY_EMULATOR_FEATURE_SET', 'full')
+         if feature_set not in ('full', 'vmedia', 'minimum'):
+@@ -140,7 +203,7 @@ class Application(flask.Flask):
+ 
+     def render_template(self, template_name, /, **params):
+         params.setdefault('feature_set', self.feature_set)
+-        return flask.render_template(template_name, **params)
++        return self.templates.get_template(template_name).render(**params)
+ 
+     @property
+     @memoize.memoize()
+@@ -225,37 +288,18 @@ class Application(flask.Flask):
+ 
+ 
+ app = Application()
+-app.register_blueprint(certctl.certificate_service)
+-app.register_blueprint(vmctl.virtual_media)
+-app.register_blueprint(usctl.update_service)
++app.include_router(certctl.certificate_service)
++app.include_router(vmctl.virtual_media)
++app.include_router(usctl.update_service)
+ 
+ 
+-@app.errorhandler(Exception)
+-@api_utils.returns_json
+-def all_exception_handler(message):
+-    if isinstance(message, error.AliasAccessError):
+-        url = flask.url_for(flask.request.endpoint, identity=message.args[0])
+-        return flask.redirect(url, code=307, Response=flask.Response)
+-
+-    code = getattr(message, 'code', 500)
+-    if (isinstance(message, error.FishyError)
+-            or isinstance(message, wz_exc.HTTPException)):
+-        app.logger.debug(
+-            'Request failed with %s: %s', message.__class__.__name__, message)
+-    else:
+-        app.logger.exception(
+-            'Unexpected %s: %s', message.__class__.__name__, message)
+-
+-    return flask.render_template('error.json', message=message), code
+-
+-
+-@app.route('/redfish/v1/')
++@app.api_route('/redfish/v1/', methods=['GET'])
+ @api_utils.returns_json
+ def root_resource():
+     return app.render_template('root.json')
+ 
+ 
+-@app.route('/redfish/v1/Chassis')
++@app.api_route('/redfish/v1/Chassis', methods=['GET'])
+ @api_utils.returns_json
+ def chassis_collection_resource():
+     if app.feature_set != "full":
+@@ -269,9 +313,10 @@ def chassis_collection_resource():
+         chassis=app.chassis.chassis)
+ 
+ 
+-@app.route('/redfish/v1/Chassis/<identity>', methods=['GET', 'PATCH'])
++@app.api_route('/redfish/v1/Chassis/{identity}', methods=['GET', 'PATCH'])
+ @api_utils.returns_json
+-def chassis_resource(identity):
++def chassis_resource(request: fastapi.Request, identity,
++                     body=fastapi.Depends(api_utils.json_body)):
+     if app.feature_set != "full":
+         raise error.FeatureNotAvailable("Chassis")
+ 
+@@ -279,7 +324,7 @@ def chassis_resource(identity):
+ 
+     uuid = chassis.uuid(identity)
+ 
+-    if flask.request.method == 'GET':
++    if request.method == 'GET':
+ 
+         app.logger.debug('Serving resources for chassis "%s"', identity)
+ 
+@@ -311,8 +356,8 @@ def chassis_resource(identity):
+             drives=drives
+         )
+ 
+-    elif flask.request.method == 'PATCH':
+-        indicator_led_state = flask.request.json.get('IndicatorLED')
++    elif request.method == 'PATCH':
++        indicator_led_state = body.json.get('IndicatorLED')
+         if not indicator_led_state:
+             return 'PATCH only works for IndicatorLED element', 400
+ 
+@@ -324,7 +369,7 @@ def chassis_resource(identity):
+         return '', 204
+ 
+ 
+-@app.route('/redfish/v1/Chassis/<identity>/Thermal', methods=['GET'])
++@app.api_route('/redfish/v1/Chassis/{identity}/Thermal', methods=['GET'])
+ @api_utils.returns_json
+ def thermal_resource(identity):
+     if app.feature_set != "full":
+@@ -351,7 +396,7 @@ def thermal_resource(identity):
+     )
+ 
+ 
+-@app.route('/redfish/v1/Managers')
++@app.api_route('/redfish/v1/Managers', methods=['GET'])
+ @api_utils.returns_json
+ def manager_collection_resource():
+     if app.feature_set == "minimum":
+@@ -374,12 +419,15 @@ def jsonify(obj_type, obj_version, obj):
+                                "copyright policy, see http://www.dmtf.org/"
+                                "about/policies/copyright.")
+     })
+-    return flask.jsonify(obj)
++    return responses.Response(
++        json.dumps(obj, sort_keys=True, separators=(',', ':')) + '\n',
++        media_type='application/json')
+ 
+ 
+-@app.route('/redfish/v1/Managers/<identity>', methods=['GET', 'PATCH'])
++@app.api_route('/redfish/v1/Managers/{identity}', methods=['GET', 'PATCH'])
+ @api_utils.returns_json
+-def manager_resource(identity):
++def manager_resource(request: fastapi.Request, identity,
++                     body=fastapi.Depends(api_utils.json_body)):
+     if app.feature_set == "minimum":
+         raise error.FeatureNotAvailable("Managers")
+ 
+@@ -389,7 +437,7 @@ def manager_resource(identity):
+ 
+     uuid = manager['UUID']
+ 
+-    if flask.request.method == "GET":
++    if request.method == "GET":
+         app.logger.debug('Serving resources for manager "%s"', identity)
+ 
+         result = {
+@@ -437,12 +485,12 @@ def manager_resource(identity):
+                 })
+         return jsonify('Manager', 'v1_3_1', result)
+ 
+-    elif flask.request.method == "PATCH":
++    elif request.method == "PATCH":
+         if app.feature_set != "full":
+             raise error.MethodNotAllowed("PATCH not supported in minimum mode")
+         try:
+-            data = flask.request.get_json()
+-        except wz_exc.BadRequest:
++            data = body.json
++        except error.InvalidJSONBody:
+             app.logger.error(
+                 "PATCH method missing in /Managers/%s due to invalid JSON",
+                 identity
+@@ -459,11 +507,11 @@ def manager_resource(identity):
+         return '', 204
+ 
+ 
+-@app.route('/redfish/v1/Systems')
++@app.api_route('/redfish/v1/Systems', methods=['GET'])
+ @api_utils.returns_json
+ def system_collection_resource():
+     systems = [system for system in app.systems.systems
+-               if not api_utils.instance_denied(identity=system)]
++               if not api_utils.instance_denied(app.config, identity=system)]
+ 
+     app.logger.debug('Serving systems list')
+ 
+@@ -471,10 +519,12 @@ def system_collection_resource():
+         'system_collection.json', system_count=len(systems), systems=systems)
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>', methods=['GET', 'PATCH'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}', methods=['GET', 'PATCH'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+-def system_resource(identity):
++def system_resource(request: fastapi.Request, identity,
++                    body=fastapi.Depends(api_utils.json_body)):
+     uuid = app.systems.uuid(identity)
+     try:
+         versions = app.systems.get_versions(identity)
+@@ -485,7 +535,7 @@ def system_resource(identity):
+ 
+     bios_version = versions.get('BiosVersion')
+ 
+-    if flask.request.method == 'GET':
++    if request.method == 'GET':
+ 
+         app.logger.debug('Serving resources for system "%s"', identity)
+ 
+@@ -527,9 +577,9 @@ def system_resource(identity):
+             http_boot_uri=try_get(app.systems.get_http_boot_uri)
+         )
+ 
+-    elif flask.request.method == 'PATCH':
+-        boot = flask.request.json.get('Boot')
+-        indicator_led_state = flask.request.json.get('IndicatorLED')
++    elif request.method == 'PATCH':
++        boot = body.json.get('Boot')
++        indicator_led_state = body.json.get('IndicatorLED')
+         if not boot and not indicator_led_state:
+             return ('PATCH only works for Boot and '
+                     'IndicatorLED elements'), 400
+@@ -654,9 +704,9 @@ def system_resource(identity):
+         return '', 204
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/EthernetInterfaces',
+-           methods=['GET'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/EthernetInterfaces', methods=['GET'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+ def ethernet_interfaces_collection(identity):
+     if app.feature_set == "minimum":
+@@ -669,9 +719,10 @@ def ethernet_interfaces_collection(identity):
+         nics=nics)
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/EthernetInterfaces/<nic_id>',
+-           methods=['GET'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/EthernetInterfaces/{nic_id}',
++    methods=['GET'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+ def ethernet_interface(identity, nic_id):
+     if app.feature_set == "minimum":
+@@ -687,9 +738,9 @@ def ethernet_interface(identity, nic_id):
+     raise error.NotFound()
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/Processors',
+-           methods=['GET'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/Processors', methods=['GET'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+ def processors_collection(identity):
+     if app.feature_set != "full":
+@@ -702,9 +753,10 @@ def processors_collection(identity):
+         processors=processors)
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/Processors/<processor_id>',
+-           methods=['GET'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/Processors/{processor_id}',
++    methods=['GET'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+ def processor(identity, processor_id):
+     if app.feature_set != "full":
+@@ -720,12 +772,13 @@ def processor(identity, processor_id):
+     raise error.NotFound()
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/Actions/ComputerSystem.Reset',
+-           methods=['POST'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/Actions/ComputerSystem.Reset',
++    methods=['POST'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+-def system_reset_action(identity):
+-    reset_type = flask.request.json.get('ResetType')
++def system_reset_action(identity, body=fastapi.Depends(api_utils.json_body)):
++    reset_type = body.json.get('ResetType')
+     if app.config.get('SUSHY_EMULATOR_DISABLE_POWER_OFF') is True and \
+             reset_type in ('ForceOff', 'GracefulShutdown'):
+         raise error.BadRequest('Can not request power off transition. It is '
+@@ -751,8 +804,9 @@ def system_reset_action(identity):
+     return '', 204
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/BIOS', methods=['GET'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/BIOS', methods=['GET'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+ def bios(identity):
+     if app.feature_set != "full":
+@@ -768,15 +822,16 @@ def bios(identity):
+         bios_current_attributes=json.dumps(bios, sort_keys=True, indent=6))
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/BIOS/Settings',
+-           methods=['GET', 'PATCH'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/BIOS/Settings', methods=['GET', 'PATCH'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+-def bios_settings(identity):
++def bios_settings(request: fastapi.Request, identity,
++                  body=fastapi.Depends(api_utils.json_body)):
+     if app.feature_set != "full":
+         raise error.FeatureNotAvailable("BIOS")
+ 
+-    if flask.request.method == 'GET':
++    if request.method == 'GET':
+         pending_bios = _typed_bios_attributes(
+             app.systems.get_pending_bios(identity))
+ 
+@@ -788,8 +843,8 @@ def bios_settings(identity):
+             bios_pending_attributes=json.dumps(
+                 pending_bios, sort_keys=True, indent=6))
+ 
+-    elif flask.request.method == 'PATCH':
+-        attributes = flask.request.json.get('Attributes')
++    elif request.method == 'PATCH':
++        attributes = body.json.get('Attributes')
+ 
+         app.systems.set_bios(identity, attributes)
+ 
+@@ -798,9 +853,10 @@ def bios_settings(identity):
+         return '', 204
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/BIOS/Actions/Bios.ResetBios',
+-           methods=['POST'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/BIOS/Actions/Bios.ResetBios',
++    methods=['POST'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+ def system_reset_bios(identity):
+     if app.feature_set != "full":
+@@ -813,15 +869,16 @@ def system_reset_bios(identity):
+     return '', 204
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/SecureBoot',
+-           methods=['GET', 'PATCH'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/SecureBoot', methods=['GET', 'PATCH'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+-def secure_boot(identity):
++def secure_boot(request: fastapi.Request, identity,
++                body=fastapi.Depends(api_utils.json_body)):
+     if app.feature_set != "full":
+         raise error.FeatureNotAvailable("SecureBoot")
+ 
+-    if flask.request.method == 'GET':
++    if request.method == 'GET':
+         secure = app.systems.get_secure_boot(identity)
+ 
+         app.logger.debug('Serving secure boot for system "%s"', identity)
+@@ -832,8 +889,8 @@ def secure_boot(identity):
+             secure_boot_enable=secure,
+             secure_boot_current_boot=secure and 'Enabled' or 'Disabled')
+ 
+-    elif flask.request.method == 'PATCH':
+-        secure = flask.request.json.get('SecureBootEnable')
++    elif request.method == 'PATCH':
++        secure = body.json.get('SecureBootEnable')
+ 
+         app.systems.set_secure_boot(identity, secure)
+ 
+@@ -842,9 +899,9 @@ def secure_boot(identity):
+         return '', 204
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/SimpleStorage',
+-           methods=['GET'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/SimpleStorage', methods=['GET'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+ def simple_storage_collection(identity):
+     if app.feature_set != "full":
+@@ -858,9 +915,10 @@ def simple_storage_collection(identity):
+         simple_storage_controllers=simple_storage_controllers)
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/SimpleStorage/<simple_storage_id>',
+-           methods=['GET'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/SimpleStorage/{simple_storage_id}',
++    methods=['GET'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+ def simple_storage(identity, simple_storage_id):
+     if app.feature_set != "full":
+@@ -877,9 +935,9 @@ def simple_storage(identity, simple_storage_id):
+                                simple_storage=storage_controller)
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/Storage',
+-           methods=['GET'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/Storage', methods=['GET'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+ def storage_collection(identity):
+     if app.feature_set != "full":
+@@ -894,9 +952,9 @@ def storage_collection(identity):
+         storage_col=storage_col)
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/Storage/<storage_id>',
+-           methods=['GET'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/Storage/{storage_id}', methods=['GET'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+ def storage(identity, storage_id):
+     if app.feature_set != "full":
+@@ -913,9 +971,10 @@ def storage(identity, storage_id):
+     raise error.NotFound()
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/Storage/<stg_id>/Drives/<drv_id>',
+-           methods=['GET'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/Storage/{stg_id}/Drives/{drv_id}',
++    methods=['GET'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+ def drive_resource(identity, stg_id, drv_id):
+     if app.feature_set != "full":
+@@ -932,17 +991,19 @@ def drive_resource(identity, stg_id, drv_id):
+     raise error.NotFound()
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/Storage/<storage_id>/Volumes',
+-           methods=['GET', 'POST'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/Storage/{storage_id}/Volumes',
++    methods=['GET', 'POST'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+-def volumes_collection(identity, storage_id):
++def volumes_collection(request: fastapi.Request, identity, storage_id,
++                       body=fastapi.Depends(api_utils.json_body)):
+     if app.feature_set != "full":
+         raise error.FeatureNotAvailable("Storage")
+ 
+     uuid = app.systems.uuid(identity)
+ 
+-    if flask.request.method == 'GET':
++    if request.method == 'GET':
+ 
+         vol_col = app.volumes.get_volumes_col(uuid, storage_id)
+ 
+@@ -958,11 +1019,11 @@ def volumes_collection(identity, storage_id):
+             'volume_collection.json', identity=identity,
+             storage_id=storage_id, volume_col=vol_ids)
+ 
+-    elif flask.request.method == 'POST':
++    elif request.method == 'POST':
+         data = {
+-            "Name": flask.request.json.get('Name'),
+-            "VolumeType": flask.request.json.get('VolumeType'),
+-            "CapacityBytes": flask.request.json.get('CapacityBytes'),
++            "Name": body.json.get('Name'),
++            "VolumeType": body.json.get('VolumeType'),
++            "CapacityBytes": body.json.get('CapacityBytes'),
+             "Id": str(os.getpid()) + datetime.now().strftime("%H%M%S")
+         }
+         data['libvirtVolName'] = data['Id']
+@@ -973,13 +1034,15 @@ def volumes_collection(identity, storage_id):
+                              new_id)
+             vol_url = ("/redfish/v1/Systems/%s/Storage/%s/"
+                        "Volumes/%s" % (identity, storage_id, new_id))
+-            return flask.Response(status=201,
+-                                  headers={'Location': vol_url})
++            return responses.Response(status_code=201,
++                                      headers={'Location': vol_url},
++                                      media_type='text/html')
+ 
+ 
+-@app.route('/redfish/v1/Systems/<identity>/Storage/<stg_id>/Volumes/<vol_id>',
+-           methods=['GET'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/Systems/{identity}/Storage/{stg_id}/Volumes/{vol_id}',
++    methods=['GET'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+ def volume(identity, stg_id, vol_id):
+     if app.feature_set != "full":
+@@ -1001,7 +1064,7 @@ def volume(identity, stg_id, vol_id):
+     raise error.NotFound()
+ 
+ 
+-@app.route('/redfish/v1/Registries')
++@app.api_route('/redfish/v1/Registries', methods=['GET'])
+ @api_utils.returns_json
+ def registry_file_collection():
+     if app.feature_set != "full":
+@@ -1013,7 +1076,8 @@ def registry_file_collection():
+         'registry_file_collection.json')
+ 
+ 
+-@app.route('/redfish/v1/Registries/BiosAttributeRegistry.v1_0_0')
++@app.api_route('/redfish/v1/Registries/BiosAttributeRegistry.v1_0_0',
++               methods=['GET'])
+ @api_utils.returns_json
+ def bios_attribute_registry_file():
+     if app.feature_set != "full":
+@@ -1025,7 +1089,7 @@ def bios_attribute_registry_file():
+         'bios_attribute_registry_file.json')
+ 
+ 
+-@app.route('/redfish/v1/Registries/Messages')
++@app.api_route('/redfish/v1/Registries/Messages', methods=['GET'])
+ @api_utils.returns_json
+ def message_registry_file():
+     if app.feature_set != "full":
+@@ -1037,7 +1101,7 @@ def message_registry_file():
+         'message_registry_file.json')
+ 
+ 
+-@app.route('/redfish/v1/Systems/Bios/BiosRegistry')
++@app.api_route('/redfish/v1/Systems/Bios/BiosRegistry', methods=['GET'])
+ @api_utils.returns_json
+ def bios_registry():
+     if app.feature_set != "full":
+@@ -1048,7 +1112,7 @@ def bios_registry():
+     return app.render_template('bios_registry.json')
+ 
+ 
+-@app.route('/redfish/v1/Registries/Messages/Registry')
++@app.api_route('/redfish/v1/Registries/Messages/Registry', methods=['GET'])
+ @api_utils.returns_json
+ def message_registry():
+     if app.feature_set != "full":
+@@ -1059,17 +1123,17 @@ def message_registry():
+     return app.render_template('message_registry.json')
+ 
+ 
+-@app.route('/redfish/v1/TaskService',
+-           methods=['GET'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/TaskService', methods=['GET'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+ def simple_task_service():
+     return app.render_template('task_service.json')
+ 
+ 
+-@app.route('/redfish/v1/TaskService/Tasks/42',
+-           methods=['GET'])
+-@api_utils.ensure_instance_access
++@app.api_route(
++    '/redfish/v1/TaskService/Tasks/42', methods=['GET'],
++    dependencies=[fastapi.Depends(api_utils.ensure_instance_access)])
+ @api_utils.returns_json
+ def simple_task():
+     return app.render_template('task.json')
+@@ -1170,7 +1234,8 @@ def main():
+     # Install the SIGCHLD handler to clean up zombie processes
+     signal.signal(signal.SIGCHLD, cleanup_zombies)
+ 
+-    app.debug = args.debug
++    if args.debug:
++        app.logger.setLevel(logging.DEBUG)
+ 
+     app.configure(config_file=args.config)
+ 
+@@ -1211,17 +1276,20 @@ def main():
+     if args.storage_pool:
+         app.config['SUSHY_EMULATOR_STORAGE_POOL'] = args.storage_pool
+ 
+-    ssl_context = None
+     ssl_certificate = app.config.get('SUSHY_EMULATOR_SSL_CERT')
+     ssl_key = app.config.get('SUSHY_EMULATOR_SSL_KEY')
+ 
++    ssl_options = {}
+     if ssl_certificate and ssl_key:
+-        ssl_context = ssl.SSLContext(ssl.PROTOCOL_TLSv1_2)
+-        ssl_context.load_cert_chain(ssl_certificate, ssl_key)
+-
+-    app.run(host=app.config.get('SUSHY_EMULATOR_LISTEN_IP'),
+-            port=app.config.get('SUSHY_EMULATOR_LISTEN_PORT', 8000),
+-            ssl_context=ssl_context)
++        ssl_options = {'ssl_certfile': ssl_certificate,
++                       'ssl_keyfile': ssl_key,
++                       'ssl_version': ssl.PROTOCOL_TLSv1_2}
++
++    uvicorn.run(app,
++                host=app.config.get('SUSHY_EMULATOR_LISTEN_IP') or '127.0.0.1',
++                port=app.config.get('SUSHY_EMULATOR_LISTEN_PORT', 8000),
++                log_level='debug' if args.debug else 'info',
++                **ssl_options)
+ 
+     return 0
+ 
+diff --git a/sushy_tools/error.py b/sushy_tools/error.py
+index ea34a82..e00e82d 100644
+--- a/sushy_tools/error.py
++++ b/sushy_tools/error.py
+@@ -14,6 +14,9 @@
+ #    under the License.
+ 
+ 
++import http
++
++
+ class FishyError(Exception):
+     """Create generic sushy-tools exception object"""
+ 
+@@ -75,3 +78,39 @@ class Unauthorized(FishyError):
+     def __init__(self, msg, code=401):
+         self.headers = {'WWW-Authenticate': 'Basic realm="Baremetal API"'}
+         super().__init__(msg, code)
++
++
++class InvalidJSONBody(FishyError):
++    """Request body is not valid JSON."""
++
++    def __init__(self, code=400):
++        super().__init__('400 Bad Request: The browser (or proxy) sent a '
++                         'request that this server could not understand.',
++                         code)
++
++
++class UnsupportedMediaType(FishyError):
++    """Request body read as JSON is not declared as JSON."""
++
++    def __init__(self, code=415):
++        super().__init__('415 Unsupported Media Type: Did not attempt to load '
++                         'JSON data because the request Content-Type was not '
++                         "'application/json'.", code)
++
++
++class HTTPError(FishyError):
++    """HTTP error reported with its status line and description."""
++
++    _DESCRIPTIONS = {
++        404: ('The requested URL was not found on the server. If you entered '
++              'the URL manually please check your spelling and try again.'),
++        405: 'The method is not allowed for the requested URL.',
++        500: ('The server encountered an internal error and was unable to '
++              'complete your request. Either the server is overloaded or '
++              'there is an error in the application.'),
++    }
++
++    def __init__(self, code):
++        phrase = http.HTTPStatus(code).phrase
++        description = self._DESCRIPTIONS.get(code, '')
++        super().__init__(f'{code} {phrase}: {description}', code)
+diff --git a/sushy_tools/tests/unit/emulator/controllers/test_certificate_service.py b/sushy_tools/tests/unit/emulator/controllers/test_certificate_service.py
+index 1bbb0d6..9b05af6 100644
+--- a/sushy_tools/tests/unit/emulator/controllers/test_certificate_service.py
++++ b/sushy_tools/tests/unit/emulator/controllers/test_certificate_service.py
+@@ -24,7 +24,7 @@ class CertificateServiceTestCase(test_main.EmulatorTestCase):
+ 
+         self.assertEqual(200, response.status_code)
+         self.assertIn('#CertificateService.ReplaceCertificate',
+-                      response.json['Actions'])
++                      response.json()['Actions'])
+ 
+     def test_replace_ok(self, managers_mock, vmedia_mock):
+         response = self.app.post(
+@@ -121,4 +121,4 @@ class CertificateServiceTestCase(test_main.EmulatorTestCase):
+             ['/redfish/v1/Managers/1/VirtualMedia/DVD/Certificates/cert1',
+              '/redfish/v1/Managers/2/VirtualMedia/CD/Certificates/cert2'],
+             [item['@odata.id']
+-             for item in response.json['Links']['Certificates']])
++             for item in response.json()['Links']['Certificates']])
+diff --git a/sushy_tools/tests/unit/emulator/controllers/test_virtual_media.py b/sushy_tools/tests/unit/emulator/controllers/test_virtual_media.py
+index b29232c..b4546c1 100644
+--- a/sushy_tools/tests/unit/emulator/controllers/test_virtual_media.py
++++ b/sushy_tools/tests/unit/emulator/controllers/test_virtual_media.py
+@@ -28,12 +28,12 @@ class VirtualMediaTestCase(test_main.EmulatorTestCase):
+             '/redfish/v1/Systems/%s/VirtualMedia' % self.uuid)
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('Virtual Media Services', response.json['Name'])
+-        self.assertEqual(2, response.json['Members@odata.count'])
++        self.assertEqual('Virtual Media Services', response.json()['Name'])
++        self.assertEqual(2, response.json()['Members@odata.count'])
+         self.assertEqual(
+             ['/redfish/v1/Systems/%s/VirtualMedia/CD' % self.uuid,
+              '/redfish/v1/Systems/%s/VirtualMedia/Floppy' % self.uuid],
+-            [m['@odata.id'] for m in response.json['Members']])
++            [m['@odata.id'] for m in response.json()['Members']])
+ 
+     def test_virtual_media_collection_empty(self, systems_mock, vmedia_mock):
+         vmedia_mock.return_value.get_devices.return_value = []
+@@ -42,9 +42,9 @@ class VirtualMediaTestCase(test_main.EmulatorTestCase):
+             'redfish/v1/Systems/' + self.uuid + '/VirtualMedia')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('Virtual Media Services', response.json['Name'])
+-        self.assertEqual(0, response.json['Members@odata.count'])
+-        self.assertEqual([], response.json['Members'])
++        self.assertEqual('Virtual Media Services', response.json()['Name'])
++        self.assertEqual(0, response.json()['Members@odata.count'])
++        self.assertEqual([], response.json()['Members'])
+ 
+     def test_virtual_media(self, systems_mock, vmedia_mock):
+         vmedia_mock = vmedia_mock.return_value
+@@ -57,19 +57,19 @@ class VirtualMediaTestCase(test_main.EmulatorTestCase):
+         response = self.app.get(
+             '/redfish/v1/Systems/%s/VirtualMedia/CD' % self.uuid)
+ 
+-        self.assertEqual(200, response.status_code, response.json)
+-        self.assertEqual('CD', response.json['Id'])
+-        self.assertEqual(['CD', 'DVD'], response.json['MediaTypes'])
+-        self.assertEqual('fishy.iso', response.json['Image'])
+-        self.assertEqual('image-of-a-fish', response.json['ImageName'])
+-        self.assertTrue(response.json['Inserted'])
+-        self.assertTrue(response.json['WriteProtected'])
+-        self.assertEqual('', response.json['UserName'])
+-        self.assertEqual('', response.json['Password'])
+-        self.assertFalse(response.json['VerifyCertificate'])
++        self.assertEqual(200, response.status_code, response.json())
++        self.assertEqual('CD', response.json()['Id'])
++        self.assertEqual(['CD', 'DVD'], response.json()['MediaTypes'])
++        self.assertEqual('fishy.iso', response.json()['Image'])
++        self.assertEqual('image-of-a-fish', response.json()['ImageName'])
++        self.assertTrue(response.json()['Inserted'])
++        self.assertTrue(response.json()['WriteProtected'])
++        self.assertEqual('', response.json()['UserName'])
++        self.assertEqual('', response.json()['Password'])
++        self.assertFalse(response.json()['VerifyCertificate'])
+         self.assertEqual(
+             '/redfish/v1/Systems/%s/VirtualMedia/CD/Certificates' % self.uuid,
+-            response.json['Certificates']['@odata.id'])
++            response.json()['Certificates']['@odata.id'])
+ 
+     def test_virtual_media_with_auth(self, systems_mock, vmedia_mock):
+         vmedia_mock = vmedia_mock.return_value
+@@ -83,16 +83,16 @@ class VirtualMediaTestCase(test_main.EmulatorTestCase):
+         response = self.app.get(
+             '/redfish/v1/Systems/%s/VirtualMedia/CD' % self.uuid)
+ 
+-        self.assertEqual(200, response.status_code, response.json)
+-        self.assertEqual('CD', response.json['Id'])
+-        self.assertEqual(['CD', 'DVD'], response.json['MediaTypes'])
+-        self.assertEqual('fishy.iso', response.json['Image'])
+-        self.assertEqual('image-of-a-fish', response.json['ImageName'])
+-        self.assertTrue(response.json['Inserted'])
+-        self.assertTrue(response.json['WriteProtected'])
+-        self.assertEqual('Admin', response.json['UserName'])
+-        self.assertEqual('******', response.json['Password'])
+-        self.assertFalse(response.json['VerifyCertificate'])
++        self.assertEqual(200, response.status_code, response.json())
++        self.assertEqual('CD', response.json()['Id'])
++        self.assertEqual(['CD', 'DVD'], response.json()['MediaTypes'])
++        self.assertEqual('fishy.iso', response.json()['Image'])
++        self.assertEqual('image-of-a-fish', response.json()['ImageName'])
++        self.assertTrue(response.json()['Inserted'])
++        self.assertTrue(response.json()['WriteProtected'])
++        self.assertEqual('Admin', response.json()['UserName'])
++        self.assertEqual('******', response.json()['Password'])
++        self.assertFalse(response.json()['VerifyCertificate'])
+ 
+     def test_virtual_media_not_found(self, systems_mock, vmedia_mock):
+         vmedia_mock.return_value.get_device_name.side_effect = error.NotFound
+@@ -167,14 +167,14 @@ class VirtualMediaTestCase(test_main.EmulatorTestCase):
+         response = self.app.get(
+             f'/redfish/v1/Systems/{self.uuid}/VirtualMedia/CD/Certificates')
+ 
+-        self.assertEqual(200, response.status_code, response.json)
+-        self.assertEqual(2, response.json['Members@odata.count'])
+-        for index, member in enumerate(response.json['Members']):
++        self.assertEqual(200, response.status_code, response.json())
++        self.assertEqual(2, response.json()['Members@odata.count'])
++        for index, member in enumerate(response.json()['Members']):
+             self.assertTrue(member['@odata.id'].endswith(
+                 f'/redfish/v1/Systems/{self.uuid}/VirtualMedia/CD'
+                 f'/Certificates/{index + 1}'), member['@odata.id'])
+         self.assertEqual(['PEM'],
+-                         response.json['@Redfish.SupportedCertificates'])
++                         response.json()['@Redfish.SupportedCertificates'])
+ 
+     def test_virtual_media_certificates_system_not_found(self, systems_mock,
+                                                          vmedia_mock):
+@@ -182,7 +182,7 @@ class VirtualMediaTestCase(test_main.EmulatorTestCase):
+         response = self.app.get(
+             f'/redfish/v1/Systems/{self.uuid}/VirtualMedia/CD/Certificates')
+ 
+-        self.assertEqual(404, response.status_code, response.json)
++        self.assertEqual(404, response.status_code, response.json())
+ 
+     def test_virtual_media_add_certificate(self, systems_mock, vmedia_mock):
+         vmedia_mock.return_value.add_certificate.return_value = \
+@@ -192,7 +192,7 @@ class VirtualMediaTestCase(test_main.EmulatorTestCase):
+             f'/redfish/v1/Systems/{self.uuid}/VirtualMedia/CD/Certificates',
+             json={'CertificateString': 'abcd', 'CertificateType': 'PEM'})
+ 
+-        self.assertEqual(204, response.status_code, response.data)
++        self.assertEqual(204, response.status_code, response.content)
+         self.assertIn(
+             f'/redfish/v1/Systems/{self.uuid}/VirtualMedia/CD/Certificates/9',
+             response.headers['Location'])
+@@ -203,7 +203,7 @@ class VirtualMediaTestCase(test_main.EmulatorTestCase):
+             f'/redfish/v1/Systems/{self.uuid}/VirtualMedia/CD/Certificates',
+             json={'CertificateType': 'PEM'})
+ 
+-        self.assertEqual(400, response.status_code, response.data)
++        self.assertEqual(400, response.status_code, response.content)
+ 
+     def test_virtual_media_add_certificate_bad_type(self, systems_mock,
+                                                     vmedia_mock):
+@@ -211,7 +211,7 @@ class VirtualMediaTestCase(test_main.EmulatorTestCase):
+             f'/redfish/v1/Systems/{self.uuid}/VirtualMedia/CD/Certificates',
+             json={'CertificateString': 'abcd', 'CertificateType': 'non-PEM'})
+ 
+-        self.assertEqual(400, response.status_code, response.data)
++        self.assertEqual(400, response.status_code, response.content)
+ 
+     def test_virtual_media_get_certificate(self, systems_mock, vmedia_mock):
+         vmedia_mock.return_value.list_certificates.return_value = [
+@@ -221,11 +221,11 @@ class VirtualMediaTestCase(test_main.EmulatorTestCase):
+         response = self.app.get(
+             f'/redfish/v1/Systems/{self.uuid}/VirtualMedia/CD/Certificates/2')
+ 
+-        self.assertEqual(200, response.status_code, response.json)
+-        self.assertIn('Id', response.json)
+-        self.assertEqual('2', response.json['Id'])
+-        self.assertEqual('dcba', response.json['CertificateString'])
+-        self.assertEqual('PEM', response.json['CertificateType'])
++        self.assertEqual(200, response.status_code, response.json())
++        self.assertIn('Id', response.json())
++        self.assertEqual('2', response.json()['Id'])
++        self.assertEqual('dcba', response.json()['CertificateString'])
++        self.assertEqual('PEM', response.json()['CertificateType'])
+ 
+     def test_virtual_media_get_certificate_system_not_found(self,
+                                                             systems_mock,
+@@ -234,14 +234,14 @@ class VirtualMediaTestCase(test_main.EmulatorTestCase):
+         response = self.app.get(
+             f'/redfish/v1/Systems/{self.uuid}/VirtualMedia/CD/Certificates/2')
+ 
+-        self.assertEqual(404, response.status_code, response.json)
++        self.assertEqual(404, response.status_code, response.json())
+ 
+     def test_virtual_media_delete_certificate(self, systems_mock,
+                                               vmedia_mock):
+         response = self.app.delete(
+             f'/redfish/v1/Systems/{self.uuid}/VirtualMedia/CD/Certificates/2')
+ 
+-        self.assertEqual(204, response.status_code, response.data)
++        self.assertEqual(204, response.status_code, response.content)
+         vmedia_mock.return_value.delete_certificate.assert_called_once_with(
+             self.uuid, 'CD', '2')
+ 
+@@ -252,5 +252,5 @@ class VirtualMediaTestCase(test_main.EmulatorTestCase):
+         response = self.app.delete(
+             f'/redfish/v1/Systems/{self.uuid}/VirtualMedia/CD/Certificates/2')
+ 
+-        self.assertEqual(404, response.status_code, response.json)
++        self.assertEqual(404, response.status_code, response.json())
+         vmedia_mock.return_value.delete_certificate.assert_not_called()
+diff --git a/sushy_tools/tests/unit/emulator/resources/test_update_service.py b/sushy_tools/tests/unit/emulator/resources/test_update_service.py
+index 013909f..d6dddf2 100644
+--- a/sushy_tools/tests/unit/emulator/resources/test_update_service.py
++++ b/sushy_tools/tests/unit/emulator/resources/test_update_service.py
+@@ -42,21 +42,21 @@ class UpdateServiceTestCase(test_main.EmulatorTestCase):
+         self.assertEqual(200, resp.status_code)
+ 
+         self.assertEqual('/redfish/v1/$metadata#UpdateService.UpdateService',
+-                         resp.json['@odata.context'])
+-        self.assertEqual('/redfish/v1/UpdateService', resp.json['@odata.id'])
++                         resp.json()['@odata.context'])
++        self.assertEqual('/redfish/v1/UpdateService', resp.json()['@odata.id'])
+         self.assertEqual('#UpdateService.v1_11_0.UpdateService',
+-                         resp.json['@odata.type'])
+-        self.assertEqual(actions, resp.json['Actions'])
++                         resp.json()['@odata.type'])
++        self.assertEqual(actions, resp.json()['Actions'])
+         self.assertEqual('Represents the properties for the Update Service',
+-                         resp.json['Description'])
+-        self.assertEqual(firmwareinventory, resp.json['FirmwareInventory'])
++                         resp.json()['Description'])
++        self.assertEqual(firmwareinventory, resp.json()['FirmwareInventory'])
+         self.assertEqual('/redfish/v1/UpdateService/FirmwareInventory',
+-                         resp.json['HttpPushUri'])
+-        self.assertEqual('UpdateService', resp.json['Id'])
+-        self.assertIsNone(resp.json['MaxImageSizeBytes'])
+-        self.assertEqual('Update Service', resp.json['Name'])
+-        self.assertTrue(resp.json['ServiceEnabled'])
+-        self.assertEqual(softwareinventory, resp.json['SoftwareInventory'])
++                         resp.json()['HttpPushUri'])
++        self.assertEqual('UpdateService', resp.json()['Id'])
++        self.assertIsNone(resp.json()['MaxImageSizeBytes'])
++        self.assertEqual('Update Service', resp.json()['Name'])
++        self.assertTrue(resp.json()['ServiceEnabled'])
++        self.assertEqual(softwareinventory, resp.json()['SoftwareInventory'])
+ 
+     def test_firmware_inventory_get(self):
+         resp = self.app.get('/redfish/v1/UpdateService/FirmwareInventory')
+@@ -91,8 +91,8 @@ class UpdateServiceTestCase(test_main.EmulatorTestCase):
+ 
+         resp = self.app.get('/redfish/v1/Systems/zzzz-yyyy-xxxx')
+         self.assertEqual(200, resp.status_code)
+-        self.assertEqual('zzzz-yyyy-xxxx', resp.json['Id'])
+-        self.assertEqual('1.0.0', resp.json['BiosVersion'])
++        self.assertEqual('zzzz-yyyy-xxxx', resp.json()['Id'])
++        self.assertEqual('1.0.0', resp.json()['BiosVersion'])
+         get_versions.assert_called()
+ 
+         args = {
+@@ -116,9 +116,9 @@ class UpdateServiceTestCase(test_main.EmulatorTestCase):
+         response = self.app.post('/redfish/v1/UpdateService/Actions/'
+                                  'UpdateService.SimpleUpdate', json=args)
+         self.assertEqual('Base.1.0.GeneralError',
+-                         response.json['error']['code'])
++                         response.json()['error']['code'])
+         self.assertEqual('Missing ImageURI and/or Targets.',
+-                         response.json['error']['message'])
++                         response.json()['error']['message'])
+ 
+     @test_main.patch_resource('systems')
+     def test_update_service_simpleupdate_manager(self, systems_mock):
+@@ -135,5 +135,5 @@ class UpdateServiceTestCase(test_main.EmulatorTestCase):
+                                  'UpdateService.SimpleUpdate', json=args)
+         self.assertEqual(400, response.status_code)
+         self.assertEqual('Manager is not currently a supported Target.',
+-                         response.json['error']['message'])
++                         response.json()['error']['message'])
+         set_versions.assert_not_called()
+diff --git a/sushy_tools/tests/unit/emulator/test_api_utils.py b/sushy_tools/tests/unit/emulator/test_api_utils.py
+index 032c0fa..dc8a80b 100644
+--- a/sushy_tools/tests/unit/emulator/test_api_utils.py
++++ b/sushy_tools/tests/unit/emulator/test_api_utils.py
+@@ -19,31 +19,31 @@ from sushy_tools.tests.unit.emulator import test_main
+ 
+ class InstanceDeniedTestCase(test_main.EmulatorTestCase):
+ 
+-    def setUp(self):
+-        super().setUp()
+-        ctx = main.app.app_context().__enter__()
+-        self.addCleanup(lambda: ctx.__exit__(None, None, None))
+-
+     @mock.patch.dict(main.app.config, {}, clear=True)
+     def test_instance_denied_allow_all(self):
+-        self.assertFalse(api_utils.instance_denied(identity='x'))
++        self.assertFalse(
++            api_utils.instance_denied(main.app.config, identity='x'))
+ 
+     @mock.patch.dict(
+         main.app.config, {'SUSHY_EMULATOR_ALLOWED_INSTANCES': {}})
+     def test_instance_denied_disallow_all(self):
+-        self.assertTrue(api_utils.instance_denied(identity='a'))
++        self.assertTrue(
++            api_utils.instance_denied(main.app.config, identity='a'))
+ 
+     def test_instance_denied_undefined_option(self):
+         with mock.patch.dict(main.app.config):
+             main.app.config.pop('SUSHY_EMULATOR_ALLOWED_INSTANCES', None)
+-            self.assertFalse(api_utils.instance_denied(identity='a'))
++            self.assertFalse(
++                api_utils.instance_denied(main.app.config, identity='a'))
+ 
+     @mock.patch.dict(
+         main.app.config, {'SUSHY_EMULATOR_ALLOWED_INSTANCES': {'a'}})
+     def test_instance_denied_allow_some(self):
+-        self.assertFalse(api_utils.instance_denied(identity='a'))
++        self.assertFalse(
++            api_utils.instance_denied(main.app.config, identity='a'))
+ 
+     @mock.patch.dict(
+         main.app.config, {'SUSHY_EMULATOR_ALLOWED_INSTANCES': {'a'}})
+     def test_instance_denied_disallow_some(self):
+-        self.assertTrue(api_utils.instance_denied(identity='b'))
++        self.assertTrue(
++            api_utils.instance_denied(main.app.config, identity='b'))
+diff --git a/sushy_tools/tests/unit/emulator/test_auth_basic.py b/sushy_tools/tests/unit/emulator/test_auth_basic.py
+index 5079f0c..7cd2b7e 100644
+--- a/sushy_tools/tests/unit/emulator/test_auth_basic.py
++++ b/sushy_tools/tests/unit/emulator/test_auth_basic.py
+@@ -13,6 +13,7 @@
+ #    License for the specific language governing permissions and limitations
+ #    under the License.
+ 
++import asyncio
+ import base64
+ import json
+ import os
+@@ -38,37 +39,44 @@ class TestAuthBasic(base.TestCase):
+         auth_file = self.write_auth_file(
+             'myName:$2y$05$lE3eGtyj41jZwrzS87KTqe6.'
+             'JETVCWBkc32C63UP2aYrGoYOEpbJm\n\n\n')
+-        app = mock.Mock()
+-        start_response = mock.Mock()
++        app = mock.AsyncMock()
++        send = mock.AsyncMock()
+         middleware = auth_basic.BasicAuthMiddleware(app, auth_file)
+-        env = {
+-            'HTTP_AUTHORIZATION': 'Basic bXlOYW1lOm15UGFzc3dvcmQ='
++        scope = {
++            'type': 'http',
++            'headers': [(b'authorization', b'Basic bXlOYW1lOm15UGFzc3dvcmQ=')]
+         }
+ 
+-        result = middleware(env, start_response)
+-        self.assertEqual(app.return_value, result)
+-        start_response.assert_not_called()
++        asyncio.run(middleware(scope, mock.sentinel.receive, send))
++        app.assert_awaited_once_with(
++            {'type': 'http',
++             'headers': [(b'x-user', b'myName'), (b'x-user-name', b'myName')]},
++            mock.sentinel.receive, send)
++        send.assert_not_called()
+ 
+     def test_middleware_unauthenticated(self):
+         auth_file = self.write_auth_file(
+             'myName:$2y$05$lE3eGtyj41jZwrzS87KTqe6.'
+             'JETVCWBkc32C63UP2aYrGoYOEpbJm\n\n\n')
+-        app = mock.Mock()
+-        start_response = mock.Mock()
++        app = mock.AsyncMock()
++        send = mock.AsyncMock()
+         middleware = auth_basic.BasicAuthMiddleware(app, auth_file)
+-        env = {'REQUEST_METHOD': 'GET'}
++        scope = {'type': 'http', 'method': 'GET', 'headers': []}
+ 
+-        body = middleware(env, start_response)
+-        decoded = json.loads(body[0].decode())
++        asyncio.run(middleware(scope, mock.sentinel.receive, send))
++        start, body = [call.args[0] for call in send.await_args_list]
++        decoded = json.loads(body['body'].decode())
+         self.assertEqual({'error': {'message': 'Authorization required',
+                                     'code': 401}}, decoded)
+ 
+-        start_response.assert_called_once_with(
+-            '401 Unauthorized',
+-            [('WWW-Authenticate', 'Basic realm="Baremetal API"'),
+-             ('Content-Type', 'application/json'),
+-             ('Content-Length', str(len(body[0])))]
+-        )
++        self.assertEqual(
++            {'type': 'http.response.start',
++             'status': 401,
++             'headers': [
++                 (b'www-authenticate', b'Basic realm="Baremetal API"'),
++                 (b'content-length', str(len(body['body'])).encode()),
++                 (b'content-type', b'application/json')]},
++            start)
+         app.assert_not_called()
+ 
+     def test_authenticate(self):
+diff --git a/sushy_tools/tests/unit/emulator/test_main.py b/sushy_tools/tests/unit/emulator/test_main.py
+index 5404dd7..d7d95ab 100644
+--- a/sushy_tools/tests/unit/emulator/test_main.py
++++ b/sushy_tools/tests/unit/emulator/test_main.py
+@@ -15,6 +15,7 @@ import signal
+ import tempfile
+ from unittest import mock
+ 
++from fastapi import testclient
+ from oslotest import base
+ 
+ from sushy_tools.emulator import main
+@@ -34,7 +35,7 @@ class EmulatorTestCase(base.BaseTestCase):
+     uuid = 'c7a5fdbd-cdaf-9455-926a-d65c16db1809'
+ 
+     def setUp(self):
+-        self.app = main.app.test_client()
++        self.app = testclient.TestClient(main.app, follow_redirects=False)
+ 
+         super(EmulatorTestCase, self).setUp()
+ 
+@@ -58,7 +59,7 @@ class CommonTestCase(EmulatorTestCase):
+     def test_root_resource(self):
+         response = self.app.get('/redfish/v1/')
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('RedvirtService', response.json['Id'])
++        self.assertEqual('RedvirtService', response.json()['Id'])
+ 
+     def test_root_resource_only_vmedia(self):
+         self.set_feature_set("vmedia")
+@@ -66,7 +67,7 @@ class CommonTestCase(EmulatorTestCase):
+         self.assertEqual(200, response.status_code)
+         self.assertEqual(
+             {'Id', 'Name', 'RedfishVersion', 'UUID', 'Systems', 'Managers'},
+-            {x for x in response.json if not x.startswith('@')})
++            {x for x in response.json() if not x.startswith('@')})
+ 
+     def test_root_resource_minimum(self):
+         self.set_feature_set("minimum")
+@@ -74,7 +75,7 @@ class CommonTestCase(EmulatorTestCase):
+         self.assertEqual(200, response.status_code)
+         self.assertEqual(
+             {'Id', 'Name', 'RedfishVersion', 'UUID', 'Systems'},
+-            {x for x in response.json if not x.startswith('@')})
++            {x for x in response.json() if not x.startswith('@')})
+ 
+ 
+ TEST_PASSWD = \
+@@ -92,21 +93,21 @@ class AuthenticatedTestCase(base.BaseTestCase):
+         app = main.Application()
+         app.configure(
+             extra_config={'SUSHY_EMULATOR_AUTH_FILE': self.auth_file.name})
+-        self.app = app.test_client()
++        self.app = testclient.TestClient(app)
+ 
+     def test_root_resource(self):
+         response = self.app.get('/redfish/v1/')
+         # 404 because this application does not have any routes
+-        self.assertEqual(404, response.status_code, response.data)
++        self.assertEqual(404, response.status_code, response.content)
+ 
+     def test_authenticated_resource(self):
+         response = self.app.get('/redfish/v1/Systems/',
+                                 auth=('admin', 'password'))
+-        self.assertEqual(404, response.status_code, response.data)
++        self.assertEqual(404, response.status_code, response.content)
+ 
+     def test_authentication_failed(self):
+         response = self.app.get('/redfish/v1/Systems/')
+-        self.assertEqual(401, response.status_code, response.data)
++        self.assertEqual(401, response.status_code, response.content)
+ 
+ 
+ class ChassisTestCase(EmulatorTestCase):
+@@ -117,9 +118,9 @@ class ChassisTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Chassis')
+         self.assertEqual(200, response.status_code)
+         self.assertEqual({'@odata.id': '/redfish/v1/Chassis/chassis0'},
+-                         response.json['Members'][0])
++                         response.json()['Members'][0])
+         self.assertEqual({'@odata.id': '/redfish/v1/Chassis/chassis1'},
+-                         response.json['Members'][1])
++                         response.json()['Members'][1])
+ 
+     @patch_resource('indicators')
+     @patch_resource('systems')
+@@ -138,18 +139,18 @@ class ChassisTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Chassis/xxxx-yyyy-zzzz')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('xxxx-yyyy-zzzz', response.json['Id'])
+-        self.assertEqual('xxxx-yyyy-zzzz', response.json['UUID'])
+-        self.assertEqual('Off', response.json['IndicatorLED'])
++        self.assertEqual('xxxx-yyyy-zzzz', response.json()['Id'])
++        self.assertEqual('xxxx-yyyy-zzzz', response.json()['UUID'])
++        self.assertEqual('Off', response.json()['IndicatorLED'])
+         self.assertEqual(
+             {'@odata.id': '/redfish/v1/Chassis/xxxx-yyyy-zzzz/Thermal'},
+-            response.json['Thermal'])
++            response.json()['Thermal'])
+         self.assertEqual([{'@odata.id': '/redfish/v1/Systems/sys1'}],
+-                         response.json['Links']['ComputerSystems'])
++                         response.json()['Links']['ComputerSystems'])
+         self.assertEqual([{'@odata.id': '/redfish/v1/Managers/man1'}],
+-                         response.json['Links']['ManagedBy'])
++                         response.json()['Links']['ManagedBy'])
+         self.assertEqual([{'@odata.id': '/redfish/v1/Managers/man1'}],
+-                         response.json['Links']['ManagersInChassis'])
++                         response.json()['Links']['ManagersInChassis'])
+ 
+     @patch_resource('systems')
+     @patch_resource('chassis')
+@@ -162,19 +163,19 @@ class ChassisTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Chassis/xxxx-yyyy-zzzz/Thermal')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('Thermal', response.json['Id'])
++        self.assertEqual('Thermal', response.json()['Id'])
+         self.assertEqual(
+             '/redfish/v1/Chassis/xxxx-yyyy-zzzz/Thermal#/Temperatures/0',
+-            response.json['Temperatures'][0]['@odata.id'])
++            response.json()['Temperatures'][0]['@odata.id'])
+         self.assertEqual(
+             {'@odata.id': '/redfish/v1/Systems/sys1/Processors/CPU'},
+-            response.json['Temperatures'][0]['RelatedItem'][0])
++            response.json()['Temperatures'][0]['RelatedItem'][0])
+         self.assertEqual(
+             '/redfish/v1/Chassis/xxxx-yyyy-zzzz/Thermal#/Fans/0',
+-            response.json['Fans'][0]['@odata.id'])
++            response.json()['Fans'][0]['@odata.id'])
+         self.assertEqual(
+             {'@odata.id': '/redfish/v1/Chassis/xxxx-yyyy-zzzz'},
+-            response.json['Fans'][0]['RelatedItem'][0])
++            response.json()['Fans'][0]['RelatedItem'][0])
+ 
+     @patch_resource('indicators')
+     @patch_resource('chassis')
+@@ -208,9 +209,9 @@ class ManagersTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Managers')
+         self.assertEqual(200, response.status_code)
+         self.assertEqual({'@odata.id': '/redfish/v1/Managers/bmc0'},
+-                         response.json['Members'][0])
++                         response.json()['Members'][0])
+         self.assertEqual({'@odata.id': '/redfish/v1/Managers/bmc1'},
+-                         response.json['Members'][1])
++                         response.json()['Members'][1])
+ 
+     @patch_resource('managers')
+     def test_manager_resource_get(self, managers_mock):
+@@ -229,16 +230,16 @@ class ManagersTestCase(EmulatorTestCase):
+ 
+         response = self.app.get('/redfish/v1/Managers/xxxx-yyyy-zzzz')
+ 
+-        self.assertEqual(200, response.status_code, response.json)
+-        self.assertEqual('xxxx-yyyy-zzzz', response.json['Id'])
+-        self.assertEqual('xxxx-yyyy-zzzz', response.json['UUID'])
+-        self.assertIsNone(response.json['ServiceEntryPointUUID'])
++        self.assertEqual(200, response.status_code, response.json())
++        self.assertEqual('xxxx-yyyy-zzzz', response.json()['Id'])
++        self.assertEqual('xxxx-yyyy-zzzz', response.json()['UUID'])
++        self.assertIsNone(response.json()['ServiceEntryPointUUID'])
+         self.assertEqual([{'@odata.id': '/redfish/v1/Systems/xxx'}],
+-                         response.json['Links']['ManagerForServers'])
++                         response.json()['Links']['ManagerForServers'])
+         self.assertEqual([{'@odata.id': '/redfish/v1/Chassis/chassis0'}],
+-                         response.json['Links']['ManagerForChassis'])
++                         response.json()['Links']['ManagerForChassis'])
+         self.assertEqual({'@odata.id': '/redfish/v1/Systems/xxx/VirtualMedia'},
+-                         response.json['VirtualMedia'])
++                         response.json()['VirtualMedia'])
+ 
+     @patch_resource('managers')
+     def test_manager_resource_patch_valid_json(self, managers_mock):
+@@ -262,8 +263,8 @@ class ManagersTestCase(EmulatorTestCase):
+ 
+         response = self.app.patch(
+             '/redfish/v1/Managers/xxxx-yyyy-zzzz',
+-            data='not-json',
+-            content_type='application/json')
++            content='not-json',
++            headers={'Content-Type': 'application/json'})
+ 
+         self.assertEqual(400, response.status_code)
+ 
+@@ -282,15 +283,15 @@ class ManagersTestCase(EmulatorTestCase):
+ 
+         response = self.app.get('/redfish/v1/Managers/xxxx-yyyy-zzzz')
+ 
+-        self.assertEqual(200, response.status_code, response.json)
+-        self.assertEqual('xxxx-yyyy-zzzz', response.json['Id'])
+-        self.assertEqual('xxxx-yyyy-zzzz', response.json['UUID'])
+-        self.assertNotIn('ServiceEntryPointUUID', response.json)
++        self.assertEqual(200, response.status_code, response.json())
++        self.assertEqual('xxxx-yyyy-zzzz', response.json()['Id'])
++        self.assertEqual('xxxx-yyyy-zzzz', response.json()['UUID'])
++        self.assertNotIn('ServiceEntryPointUUID', response.json())
+         self.assertEqual([{'@odata.id': '/redfish/v1/Systems/xxx'}],
+-                         response.json['Links']['ManagerForServers'])
+-        self.assertNotIn('Chassis', response.json['Links'])
++                         response.json()['Links']['ManagerForServers'])
++        self.assertNotIn('Chassis', response.json()['Links'])
+         self.assertEqual({'@odata.id': '/redfish/v1/Systems/xxx/VirtualMedia'},
+-                         response.json['VirtualMedia'])
++                         response.json()['VirtualMedia'])
+ 
+ 
+ class SystemsTestCase(EmulatorTestCase):
+@@ -302,9 +303,9 @@ class SystemsTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Systems')
+         self.assertEqual(200, response.status_code)
+         self.assertEqual({'@odata.id': '/redfish/v1/Systems/host0'},
+-                         response.json['Members'][0])
++                         response.json()['Members'][0])
+         self.assertEqual({'@odata.id': '/redfish/v1/Systems/host1'},
+-                         response.json['Members'][1])
++                         response.json()['Members'][1])
+ 
+     @patch_resource('storage')
+     @patch_resource('indicators')
+@@ -328,26 +329,26 @@ class SystemsTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Systems/xxxx-yyyy-zzzz')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('xxxx-yyyy-zzzz', response.json['Id'])
+-        self.assertEqual('zzzz-yyyy-xxxx', response.json['UUID'])
+-        self.assertEqual('On', response.json['PowerState'])
+-        self.assertEqual('Off', response.json['IndicatorLED'])
++        self.assertEqual('xxxx-yyyy-zzzz', response.json()['Id'])
++        self.assertEqual('zzzz-yyyy-xxxx', response.json()['UUID'])
++        self.assertEqual('On', response.json()['PowerState'])
++        self.assertEqual('Off', response.json()['IndicatorLED'])
+         self.assertEqual(
+-            1, response.json['MemorySummary']['TotalSystemMemoryGiB'])
+-        self.assertEqual(2, response.json['ProcessorSummary']['Count'])
++            1, response.json()['MemorySummary']['TotalSystemMemoryGiB'])
++        self.assertEqual(2, response.json()['ProcessorSummary']['Count'])
+         self.assertEqual(
+-            'Cd', response.json['Boot']['BootSourceOverrideTarget'])
++            'Cd', response.json()['Boot']['BootSourceOverrideTarget'])
+         self.assertEqual(
+-            'Legacy', response.json['Boot']['BootSourceOverrideMode'])
++            'Legacy', response.json()['Boot']['BootSourceOverrideMode'])
+         self.assertEqual(
+             [{'@odata.id': '/redfish/v1/Managers/aaaa-bbbb-cccc'}],
+-            response.json['Links']['ManagedBy'])
++            response.json()['Links']['ManagedBy'])
+         self.assertEqual(
+             [{'@odata.id': '/redfish/v1/Chassis/chassis0'}],
+-            response.json['Links']['Chassis'])
++            response.json()['Links']['Chassis'])
+         self.assertEqual(
+             {'@odata.id': '/redfish/v1/Systems/xxxx-yyyy-zzzz/VirtualMedia'},
+-            response.json['VirtualMedia'])
++            response.json()['VirtualMedia'])
+ 
+     @patch_resource('indicators')
+     @patch_resource('chassis')
+@@ -367,25 +368,25 @@ class SystemsTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Systems/xxxx-yyyy-zzzz')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('xxxx-yyyy-zzzz', response.json['Id'])
+-        self.assertEqual('zzzz-yyyy-xxxx', response.json['UUID'])
+-        self.assertEqual('On', response.json['PowerState'])
+-        self.assertNotIn('IndicatorLED', response.json)
+-        self.assertNotIn('MemorySummary', response.json)
+-        self.assertNotIn('ProcessorSummary', response.json)
+-        self.assertNotIn('BiosVersion', response.json)
+-        self.assertNotIn('Bios', response.json)
++        self.assertEqual('xxxx-yyyy-zzzz', response.json()['Id'])
++        self.assertEqual('zzzz-yyyy-xxxx', response.json()['UUID'])
++        self.assertEqual('On', response.json()['PowerState'])
++        self.assertNotIn('IndicatorLED', response.json())
++        self.assertNotIn('MemorySummary', response.json())
++        self.assertNotIn('ProcessorSummary', response.json())
++        self.assertNotIn('BiosVersion', response.json())
++        self.assertNotIn('Bios', response.json())
+         self.assertEqual(
+-            'Cd', response.json['Boot']['BootSourceOverrideTarget'])
++            'Cd', response.json()['Boot']['BootSourceOverrideTarget'])
+         self.assertEqual(
+-            'Legacy', response.json['Boot']['BootSourceOverrideMode'])
++            'Legacy', response.json()['Boot']['BootSourceOverrideMode'])
+         self.assertEqual(
+             [{'@odata.id': '/redfish/v1/Managers/aaaa-bbbb-cccc'}],
+-            response.json['Links']['ManagedBy'])
+-        self.assertNotIn('Chassis', response.json['Links'])
++            response.json()['Links']['ManagedBy'])
++        self.assertNotIn('Chassis', response.json()['Links'])
+         self.assertEqual(
+             {'@odata.id': '/redfish/v1/Systems/xxxx-yyyy-zzzz/VirtualMedia'},
+-            response.json['VirtualMedia'])
++            response.json()['VirtualMedia'])
+ 
+     @patch_resource('indicators')
+     @patch_resource('chassis')
+@@ -405,21 +406,21 @@ class SystemsTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Systems/xxxx-yyyy-zzzz')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('xxxx-yyyy-zzzz', response.json['Id'])
+-        self.assertEqual('zzzz-yyyy-xxxx', response.json['UUID'])
+-        self.assertEqual('On', response.json['PowerState'])
+-        self.assertNotIn('IndicatorLED', response.json)
+-        self.assertNotIn('MemorySummary', response.json)
+-        self.assertNotIn('ProcessorSummary', response.json)
+-        self.assertNotIn('BiosVersion', response.json)
+-        self.assertNotIn('Bios', response.json)
++        self.assertEqual('xxxx-yyyy-zzzz', response.json()['Id'])
++        self.assertEqual('zzzz-yyyy-xxxx', response.json()['UUID'])
++        self.assertEqual('On', response.json()['PowerState'])
++        self.assertNotIn('IndicatorLED', response.json())
++        self.assertNotIn('MemorySummary', response.json())
++        self.assertNotIn('ProcessorSummary', response.json())
++        self.assertNotIn('BiosVersion', response.json())
++        self.assertNotIn('Bios', response.json())
+         self.assertEqual(
+-            'Cd', response.json['Boot']['BootSourceOverrideTarget'])
++            'Cd', response.json()['Boot']['BootSourceOverrideTarget'])
+         self.assertEqual(
+-            'Legacy', response.json['Boot']['BootSourceOverrideMode'])
+-        self.assertNotIn('ManagedBy', response.json['Links'])
+-        self.assertNotIn('Chassis', response.json['Links'])
+-        self.assertNotIn('VirtualMedia', response.json)
++            'Legacy', response.json()['Boot']['BootSourceOverrideMode'])
++        self.assertNotIn('ManagedBy', response.json()['Links'])
++        self.assertNotIn('Chassis', response.json()['Links'])
++        self.assertNotIn('VirtualMedia', response.json())
+ 
+     @patch_resource('systems')
+     def test_system_resource_patch(self, systems_mock):
+@@ -618,9 +619,9 @@ class SystemsTestCase(EmulatorTestCase):
+ 
+     @patch_resource('systems')
+     def test_system_reset_action_fail(self, systems_mock):
+-        self.app.application.config['SUSHY_EMULATOR_DISABLE_POWER_OFF'] = True
++        main.app.config['SUSHY_EMULATOR_DISABLE_POWER_OFF'] = True
+         self.addCleanup(
+-            self.app.application.config.__setitem__,
++            main.app.config.__setitem__,
+             'SUSHY_EMULATOR_DISABLE_POWER_OFF', False)
+ 
+         for reset_type in ('ForceOff', 'GracefulShutdown'):
+@@ -677,10 +678,10 @@ class BiosTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Systems/' + self.uuid + '/BIOS')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('BIOS', response.json['Id'])
++        self.assertEqual('BIOS', response.json()['Id'])
+         self.assertEqual({"attribute 1": "value 1",
+                           "attribute 2": "value 2"},
+-                         response.json['Attributes'])
++                         response.json()['Attributes'])
+ 
+     def test_get_bios_settings_pending(self, systems_mock):
+         systems_mock.return_value.get_pending_bios.return_value = {
+@@ -690,10 +691,10 @@ class BiosTestCase(EmulatorTestCase):
+             '/redfish/v1/Systems/' + self.uuid + '/BIOS/Settings')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('Settings', response.json['Id'])
++        self.assertEqual('Settings', response.json()['Id'])
+         self.assertEqual(
+             {"attribute 1": "value 1"},
+-            response.json['Attributes'])
++            response.json()['Attributes'])
+ 
+     def test_get_bios_settings_empty(self, systems_mock):
+         systems_mock.return_value.get_pending_bios.return_value = {}
+@@ -701,8 +702,8 @@ class BiosTestCase(EmulatorTestCase):
+             '/redfish/v1/Systems/' + self.uuid + '/BIOS/Settings')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('Settings', response.json['Id'])
+-        self.assertEqual({}, response.json['Attributes'])
++        self.assertEqual('Settings', response.json()['Id'])
++        self.assertEqual({}, response.json()['Attributes'])
+ 
+     def test_bios_settings_patch(self, systems_mock):
+         data = {'Attributes': {'key': 'value'}}
+@@ -732,7 +733,7 @@ class BiosTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Systems/' + self.uuid + '/BIOS')
+ 
+         self.assertEqual(200, response.status_code)
+-        attrs = response.json['Attributes']
++        attrs = response.json()['Attributes']
+         self.assertIs(True, attrs['QuietBoot'])
+         self.assertEqual(10, attrs['NumCores'])
+         self.assertIsInstance(attrs['NumCores'], int)
+@@ -747,7 +748,7 @@ class BiosTestCase(EmulatorTestCase):
+             '/redfish/v1/Systems/' + self.uuid + '/BIOS/Settings')
+ 
+         self.assertEqual(200, response.status_code)
+-        attrs = response.json['Attributes']
++        attrs = response.json()['Attributes']
+         self.assertIs(False, attrs['QuietBoot'])
+         self.assertEqual(15, attrs['NumCores'])
+         self.assertIsInstance(attrs['NumCores'], int)
+@@ -794,10 +795,10 @@ class ConditionalResourceAdvertisingTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Systems/xxxx-yyyy-zzzz')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertIn('Bios', response.json)
++        self.assertIn('Bios', response.json())
+         self.assertEqual(
+             '/redfish/v1/Systems/xxxx-yyyy-zzzz/BIOS',
+-            response.json['Bios']['@odata.id'])
++            response.json()['Bios']['@odata.id'])
+ 
+     def test_bios_not_advertised_when_not_supported(
+             self, systems_mock, managers_mock, chassis_mock, indicators_mock,
+@@ -822,7 +823,7 @@ class ConditionalResourceAdvertisingTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Systems/xxxx-yyyy-zzzz')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertNotIn('Bios', response.json)
++        self.assertNotIn('Bios', response.json())
+ 
+     def test_processors_advertised_when_supported(
+             self, systems_mock, managers_mock, chassis_mock, indicators_mock,
+@@ -847,10 +848,10 @@ class ConditionalResourceAdvertisingTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Systems/xxxx-yyyy-zzzz')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertIn('Processors', response.json)
++        self.assertIn('Processors', response.json())
+         self.assertEqual(
+             '/redfish/v1/Systems/xxxx-yyyy-zzzz/Processors',
+-            response.json['Processors']['@odata.id'])
++            response.json()['Processors']['@odata.id'])
+ 
+     def test_processors_not_advertised_when_not_supported(
+             self, systems_mock, managers_mock, chassis_mock, indicators_mock,
+@@ -875,7 +876,7 @@ class ConditionalResourceAdvertisingTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Systems/xxxx-yyyy-zzzz')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertNotIn('Processors', response.json)
++        self.assertNotIn('Processors', response.json())
+ 
+     def test_simple_storage_advertised_when_supported(
+             self, systems_mock, managers_mock, chassis_mock, indicators_mock,
+@@ -900,10 +901,10 @@ class ConditionalResourceAdvertisingTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Systems/xxxx-yyyy-zzzz')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertIn('SimpleStorage', response.json)
++        self.assertIn('SimpleStorage', response.json())
+         self.assertEqual(
+             '/redfish/v1/Systems/xxxx-yyyy-zzzz/SimpleStorage',
+-            response.json['SimpleStorage']['@odata.id'])
++            response.json()['SimpleStorage']['@odata.id'])
+ 
+     def test_simple_storage_not_advertised_when_not_supported(
+             self, systems_mock, managers_mock, chassis_mock, indicators_mock,
+@@ -928,7 +929,7 @@ class ConditionalResourceAdvertisingTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Systems/xxxx-yyyy-zzzz')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertNotIn('SimpleStorage', response.json)
++        self.assertNotIn('SimpleStorage', response.json())
+ 
+     def test_storage_advertised_when_supported(
+             self, systems_mock, managers_mock, chassis_mock, indicators_mock,
+@@ -956,7 +957,7 @@ class ConditionalResourceAdvertisingTestCase(EmulatorTestCase):
+         self.assertEqual(200, response.status_code)
+         self.assertEqual(
+             '/redfish/v1/Systems/xxxx-yyyy-zzzz/Storage',
+-            response.json['Storage']['@odata.id'])
++            response.json()['Storage']['@odata.id'])
+ 
+     def test_storage_not_advertised_when_not_supported(
+             self, systems_mock, managers_mock, chassis_mock, indicators_mock,
+@@ -983,7 +984,7 @@ class ConditionalResourceAdvertisingTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Systems/xxxx-yyyy-zzzz')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertNotIn('Storage', response.json)
++        self.assertNotIn('Storage', response.json())
+ 
+ 
+ @patch_resource('systems')
+@@ -998,13 +999,13 @@ class EthernetInterfacesTestCase(EmulatorTestCase):
+ 
+         self.assertEqual(200, response.status_code)
+         self.assertEqual('Ethernet Interface Collection',
+-                         response.json['Name'])
+-        self.assertEqual(2, response.json['Members@odata.count'])
++                         response.json()['Name'])
++        self.assertEqual(2, response.json()['Members@odata.count'])
+         self.assertEqual(['/redfish/v1/Systems/%s/EthernetInterfaces/nic1'
+                           % self.uuid,
+                           '/redfish/v1/Systems/%s/EthernetInterfaces/nic2'
+                           % self.uuid],
+-                         [m['@odata.id'] for m in response.json['Members']])
++                         [m['@odata.id'] for m in response.json()['Members']])
+ 
+     def test_ethernet_interfaces_collection_empty(self, systems_mock):
+         systems_mock.return_value.get_nics.return_value = []
+@@ -1013,9 +1014,9 @@ class EthernetInterfacesTestCase(EmulatorTestCase):
+ 
+         self.assertEqual(200, response.status_code)
+         self.assertEqual('Ethernet Interface Collection',
+-                         response.json['Name'])
+-        self.assertEqual(0, response.json['Members@odata.count'])
+-        self.assertEqual([], response.json['Members'])
++                         response.json()['Name'])
++        self.assertEqual(0, response.json()['Members@odata.count'])
++        self.assertEqual([], response.json()['Members'])
+ 
+     def test_ethernet_interface(self, systems_mock):
+         systems_mock.return_value.get_nics.return_value = [
+@@ -1025,15 +1026,15 @@ class EthernetInterfacesTestCase(EmulatorTestCase):
+                                 'nic2' % self.uuid)
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('nic2', response.json['Id'])
+-        self.assertEqual('VNIC nic2', response.json['Name'])
++        self.assertEqual('nic2', response.json()['Id'])
++        self.assertEqual('VNIC nic2', response.json()['Name'])
+         self.assertEqual('00:11:22:33:44:55',
+-                         response.json['PermanentMACAddress'])
++                         response.json()['PermanentMACAddress'])
+         self.assertEqual('00:11:22:33:44:55',
+-                         response.json['MACAddress'])
++                         response.json()['MACAddress'])
+         self.assertEqual('/redfish/v1/Systems/%s/EthernetInterfaces/nic2'
+                          % self.uuid,
+-                         response.json['@odata.id'])
++                         response.json()['@odata.id'])
+ 
+     def test_ethernet_interface_not_found(self, systems_mock):
+         systems_mock.return_value.get_nics.return_value = [
+@@ -1056,12 +1057,12 @@ class SecureBootTestCase(EmulatorTestCase):
+ 
+         self.assertEqual(200, response.status_code)
+         self.assertEqual('UEFI Secure Boot',
+-                         response.json['Name'])
+-        self.assertTrue(response.json['SecureBootEnable'])
++                         response.json()['Name'])
++        self.assertTrue(response.json()['SecureBootEnable'])
+ 
+         systems_mock.get_secure_boot.return_value = False
+         response = self.app.get('redfish/v1/Systems/%s/SecureBoot' % self.uuid)
+-        self.assertFalse(response.json['SecureBootEnable'])
++        self.assertFalse(response.json()['SecureBootEnable'])
+ 
+     def test_secure_boot_patch_on(self, systems_mock):
+         systems_mock = systems_mock.return_value
+@@ -1120,13 +1121,13 @@ class StorageTestCase(EmulatorTestCase):
+ 
+         self.assertEqual(200, response.status_code)
+         self.assertEqual('Simple Storage Collection',
+-                         response.json['Name'])
+-        self.assertEqual(2, response.json['Members@odata.count'])
++                         response.json()['Name'])
++        self.assertEqual(2, response.json()['Members@odata.count'])
+         self.assertEqual({'/redfish/v1/Systems/%s/SimpleStorage/virtio'
+                           % self.uuid,
+                           '/redfish/v1/Systems/%s/SimpleStorage/ide'
+                           % self.uuid},
+-                         {m['@odata.id'] for m in response.json['Members']})
++                         {m['@odata.id'] for m in response.json()['Members']})
+ 
+     def test_simple_storage_collection_empty(self, systems_mock):
+         systems_mock = systems_mock.return_value
+@@ -1136,9 +1137,9 @@ class StorageTestCase(EmulatorTestCase):
+ 
+         self.assertEqual(200, response.status_code)
+         self.assertEqual('Simple Storage Collection',
+-                         response.json['Name'])
+-        self.assertEqual(0, response.json['Members@odata.count'])
+-        self.assertEqual([], response.json['Members'])
++                         response.json()['Name'])
++        self.assertEqual(0, response.json()['Members@odata.count'])
++        self.assertEqual([], response.json()['Members'])
+ 
+     def test_simple_storage(self, systems_mock):
+         systems_mock = systems_mock.return_value
+@@ -1176,15 +1177,17 @@ class StorageTestCase(EmulatorTestCase):
+                                 % self.uuid)
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('virtio', response.json['Id'])
+-        self.assertEqual('virtio Controller', response.json['Name'])
+-        self.assertEqual('testVM1.img', response.json['Devices'][0]['Name'])
+-        self.assertEqual(100000, response.json['Devices'][0]['CapacityBytes'])
+-        self.assertEqual('sdb1', response.json['Devices'][1]['Name'])
+-        self.assertEqual(150000, response.json['Devices'][1]['CapacityBytes'])
++        self.assertEqual('virtio', response.json()['Id'])
++        self.assertEqual('virtio Controller', response.json()['Name'])
++        self.assertEqual('testVM1.img', response.json()['Devices'][0]['Name'])
++        self.assertEqual(100000,
++                         response.json()['Devices'][0]['CapacityBytes'])
++        self.assertEqual('sdb1', response.json()['Devices'][1]['Name'])
++        self.assertEqual(150000,
++                         response.json()['Devices'][1]['CapacityBytes'])
+         self.assertEqual('/redfish/v1/Systems/%s/SimpleStorage/virtio'
+                          % self.uuid,
+-                         response.json['@odata.id'])
++                         response.json()['@odata.id'])
+ 
+     def test_simple_storage_not_found(self, systems_mock):
+         systems_mock = systems_mock.return_value
+@@ -1242,7 +1245,7 @@ class StorageTestCase(EmulatorTestCase):
+         self.assertEqual(200, response.status_code)
+         self.assertEqual({'@odata.id':
+                           '/redfish/v1/Systems/vbmc-node/Storage/1'},
+-                         response.json['Members'][0])
++                         response.json()['Members'][0])
+ 
+     @patch_resource('storage')
+     def test_storage_resource_get(self, storage_mock, systems_mock):
+@@ -1262,9 +1265,9 @@ class StorageTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Systems/vbmc-node/Storage/1')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('1', response.json['Id'])
+-        self.assertEqual('Local Storage Controller', response.json['Name'])
+-        stg_ctl = response.json['StorageControllers'][0]
++        self.assertEqual('1', response.json()['Id'])
++        self.assertEqual('Local Storage Controller', response.json()['Name'])
++        stg_ctl = response.json()['StorageControllers'][0]
+         self.assertEqual("0", stg_ctl['MemberId'])
+         self.assertEqual("Contoso Integrated RAID", stg_ctl['Name'])
+         self.assertEqual(12, stg_ctl['SpeedGbps'])
+@@ -1283,10 +1286,10 @@ class StorageTestCase(EmulatorTestCase):
+                                 '/Drives/32ADF365C6C1B7BD')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('32ADF365C6C1B7BD', response.json['Id'])
+-        self.assertEqual('Drive Sample', response.json['Name'])
+-        self.assertEqual(899527000000, response.json['CapacityBytes'])
+-        self.assertEqual('SAS', response.json['Protocol'])
++        self.assertEqual('32ADF365C6C1B7BD', response.json()['Id'])
++        self.assertEqual('Drive Sample', response.json()['Name'])
++        self.assertEqual(899527000000, response.json()['CapacityBytes'])
++        self.assertEqual('SAS', response.json()['Protocol'])
+ 
+     @patch_resource('volumes')
+     def test_volume_collection_get(self, volumes_mock, systems_mock):
+@@ -1308,7 +1311,7 @@ class StorageTestCase(EmulatorTestCase):
+         self.assertEqual(200, response.status_code)
+         self.assertEqual({'@odata.id':
+                           '/redfish/v1/Systems/vmc-node/Storage/1/Volumes/1'},
+-                         response.json['Members'][0])
++                         response.json()['Members'][0])
+ 
+     @patch_resource('volumes')
+     def test_create_volume_post(self, volumes_mock, systems_mock):
+@@ -1345,10 +1348,10 @@ class StorageTestCase(EmulatorTestCase):
+                                 'Volumes/1')
+ 
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('1', response.json['Id'])
+-        self.assertEqual('Sample Volume 1', response.json['Name'])
+-        self.assertEqual('Mirrored', response.json['VolumeType'])
+-        self.assertEqual(23748, response.json['CapacityBytes'])
++        self.assertEqual('1', response.json()['Id'])
++        self.assertEqual('Sample Volume 1', response.json()['Name'])
++        self.assertEqual('Mirrored', response.json()['VolumeType'])
++        self.assertEqual(23748, response.json()['CapacityBytes'])
+ 
+ 
+ class RegistryTestCase(EmulatorTestCase):
+@@ -1356,47 +1359,48 @@ class RegistryTestCase(EmulatorTestCase):
+     def test_registry_file_collection(self):
+         response = self.app.get('/redfish/v1/Registries')
+         self.assertEqual(200, response.status_code)
+-        self.assertEqual('/redfish/v1/Registries', response.json['@odata.id'])
++        self.assertEqual('/redfish/v1/Registries',
++                         response.json()['@odata.id'])
+         self.assertEqual(
+             {'@odata.id': '/redfish/v1/Registries/Messages'},
+-            response.json['Members'][0])
++            response.json()['Members'][0])
+         self.assertEqual(
+             {'@odata.id':
+                 '/redfish/v1/Registries/BiosAttributeRegistry.v1_0_0'},
+-            response.json['Members'][1])
++            response.json()['Members'][1])
+ 
+     def test_bios_attribute_registry_file(self):
+         response = self.app.get(
+             '/redfish/v1/Registries/BiosAttributeRegistry.v1_0_0')
+         self.assertEqual(200, response.status_code)
+         self.assertEqual('/redfish/v1/Registries/BiosAttributeRegistry.v1_0_0',
+-                         response.json['@odata.id'])
++                         response.json()['@odata.id'])
+         self.assertEqual(
+             {'Language': 'en',
+              'Uri': '/redfish/v1/Systems/Bios/BiosRegistry'},
+-            response.json['Location'][0])
++            response.json()['Location'][0])
+ 
+     def test_message_registry_file(self):
+         response = self.app.get(
+             '/redfish/v1/Registries/Messages')
+         self.assertEqual(200, response.status_code)
+         self.assertEqual('/redfish/v1/Registries/Messages',
+-                         response.json['@odata.id'])
++                         response.json()['@odata.id'])
+         self.assertEqual({'Language': 'En',
+                           'Uri': '/redfish/v1/Registries/Messages/Registry'},
+-                         response.json['Location'][0])
++                         response.json()['Location'][0])
+ 
+     def test_bios_registry(self):
+         response = self.app.get(
+             '/redfish/v1/Systems/Bios/BiosRegistry')
+         self.assertEqual(200, response.status_code)
+         self.assertEqual('/redfish/v1/Systems/Bios/BiosRegistry',
+-                         response.json['@odata.id'])
++                         response.json()['@odata.id'])
+         self.assertEqual('BIOS Attribute Registry',
+-                         response.json['Name'])
++                         response.json()['Name'])
+         self.assertEqual('BiosAttributeRegistryP89.v1_0_0',
+-                         response.json['Id'])
+-        entries = response.json['RegistryEntries']
++                         response.json()['Id'])
++        entries = response.json()['RegistryEntries']
+         self.assertEqual(len(entries['Attributes']), 10)
+         self.assertEqual({'AttributeName': 'ProcTurboMode',
+                           'CurrentValue': None,
+@@ -1421,10 +1425,10 @@ class RegistryTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/Registries/Messages/Registry')
+         self.assertEqual(200, response.status_code)
+         self.assertEqual('/redfish/v1/Registries/Messages/Registry',
+-                         response.json['@odata.id'])
+-        self.assertEqual('Message Registry', response.json['Name'])
+-        self.assertEqual('1.1.1', response.json['Id'])
+-        messages = response.json['Messages']
++                         response.json()['@odata.id'])
++        self.assertEqual('Message Registry', response.json()['Name'])
++        self.assertEqual('1.1.1', response.json()['Id'])
++        messages = response.json()['Messages']
+         self.assertEqual({"Description": "The command was successful.",
+                           "Message": "The command was successful",
+                           "Severity": "Informational",
+@@ -1439,17 +1443,17 @@ class TaskServiceTestCase(EmulatorTestCase):
+         response = self.app.get('/redfish/v1/TaskService')
+         self.assertEqual(200, response.status_code)
+         self.assertEqual('/redfish/v1/TaskService',
+-                         response.json['@odata.id'])
+-        self.assertEqual('Tasks Service', response.json['Name'])
+-        self.assertEqual(True, response.json['ServiceEnabled'])
++                         response.json()['@odata.id'])
++        self.assertEqual('Tasks Service', response.json()['Name'])
++        self.assertEqual(True, response.json()['ServiceEnabled'])
+ 
+     def test_task_service_task(self):
+         response = self.app.get('/redfish/v1/TaskService/Tasks/42')
+         self.assertEqual(200, response.status_code)
+         self.assertEqual('/redfish/v1/TaskService/Tasks/42',
+-                         response.json['@odata.id'])
+-        self.assertEqual('Task 42', response.json['Name'])
+-        self.assertEqual('Completed', response.json['TaskState'])
++                         response.json()['@odata.id'])
++        self.assertEqual('Task 42', response.json()['Name'])
++        self.assertEqual('Completed', response.json()['TaskState'])
+ 
+ 
+ class ZombieCleanupTestCase(base.BaseTestCase):
+@@ -1553,15 +1557,17 @@ class ZombieCleanupTestCase(base.BaseTestCase):
+         with mock.patch('sushy_tools.emulator.main.parse_args') as mock_parse:
+             mock_parse.return_value = mock_args
+ 
+-            # Mock app configuration to avoid actual Flask app setup
+-            with mock.patch('sushy_tools.emulator.main.app') as mock_app:
++            # Mock app configuration to avoid actually serving the app
++            with mock.patch('sushy_tools.emulator.main.app') as mock_app, \
++                    mock.patch.object(main.uvicorn, 'run') as mock_run:
+                 mock_app.configure = mock.Mock()
+                 mock_app.config = {}
+-                mock_app.run = mock.Mock()
+ 
+                 # Call main function
+                 main.main()
+ 
++            mock_run.assert_called_once()
++
+         # Verify signal.signal was called with SIGCHLD and cleanup function
+         mock_signal.assert_called_with(signal.SIGCHLD, main.cleanup_zombies)
+ 
+diff --git a/sushy_tools/tests/unit/emulator/test_wire_contract.py b/sushy_tools/tests/unit/emulator/test_wire_contract.py
+new file mode 100644
+index 0000000..051c721
+--- /dev/null
++++ b/sushy_tools/tests/unit/emulator/test_wire_contract.py
+@@ -0,0 +1,178 @@
++#    Licensed under the Apache License, Version 2.0 (the "License"); you may
++#    not use this file except in compliance with the License. You may obtain
++#    a copy of the License at
++#
++#         http://www.apache.org/licenses/LICENSE-2.0
++#
++#    Unless required by applicable law or agreed to in writing, software
++#    distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
++#    WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
++#    License for the specific language governing permissions and limitations
++#    under the License.
++
++from unittest import mock
++
++from fastapi import exceptions as fastapi_exc
++from fastapi import routing
++from starlette import exceptions as starlette_exc
++
++from sushy_tools.emulator.controllers import certificate_service as certctl
++from sushy_tools.emulator.controllers import update_service as usctl
++from sushy_tools.emulator.controllers import virtual_media as vmctl
++from sushy_tools.emulator import main
++from sushy_tools import error
++from sushy_tools.tests.unit.emulator import test_main
++
++
++NOT_FOUND = ('404 Not Found: The requested URL was not found on the server. '
++             'If you entered the URL manually please check your spelling and '
++             'try again.')
++NOT_ALLOWED = ('405 Method Not Allowed: The method is not allowed for the '
++               'requested URL.')
++BAD_JSON = ('400 Bad Request: The browser (or proxy) sent a request that this '
++            'server could not understand.')
++NOT_JSON = ("415 Unsupported Media Type: Did not attempt to load JSON data "
++            "because the request Content-Type was not 'application/json'.")
++
++
++class WireContractTestCase(test_main.EmulatorTestCase):
++    """The responses of the Flask release that FastAPI would answer otherwise
++
++    Each test names the FastAPI default it keeps off the wire.
++    """
++
++    def assertErrorDocument(self, response, status_code, message):
++        self.assertEqual(status_code, response.status_code)
++        self.assertEqual('application/json',
++                         response.headers['content-type'])
++        self.assertNotIn('detail', response.json())
++        self.assertEqual(message, response.json()['error']['message'])
++        self.assertEqual('Base.1.0.GeneralError',
++                         response.json()['error']['code'])
++
++    def test_unknown_url_is_not_a_detail_document(self):
++        response = self.app.get('/redfish/v1/nope')
++
++        self.assertErrorDocument(response, 404, NOT_FOUND)
++
++    def test_unsupported_method_is_not_a_detail_document(self):
++        response = self.app.delete('/redfish/v1/Chassis')
++
++        self.assertErrorDocument(response, 405, NOT_ALLOWED)
++
++    def test_unsupported_method_has_no_allow_header(self):
++        # The Flask error handler built a new response, without Werkzeug's.
++        response = self.app.delete('/redfish/v1/Chassis')
++
++        self.assertEqual(405, response.status_code)
++        self.assertNotIn('allow', response.headers)
++
++    @mock.patch.dict(main.app.config,
++                     {'SUSHY_EMULATOR_ALLOWED_INSTANCES': {'allowed'}})
++    def test_denied_instance_keeps_the_500_of_the_flask_release(self):
++        # ensure_instance_access has always hit the error logging helper.
++        response = self.app.get('/redfish/v1/Systems/denied')
++
++        self.assertErrorDocument(
++            response, 500, "'function' object has no attribute 'NotFound'")
++
++    def test_routes_declare_nothing_fastapi_would_validate(self):
++        for routes in (main.app.routes, certctl.certificate_service.routes,
++                       vmctl.virtual_media.routes,
++                       usctl.update_service.routes):
++            for route in routes:
++                if isinstance(route, routing.APIRoute):
++                    dependant = route.dependant
++                    self.assertEqual(
++                        [], dependant.body_params + dependant.query_params
++                        + dependant.header_params + dependant.cookie_params,
++                        route.path)
++
++    def test_trailing_slash_forms_do_not_redirect(self):
++        for url in ('/redfish/v1', '/redfish/v1/',
++                    '/redfish/v1/CertificateService',
++                    '/redfish/v1/CertificateService/',
++                    '/redfish/v1/UpdateService',
++                    '/redfish/v1/UpdateService/'):
++            response = self.app.get(url)
++
++            self.assertEqual(200, response.status_code, url)
++            self.assertNotIn('location', response.headers)
++
++    def test_missing_slash_with_wrong_method_is_not_found(self):
++        response = self.app.post('/redfish/v1')
++
++        self.assertErrorDocument(response, 404, NOT_FOUND)
++
++    @test_main.patch_resource('chassis')
++    def test_invalid_json_body_is_not_a_validation_error(self, chassis_mock):
++        response = self.app.patch(
++            '/redfish/v1/Chassis/xxxx-yyyy-zzzz', content='not-json',
++            headers={'Content-Type': 'application/json'})
++
++        self.assertErrorDocument(response, 400, BAD_JSON)
++
++    @test_main.patch_resource('chassis')
++    def test_undeclared_json_body_is_not_a_validation_error(self,
++                                                            chassis_mock):
++        response = self.app.patch(
++            '/redfish/v1/Chassis/xxxx-yyyy-zzzz', content='{}',
++            headers={'Content-Type': 'text/plain'})
++
++        self.assertErrorDocument(response, 415, NOT_JSON)
++
++    @test_main.patch_resource('chassis')
++    def test_missing_body_is_not_a_validation_error(self, chassis_mock):
++        response = self.app.patch('/redfish/v1/Chassis/xxxx-yyyy-zzzz')
++
++        self.assertErrorDocument(response, 415, NOT_JSON)
++
++    @test_main.patch_resource('chassis')
++    def test_alias_redirects_with_flask_page(self, chassis_mock):
++        chassis_mock.return_value.uuid.side_effect = (
++            error.AliasAccessError('real-uuid'))
++
++        response = self.app.get('/redfish/v1/Chassis/alias')
++
++        self.assertEqual(307, response.status_code)
++        self.assertEqual('/redfish/v1/Chassis/real-uuid',
++                         response.headers['location'])
++        self.assertEqual('text/html; charset=utf-8',
++                         response.headers['content-type'])
++        self.assertIn(b'<title>Redirecting...</title>', response.content)
++
++    def test_generated_documentation_routes_do_not_exist(self):
++        for url in ('/docs', '/redoc', '/openapi.json'):
++            self.assertErrorDocument(self.app.get(url), 404, NOT_FOUND)
++
++    def test_exception_handlers_render_error_document(self):
++        for exc_class in (starlette_exc.HTTPException,
++                          fastapi_exc.RequestValidationError, Exception):
++            self.assertIs(main.all_exception_handler,
++                          main.app.exception_handlers[exc_class])
++
++    def test_get_route_answers_head_without_a_body(self):
++        response = self.app.head('/redfish/v1/')
++
++        self.assertEqual(200, response.status_code)
++        self.assertEqual(b'', response.content)
++
++    def test_options_lists_the_methods_of_the_url(self):
++        response = self.app.options('/redfish/v1/Chassis/xxxx-yyyy-zzzz')
++
++        self.assertEqual(200, response.status_code)
++        self.assertEqual(b'', response.content)
++        self.assertEqual('GET, HEAD, OPTIONS, PATCH',
++                         response.headers['allow'])
++
++    def test_repeated_slashes_redirect_to_the_merged_url(self):
++        response = self.app.get('/redfish//v1/Registries')
++
++        self.assertEqual(308, response.status_code)
++        self.assertEqual('http://testserver/redfish/v1/Registries',
++                         response.headers['location'])
++
++    def test_repeated_slashes_with_wrong_method_are_not_allowed(self):
++        response = self.app.delete('/redfish//v1/Registries')
++
++        self.assertErrorDocument(response, 405, NOT_ALLOWED)
+diff --git a/test-requirements.txt b/test-requirements.txt
+index 9c7d301..1a733f9 100644
+--- a/test-requirements.txt
++++ b/test-requirements.txt
+@@ -11,3 +11,4 @@ oslotest>=3.2.0 # Apache-2.0
+ stestr>=1.0.0 # Apache-2.0
+ testtools>=2.2.0 # MIT
+ munch>=2.1.0 # MIT
++httpx>=0.23.0 # BSD

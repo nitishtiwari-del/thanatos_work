@@ -1,0 +1,98 @@
+
+== QC static :: 31962208-e598-597f-b626-afe2bba525d8 ==
+[WARN] QC-09: rewardkit is version-pinned but not hash-locked
+       pin its full dependency closure with hashes (uv pip compile --generate-hashes; pip --require-hashes)
+[WARN] QC-11: the agent trajectory is judge input (rewardkit atif-trajectory), not a reward source
+       tests/test.sh:54: if [ -s /logs/agent/trajectory.json ]; then
+       tests/test.sh:55: cp /logs/agent/trajectory.json /tmp/judge/trajectory.json
+       tests/test.sh:58: > /tmp/judge/trajectory.json
+       process criteria read a file the agent container can write (/logs/agent is collected as an artifact); confirm the trajectory comes from the harness, or keep process weight small
+[WARN] QC-12: alignment not mechanically verified (no /home/ec2-user/nitish_trj/qcinprogress/31962208-e598-597f-b626-afe2bba525d8/tests/alignment.json)
+       Lane 4 writes a list of {"id": "<suite/group/rubric id>", "excerpt": "<verbatim instruction.md quote>"} next to the QC outputs and re-runs this lane with --alignment <file> (or the bundle ships tests/alignment.json)
+[WARN] QC-20: gold solution is a public upstream change (contamination / memorisation vector)
+       reference_commit = 8ce86784d03f52efbe611a998409d5e7716b127a
+       confirm the sealed pass@8 calibration still finds the task hard, or that it departs from the public change
+[WARN] QC-21: task.toml keys outside the reference schema (QC/task.reference.toml)
+       metadata.uuid_v5
+       metadata.evaluation_version
+       metadata.harbor_version
+       remove them, or add them to the reference and REFERENCE_TASK_SCHEMA if the task genuinely needs one
+[WARN] QC-23: tool caches outside /root without write access for uid 1000
+       environment/Dockerfile:261: ENV GRADLE_USER_HOME=/home/agent/.gradle (no chmod a+rwX / chown 1000 on it)
+       gradle locks, cargo build locks, go mod mkdir, pnpm hardlinks and NuGet restore all write into the cache (Permission denied seen in agent trajectories)
+       fix: `RUN chmod -R a+rwX <cache-dir>` (or chown -R 1000:1000) in the final stage after the COPY
+[INFO] QC-02: verifier.repository_test_policy = 'migratable' is a thanatos-harness key (Harbor ignores it; the harness grades with it)
+[INFO] QC-03: environment.docker_image reference recorded (registry not checked)
+       426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:371b4e7534f429b4d8d3be79b6dc9dc0a88c5f2716ade0cc620f38e6e261701a
+       pullability is enforced in Lane 1.5 (qc_images.py QC-I2: registry manifest lookup); QC-I5/I6 rebuild it from environment/Dockerfile and verify /workspace is baked in
+[INFO] QC-06: [environment] allowlist hosts for Lane 4 review
+       127.0.0.1
+[INFO] QC-06: [agent] allowlist hosts for Lane 4 review
+       127.0.0.1
+[INFO] QC-12: alignment worklist for Lane 4 human/agent review
+       string literals asserted by tests but absent from instruction.md:
+         %Y-%m-%dT%H:%M:%S
+         %s: %s
+         (; line: \d+, column: )\d+\]
+         (?:are|is) in unnamed module of loader [^)]*\)
+         (^|/)(vendor|node_modules|third_party)/
+         ) or [
+         )), env).encode(
+         ).glob(
+         ).mkdir(); (tmp /
+         ).rsplit(
+         ).split(
+         ): reason =
+         + case.get(
+         + k +
+         , 1)[-1] +
+       identifiers required by tests but absent from instruction.md:
+         BOOT_TS_RE, BadZipFile, Cargo, DEVNULL, Deleted, Dorg, EMPTY_TREE, ElementTree, FILE_LIMIT, FORBIDDEN_CLASSES, FORBIDDEN_LIBS, FORBIDDEN_SOURCE, False, GENERATED_HEADER, GENERATED_NAME, GIT_ALTERNATE_OBJECT_DIRECTORIES, GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM, GIT_DIR, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY, GIT_TERMINAL_PROMPT, GIT_WORK_TREE, GRADER_LOGS, GRADLE_OPTS
+       for each: either the instruction specifies it, the repo API implies it, or the test over-constrains (hidden implementation detail -> fix the test)
+[INFO] QC-16: no explicit judge scope string (optional; not a Harbor/rewardkit field)
+       criteria should each say what tests already own; Lane 4 confirms the judge only covers judgment residue
+[INFO] QC-22: rollout score summary per cohort member
+       claude-opus-5: 1 rollouts, mean 0.278, min 0.278, max 0.278, full reward 0/1
+[INFO] QC-25: test_outputs.py runs subprocesses but no memoisation pattern was recognised
+       tests/test_outputs.py: confirm the suite runs once per grade, not once per group
+[INFO] QC-26: no hidden test sources in tests/config.json source_files: coupling screen skipped
+[PASS] QC-01: required layout present (task.toml, instruction.md, tests/test.sh)
+[PASS] QC-02: task.toml structurally valid for Harbor 0.24 (schema_version='1.4')
+[PASS] QC-02: every task.toml key is part of the Harbor 0.24 TaskConfig schema (nothing silently ignored)
+[PASS] QC-02: harbor 0.24 TaskConfig.model_validate_toml accepted task.toml
+[PASS] QC-04: environment.docker_image digest-pinned
+[PASS] QC-04: metadata.base_commit pinned to a full SHA
+[PASS] QC-04: metadata.reference_commit pinned to a full SHA
+[PASS] QC-05: verifier runs in a separate container (environment_mode=separate)
+[PASS] QC-05: environment/Dockerfile does not copy tests/ or solution/ into the agent image
+[PASS] QC-13: environment/Dockerfile bakes the workspace at build time
+[PASS] QC-06: test.sh runs uvx --offline against a tool pre-resolved in tests/Dockerfile (no grade-time PyPI)
+[PASS] QC-06: network modes declared, judge hosts verifier-only, no grade-time fetch conflicts
+[PASS] QC-07: no failure-masking patterns in environment/ build files
+[PASS] QC-08: reward output path referenced by tests/test.sh
+[PASS] QC-08: 2 reward JSON payload(s) parsed; all values are finite numbers
+[PASS] QC-09: tests/judge.toml is a valid rewardkit judge config with a pinned model
+[PASS] QC-09: harbor-rewardkit==0.2.3 JudgeTomlConfig/RewardTomlConfig accept judge.toml, reward.toml (models + runtime criteria)
+[PASS] QC-09: reward.toml 'reward': weighted-mean, weights {'test_outputs': 0.8, 'judge': 0.2} (judge share 20%)
+[PASS] QC-10: no unguarded auto-loaded build hooks detected for the grader's toolchains
+[PASS] QC-10: no pytest-based grading surface for conftest injection
+[PASS] QC-12: all 6 TRUTH.md deliverables name a graded group/criterion or precondition
+[PASS] QC-14: instruction.md present and substantial (1363 words)
+[PASS] QC-15: 18 test groups declared with id and target
+[PASS] QC-16: tests/judge.toml criteria are specific, weighted, atomic, self-contained, unambiguous, disjoint from deterministic tests
+[PASS] QC-18: judge.toml: [judge] backed by 19 [[criterion]] entries
+[PASS] QC-17: solution/TRUTH.md present (1656 words)
+[PASS] QC-17: solution/fix.patch present and looks like a unified diff
+[PASS] QC-19: source repository identified via task.toml metadata.repo: https://github.com/gothinkster/spring-boot-realworld-example-app
+[PASS] QC-19: no licence override shipped: the repository's own LICENSE arrives via the baked checkout
+       QC-13 verifies the repo is baked at build time; Lane 1.5 (QC-I6) verifies the workspace matches the base commit
+[PASS] QC-20: fix.patch changes 6974 lines (size floor met)
+[PASS] QC-20: no external repository references in instruction.md or TRUTH.md (no obvious upstream-copy vector)
+[PASS] QC-20: fix.patch is authored code (0/146 files under vendored paths)
+[PASS] QC-20: originality: distinct from 15 sibling bundle(s) (gold, base commit, instruction)
+[PASS] QC-22: 1 rollout(s) authenticated: document digests, rollout bindings and Merkle root recomputed and matching the attestation
+[PASS] QC-24: judge provider host api.openai.com is allowlisted for the verifier
+[PASS] QC-27: 19 judge criteria name no reference-only symbols
+[PASS] QC-28: 1 delivered rollout(s) show no environment or grader defect
+-- verdict: WARN (0 fail, 0 incomplete, 6 warn, 9 info, 37 pass)
+-- json report: /home/ec2-user/nitish_trj/qc_runs/31962208-e598-597f-b626-afe2bba525d8/static.json

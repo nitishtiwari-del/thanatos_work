@@ -1,0 +1,62 @@
+name: release
+
+# Publishes every server as a ready-to-run binary archive when a version tag is pushed, and
+# attaches the archives plus a SHA-256 checksum file to the GitHub Release for the tag.
+#
+# Publishing keeps the GHCR images: publish-github-packages.yml builds and pushes
+# ghcr.io/basitalisandhu/mcp-<server> from the same tag, using the repository Dockerfile.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build and attach archives (linux/darwin, amd64/arm64)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [cron-tools, dockerfile-lint, git-insights, json-schema-tools, jwt-tools, llms-txt, openapi-lint, osv-advisories, regex-lab, security-headers]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Cross-build every platform
+        run: |
+          for goos in linux darwin; do
+            for goarch in amd64 arm64; do
+              CGO_ENABLED=0 GOOS=${goos} GOARCH=${goarch} \
+                go build -trimpath -o "mcp-${{ matrix.server }}-${goos}-${goarch}" \
+                "./packages/${{ matrix.server }}/cmd/mcp-${{ matrix.server }}"
+            done
+          done
+      - name: Package archives and the checksum file
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          for goos in linux darwin; do
+            for goarch in amd64 arm64; do
+              tar -czf "mcp-${{ matrix.server }}-${goos}-${goarch}.tar.gz" "mcp-${{ matrix.server }}-${goos}-${goarch}"
+            done
+          done
+          sha256sum mcp-${{ matrix.server }}-*.tar.gz > "mcp-${{ matrix.server }}-${VERSION}-SHA256SUMS"
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" mcp-${{ matrix.server }}-*.tar.gz "mcp-${{ matrix.server }}-${VERSION}-SHA256SUMS" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" mcp-${{ matrix.server }}-*.tar.gz "mcp-${{ matrix.server }}-${VERSION}-SHA256SUMS" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "$TAG"
+          fi

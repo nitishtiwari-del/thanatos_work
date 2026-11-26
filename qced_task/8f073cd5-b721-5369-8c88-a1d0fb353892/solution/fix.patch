@@ -1,0 +1,678 @@
+diff --git a/Dockerfile b/Dockerfile
+index b38512cecc998ccd8f189a7b6c946828ade9e5fb..b655874038028e40834c2e5abe6fc55599adb700 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -5,7 +5,7 @@ FROM python:3.13-slim-bullseye
+ RUN pip install --upgrade pip
+ 
+ # 新增 gunicorn 安装，提升并发和并行能力
+-RUN pip install --no-cache-dir akshare fastapi uvicorn gunicorn -i http://mirrors.aliyun.com/pypi/simple/ --trusted-host=mirrors.aliyun.com  --upgrade
++RUN pip install --no-cache-dir akshare flask flask-cors gunicorn -i http://mirrors.aliyun.com/pypi/simple/ --trusted-host=mirrors.aliyun.com  --upgrade
+ RUN pip install --no-cache-dir aktools -i https://pypi.org/simple --upgrade
+ 
+ # 设置工作目录方便启动
+@@ -13,4 +13,4 @@ ENV APP_HOME=/usr/local/lib/python3.13/site-packages/aktools
+ WORKDIR $APP_HOME
+ 
+ # 默认启动 gunicorn 服务
+-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "main:app", "-k", "uvicorn.workers.UvicornWorker"]
+\ No newline at end of file
++CMD ["gunicorn", "--bind", "0.0.0.0:8080", "main:app"]
+\ No newline at end of file
+diff --git a/aktools/cli.py b/aktools/cli.py
+index c9f9e4b1ef64fdbc11a95952238db14b0e49fcff..d4d54a30e8d300ac389da72c79f254ef909719d5 100644
+--- a/aktools/cli.py
++++ b/aktools/cli.py
+@@ -41,17 +41,16 @@ def main(
+ ) -> None:
+     app_dir = Path(__file__).parent
+     order_str = (
+-        f"{sys.executable} -m uvicorn main:app --host {host} --port {port} --app-dir {app_dir}"
++        f"{sys.executable} -m flask --app main run --host {host} --port {port}"
+     )
+     typer.echo(
+         f"请访问：http://{host}:{port}/version 来获取最新的库版本信息，确保使用最新版本的 AKShare 和 AKTools"
+     )
+     typer.echo(f"当前的 AKTools 版本为：{aktools.__version__}，AKShare 版本为：{ak.__version__}")
+     typer.echo(f"点击打开 HTTP API 主页：http://{host}:{port}/")
+-    typer.echo(f"点击打开接口导览：http://{host}:{port}/docs")
+     if auto:
+         typer.launch(f"http://{host}:{port}/")
+-    run(order_str, shell=True)
++    run(order_str, shell=True, cwd=app_dir)
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/aktools/core/api.py b/aktools/core/api.py
+index eba3348960a0e55c7fd874064ca3fcec6175c652..497f4d93543dc8bfef0b0ffac6385cfa995da6ce 100644
+--- a/aktools/core/api.py
++++ b/aktools/core/api.py
+@@ -11,16 +11,12 @@ import urllib.parse
+ from logging.handlers import TimedRotatingFileHandler
+ 
+ import akshare as ak
+-from fastapi import APIRouter
+-from fastapi import Depends, status
+-from fastapi import Request
+-from fastapi.responses import JSONResponse, HTMLResponse
+-from fastapi.templating import Jinja2Templates
++from flask import Blueprint, Response, jsonify, render_template, request
+ 
+-from aktools.datasets import get_pyscript_html, get_template_path
+-from aktools.login.user_login import User, get_current_active_user
++from aktools.datasets import get_pyscript_html
++from aktools.login.user_login import get_current_active_user
+ 
+-app_core = APIRouter()
++app_core = Blueprint(name="api", import_name=__name__)
+ 
+ # 创建一个日志记录器
+ logger = logging.getLogger(name='AKToolsLog')
+@@ -39,94 +35,93 @@ logger.addHandler(handler)
+ logger.info('这是一个信息级别的日志消息')
+ 
+ 
+-@app_core.get("/private/{item_id}", description="私人接口", summary="该接口主要提供私密访问来获取数据")
+-def root(
+-        request: Request,
+-        item_id: str,
+-        current_user: User = Depends(get_current_active_user),
+-):
++@app_core.get("/private/<item_id>")
++def root_private(item_id: str):
+     """
+     接收请求参数及接口名称并返回 JSON 数据
+     此处由于 AKShare 的请求中是同步模式，所以这边在定义 root 函数中没有使用 asyncio 来定义，这样可以开启多线程访问
+-    :param request: 请求信息
+-    :type request: Request
+     :param item_id: 必选参数; 测试接口名 ak.stock_dxsyl_em() 来获取 打新收益率 数据
+     :type item_id: str
+-    :param current_user: 依赖注入，为了进行用户的登录验证
+-    :type current_user: str
+     :return: 指定 接口名称 和 参数 的数据
+     :rtype: json
+     """
++    current_user, auth_error = get_current_active_user()
++    if auth_error is not None:
++        return auth_error
+     interface_list = dir(ak)
+-    decode_params = urllib.parse.unquote(str(request.query_params))
++    decode_params = urllib.parse.unquote(request.query_string.decode("utf-8"))
+     # print(decode_params)
+     if item_id not in interface_list:
+-        return JSONResponse(
+-            status_code=status.HTTP_404_NOT_FOUND,
+-            content={
++        resp = jsonify(
++            {
+                 "error": "未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz"
+-            },
++            }
+         )
++        resp.status_code = 404
++        return resp
+     eval_str = decode_params.replace("&", '", ').replace("=", '="') + '"'
+-    if not bool(request.query_params):
++    if not bool(request.query_string):
+         try:
+             received_df = eval("ak." + item_id + "()")
+             if received_df is None:
+-                return JSONResponse(
+-                    status_code=status.HTTP_404_NOT_FOUND,
+-                    content={"error": "该接口返回数据为空，请确认参数是否正确：https://akshare.akfamily.xyz"},
++                resp = jsonify(
++                    {"error": "该接口返回数据为空，请确认参数是否正确：https://akshare.akfamily.xyz"}
+                 )
++                resp.status_code = 404
++                return resp
+             temp_df = received_df.to_json(orient="records", date_format="iso")
+         except KeyError as e:
+-            return JSONResponse(
+-                status_code=status.HTTP_404_NOT_FOUND,
+-                content={
++            resp = jsonify(
++                {
+                     "error": f"请输入正确的参数错误 {e}，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz"
+-                },
++                }
+             )
+-        return JSONResponse(status_code=status.HTTP_200_OK, content=json.loads(temp_df))
++            resp.status_code = 404
++            return resp
++        return jsonify(json.loads(temp_df))
+     else:
+         try:
+             received_df = eval("ak." + item_id + f"({eval_str})")
+             if received_df is None:
+-                return JSONResponse(
+-                    status_code=status.HTTP_404_NOT_FOUND,
+-                    content={"error": "该接口返回数据为空，请确认参数是否正确：https://akshare.akfamily.xyz"},
++                resp = jsonify(
++                    {"error": "该接口返回数据为空，请确认参数是否正确：https://akshare.akfamily.xyz"}
+                 )
++                resp.status_code = 404
++                return resp
+             temp_df = received_df.to_json(orient="records", date_format="iso")
+         except KeyError as e:
+-            return JSONResponse(
+-                status_code=status.HTTP_404_NOT_FOUND,
+-                content={
++            resp = jsonify(
++                {
+                     "error": f"请输入正确的参数错误 {e}，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz"
+-                },
++                }
+             )
+-        return JSONResponse(status_code=status.HTTP_200_OK, content=json.loads(temp_df))
++            resp.status_code = 404
++            return resp
++        return jsonify(json.loads(temp_df))
+ 
+ 
+-@app_core.get(path="/public/{item_id}", description="公开接口", summary="该接口主要提供公开访问来获取数据")
+-def root(request: Request, item_id: str):
++@app_core.get("/public/<item_id>")
++def root_public(item_id: str):
+     """
+     接收请求参数及接口名称并返回 JSON 数据
+     此处由于 AKShare 的请求中是同步模式，所以这边在定义 root 函数中没有使用 asyncio 来定义，这样可以开启多线程访问
+-    :param request: 请求信息
+-    :type request: Request
+     :param item_id: 必选参数; 测试接口名 stock_dxsyl_em 来获取 打新收益率 数据
+     :type item_id: str
+     :return: 指定 接口名称 和 参数 的数据
+     :rtype: json
+     """
+     interface_list = dir(ak)
+-    decode_params = urllib.parse.unquote(str(request.query_params))
++    decode_params = urllib.parse.unquote(request.query_string.decode("utf-8"))
+     # print(decode_params)
+     if item_id not in interface_list:
+         logger.info("未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz")
+-        return JSONResponse(
+-            status_code=status.HTTP_404_NOT_FOUND,
+-            content={
++        resp = jsonify(
++            {
+                 "error": "未找到该接口，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz"
+-            },
++            }
+         )
++        resp.status_code = 404
++        return resp
+     if "cookie" in decode_params:
+         eval_str = (
+                 decode_params.split(sep="=", maxsplit=1)[0]
+@@ -138,83 +133,70 @@ def root(request: Request, item_id: str):
+     else:
+         eval_str = decode_params.replace("&", '", ').replace("=", '="') + '"'
+         eval_str = eval_str.replace("+", " ")  # 处理传递的参数中带空格的情况
+-    if not bool(request.query_params):
++    if not bool(request.query_string):
+         try:
+             received_df = eval("ak." + item_id + "()")
+             if received_df is None:
+                 logger.info("该接口返回数据为空，请确认参数是否正确：https://akshare.akfamily.xyz")
+-                return JSONResponse(
+-                    status_code=status.HTTP_404_NOT_FOUND,
+-                    content={"error": "该接口返回数据为空，请确认参数是否正确：https://akshare.akfamily.xyz"},
++                resp = jsonify(
++                    {"error": "该接口返回数据为空，请确认参数是否正确：https://akshare.akfamily.xyz"}
+                 )
++                resp.status_code = 404
++                return resp
+             temp_df = received_df.to_json(orient="records", date_format="iso")
+         except KeyError as e:
+             logger.info(
+                 f"请输入正确的参数错误 {e}，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz")
+-            return JSONResponse(
+-                status_code=status.HTTP_404_NOT_FOUND,
+-                content={
++            resp = jsonify(
++                {
+                     "error": f"请输入正确的参数错误 {e}，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz"
+-                },
++                }
+             )
++            resp.status_code = 404
++            return resp
+         logger.info(f"获取到 {item_id} 的数据")
+-        return JSONResponse(status_code=status.HTTP_200_OK, content=json.loads(temp_df))
++        return jsonify(json.loads(temp_df))
+     else:
+         try:
+             received_df = eval("ak." + item_id + f"({eval_str})")
+             if received_df is None:
+                 logger.info("该接口返回数据为空，请确认参数是否正确：https://akshare.akfamily.xyz")
+-                return JSONResponse(
+-                    status_code=status.HTTP_404_NOT_FOUND,
+-                    content={"error": "该接口返回数据为空，请确认参数是否正确：https://akshare.akfamily.xyz"},
++                resp = jsonify(
++                    {"error": "该接口返回数据为空，请确认参数是否正确：https://akshare.akfamily.xyz"}
+                 )
++                resp.status_code = 404
++                return resp
+             temp_df = received_df.to_json(orient="records", date_format="iso")
+         except KeyError as e:
+             logger.info(
+                 f"请输入正确的参数错误 {e}，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz")
+-            return JSONResponse(
+-                status_code=status.HTTP_404_NOT_FOUND,
+-                content={
++            resp = jsonify(
++                {
+                     "error": f"请输入正确的参数错误 {e}，请升级 AKShare 到最新版本并在文档中确认该接口的使用方式：https://akshare.akfamily.xyz"
+-                },
++                }
+             )
++            resp.status_code = 404
++            return resp
+         logger.info(f"获取到 {item_id} 的数据")
+-        return JSONResponse(status_code=status.HTTP_200_OK, content=json.loads(temp_df))
++        return jsonify(json.loads(temp_df))
+ 
+ 
+ def generate_html_response():
+     file_path = get_pyscript_html(file="akscript.html")
+     with open(file_path, encoding="utf8") as f:
+         html_content = f.read()
+-    return HTMLResponse(content=html_content, status_code=200)
++    return Response(response=html_content, status=200, mimetype="text/html")
+ 
+ 
+-short_path = get_template_path()
+-templates = Jinja2Templates(directory=short_path)
+-
+-
+-@app_core.get(
+-    path="/show-temp/{interface}",
+-    response_class=HTMLResponse,
+-    description="展示 PyScript",
+-    summary="该接口主要展示 PyScript 游览器运行 Python 代码",
+-)
+-def akscript_temp(request: Request, interface: str):
+-    return templates.TemplateResponse(
++@app_core.get("/show-temp/<interface>")
++def akscript_temp(interface: str):
++    return render_template(
+         "akscript.html",
+-        context={
+-            "request": request,
+-            "ip": request.headers["host"],
+-            "interface": interface,
+-        },
++        ip=request.headers["host"],
++        interface=interface,
+     )
+ 
+ 
+-@app_core.get(
+-    path="/show",
+-    response_class=HTMLResponse,
+-    description="展示 PyScript",
+-    summary="该接口主要展示 PyScript 游览器运行 Python 代码",
+-)
++@app_core.get("/show")
+ def akscript():
+     return generate_html_response()
+diff --git a/aktools/login/user_login.py b/aktools/login/user_login.py
+index 3000d9e50ae0f2e6f8ec90fdfaeabab3162ad754..78b5adfc836bfe0d9a144938110899f11c973e87 100644
+--- a/aktools/login/user_login.py
++++ b/aktools/login/user_login.py
+@@ -6,12 +6,10 @@ Desc: 登录文件
+ """
+ from typing import Optional
+ 
+-from fastapi import APIRouter
+-from fastapi import Depends, HTTPException, status
+-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
++from flask import Blueprint, jsonify, request
+ from pydantic import BaseModel
+ 
+-app_user_login = APIRouter()
++app_user_login = Blueprint(name="auth", import_name=__name__)
+ 
+ # 用户伪数据库，此处需要修改为 SQLite 数据库
+ fake_users_db = {
+@@ -29,9 +27,6 @@ def fake_hash_password(password: str):
+     return "fakehashed" + password
+ 
+ 
+-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/token")
+-
+-
+ class User(BaseModel):
+     username: str
+     email: Optional[str] = None
+@@ -56,34 +51,55 @@ def fake_decode_token(token):
+     return user
+ 
+ 
+-async def get_current_user(token: str = Depends(oauth2_scheme)):
+-    user = fake_decode_token(token)
++def get_current_user():
++    """
++    解析 Authorization: Bearer <token> 请求头, 返回 (user, error_response) 元组
++    手动解析请求头以进行 Bearer 令牌认证
++    """
++    authorization = request.headers.get("Authorization")
++    scheme, _, param = (authorization or "").partition(" ")
++    if not authorization or scheme.lower() != "bearer":
++        resp = jsonify({"detail": "Not authenticated"})
++        resp.status_code = 401
++        resp.headers["WWW-Authenticate"] = "Bearer"
++        return None, resp
++    user = fake_decode_token(param)
+     if not user:
+-        raise HTTPException(
+-            status_code=status.HTTP_401_UNAUTHORIZED,
+-            detail="Invalid authentication credentials",
+-            headers={"WWW-Authenticate": "Bearer"},
+-        )
+-    return user
++        resp = jsonify({"detail": "Invalid authentication credentials"})
++        resp.status_code = 401
++        resp.headers["WWW-Authenticate"] = "Bearer"
++        return None, resp
++    return user, None
+ 
+ 
+-async def get_current_active_user(current_user: User = Depends(get_current_user)):
++def get_current_active_user():
++    current_user, auth_error = get_current_user()
++    if auth_error is not None:
++        return None, auth_error
+     if current_user.disabled:
+-        raise HTTPException(status_code=400, detail="Inactive user")
+-    return current_user
++        resp = jsonify({"detail": "Inactive user"})
++        resp.status_code = 400
++        return None, resp
++    return current_user, None
+ 
+ 
+ @app_user_login.post("/token")
+-async def login(form_data: OAuth2PasswordRequestForm = Depends()):
++def login():
+     """
+     用户获取 token 的接口
+     """
+-    user_dict = fake_users_db.get(form_data.username)
++    username = request.form.get("username", "")
++    password = request.form.get("password", "")
++    user_dict = fake_users_db.get(username)
+     if not user_dict:
+-        raise HTTPException(status_code=400, detail="Incorrect username or password")
++        resp = jsonify({"detail": "Incorrect username or password"})
++        resp.status_code = 400
++        return resp
+     user = UserInDB(**user_dict)
+-    hashed_password = fake_hash_password(form_data.password)
++    hashed_password = fake_hash_password(password)
+     if not hashed_password == user.hashed_password:
+-        raise HTTPException(status_code=400, detail="Incorrect username or password")
++        resp = jsonify({"detail": "Incorrect username or password"})
++        resp.status_code = 400
++        return resp
+ 
+-    return {"access_token": user.username, "token_type": "bearer"}
++    return jsonify({"access_token": user.username, "token_type": "bearer"})
+diff --git a/aktools/main.py b/aktools/main.py
+index 9b743ddd22ef716059770478a70de7c94e8b95d0..a1c2173fa3f8b40480ae7539e4f64be0fa04779c 100644
+--- a/aktools/main.py
++++ b/aktools/main.py
+@@ -12,65 +12,51 @@ sys.path.append(os.path.dirname(os.path.dirname(__file__)))
+ 
+ import akshare
+ import aktools
+-import uvicorn
+-from fastapi import FastAPI, Request
+-from fastapi.middleware.cors import CORSMiddleware
+-from fastapi.responses import FileResponse
++from flask import Flask, render_template, request, send_file
++from flask_cors import CORS
+ 
+-from aktools.core.api import app_core, templates
+-from aktools.datasets import get_favicon_path, get_homepage_html
++from aktools.core.api import app_core
++from aktools.datasets import get_favicon_path, get_homepage_html, get_template_path
+ from aktools.login import app_user_login
+ from aktools.utils import get_latest_version
+-from aktools.schema.version import VersionBase
+ 
+ favicon_path = get_favicon_path(file="favicon.ico")
+ html_path = get_homepage_html(file="homepage.html")
+ 
+ 
+-app = FastAPI(
+-    title="欢迎访问 AKTools 为 AKShare 打造的 HTTP API 在线文档",
+-    description="AKTools 是 AKShare 的 HTTP API 工具, 主要目的是使 AKShare 的数据接口部署到服务器，从而让用户通过 HTTP 访问相关接口来获取所需要的数据",
+-    version=akshare.__version__,
+-    redoc_url=None,
++app = Flask(
++    import_name=__name__,
++    template_folder=str(get_template_path()),
+ )
++# 保持中文字符在 JSON 响应中原样输出
++app.json.ensure_ascii = False
+ 
+ 
+-@app.get(
+-    path="/favicon.ico", include_in_schema=False, description="获取 ico 的路径", summary="ico 的路径"
+-)
+-async def favicon() -> FileResponse:
++@app.get("/favicon.ico")
++def favicon():
+     """
+     返回自定义的 favicon
+     替换 aktools/assets/images/favicon.ico 文件则可以替换 icon
+     :return: favicon 的路径
+-    :rtype: FileResponse
++    :rtype: Response
+     """
+-    return FileResponse(favicon_path)
++    return send_file(favicon_path)
+ 
+ 
+-@app.get(path="/", tags=["主页"], description="主要展示网站首页", summary="网站首页")
+-async def get_homepage(request: Request):
+-    return templates.TemplateResponse(
++@app.get("/")
++def get_homepage():
++    return render_template(
+         "homepage.html",  # 此处的 homepage.html 可以自定义，主要采用 jinja2 模版
+-        context={
+-            "request": request,
+-            "ip_address": request.headers["host"],
+-            "ak_current_version": akshare.__version__,
+-            "at_current_version": aktools.__version__,
+-            "ak_latest_version": get_latest_version("akshare"),
+-            "at_latest_version": get_latest_version("aktools"),
+-        },
++        ip_address=request.headers["host"],
++        ak_current_version=akshare.__version__,
++        at_current_version=aktools.__version__,
++        ak_latest_version=get_latest_version("akshare"),
++        at_latest_version=get_latest_version("aktools"),
+     )
+ 
+ 
+-@app.get(
+-    path="/version",
+-    tags=["版本"],
+-    description="获取 AKTools 和 AKShare 的版本",
+-    summary="获取开源库版本",
+-    response_model=VersionBase,
+-)
+-async def get_version():
++@app.get("/version")
++def get_version():
+     return {
+         "ak_current_version": akshare.__version__,
+         "at_current_version": aktools.__version__,
+@@ -81,16 +67,16 @@ async def get_version():
+ 
+ origins = ["*"]  # 此处设置可以访问的协议，IP和端口信息
+ 
+-app.add_middleware(
+-    middleware_class=CORSMiddleware,
+-    allow_origins=origins,
+-    allow_credentials=True,
+-    allow_methods=["*"],
+-    allow_headers=["*"],
++CORS(
++    app,
++    resources={r"/*": {"origins": origins}},
++    supports_credentials=True,
++    allow_headers="*",
++    methods="*",
+ )
+ 
+-app.include_router(app_core, prefix="/api", tags=["数据接口"])
+-app.include_router(app_user_login, prefix="/auth", tags=["登录接口"])
++app.register_blueprint(app_core, url_prefix="/api")
++app.register_blueprint(app_user_login, url_prefix="/auth")
+ 
+ if __name__ == "__main__":
+-    uvicorn.run(app="main:app", host="127.0.0.1", port=8080)
++    app.run(host="127.0.0.1", port=8080)
+diff --git a/requirements.txt b/requirements.txt
+index bd89f03768cb5f265388f49e3da724e72db60c42..48469b1a3ae84e4f8e7e07a24e51095344f1f94c 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -1,10 +1,10 @@
+ akshare>=1.15.25
+-fastapi>=0.115.5
+-uvicorn>=0.16.0
+-python-multipart>=0.0.9
++flask>=3.0.0
++flask-cors>=4.0.0
++gunicorn>=21.2.0
+ jinja2>=3.1.2
+ typer[standard]>=0.6.1
+ pydantic>=1.10.2
+ alembic>=1.8.1
+ SQLAlchemy>=1.4.41
+-python-dotenv>=0.21.0
+\ No newline at end of file
++python-dotenv>=0.21.0
+diff --git a/setup.py b/setup.py
+index 354225f9f507a8899d9e9bcd68c4166318e52a2a..6f3c5bb0295772b0bb27b0886aa7e3863d19588b 100644
+--- a/setup.py
++++ b/setup.py
+@@ -40,9 +40,8 @@ setuptools.setup(
+     packages=setuptools.find_packages(),
+     install_requires=[
+         "akshare>=1.16.25",
+-        "fastapi>=0.115.5",
+-        "uvicorn>=0.16.0",
+-        "python-multipart>=0.0.9",
++        "flask>=3.0.0",
++        "flask-cors>=4.0.0",
+         "jinja2>=3.1.2",
+         "typer[standard]>=0.6.1",
+     ],
+diff --git a/tests/test_behaviour.py b/tests/test_behaviour.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..1933205e743214536e448c005d68674ad4bf941b
+--- /dev/null
++++ b/tests/test_behaviour.py
+@@ -0,0 +1,98 @@
++"""Behaviour tests for the Flask migration of AKTools.
++
++These are black-box HTTP checks executed through Flask's test client. They
++exercise every migrated route and assert the observable contract (status code,
++JSON envelope, headers) that the original FastAPI application exposed. They do
++NOT call any live AKShare data function, so they run without network access:
++the interface-existence check (``dir(ak)``) always runs before ``eval`` and
++short-circuits unknown interfaces with a 404.
++"""
++
++import os
++import sys
++
++# Make the ``main`` module (aktools/main.py) importable exactly the way the
++# application bootstraps itself (see aktools/main.py line 11).
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), os.pardir, "aktools"))
++
++from main import app  # noqa: E402
++
++
++def _client():
++    return app.test_client()
++
++
++def test_version_returns_four_keys():
++    client = _client()
++    response = client.get("/version")
++    assert response.status_code == 200
++    payload = response.get_json()
++    assert set(payload.keys()) == {
++        "ak_current_version",
++        "ak_latest_version",
++        "at_current_version",
++        "at_latest_version",
++    }
++
++
++def test_homepage_renders_html():
++    client = _client()
++    response = client.get("/", headers={"host": "127.0.0.1:8080"})
++    assert response.status_code == 200
++    assert "text/html" in response.headers["Content-Type"]
++
++
++def test_token_valid_credentials():
++    client = _client()
++    response = client.post(
++        "/auth/token",
++        data={"username": "akshare", "password": "akfamily"},
++    )
++    assert response.status_code == 200
++    payload = response.get_json()
++    assert payload == {"access_token": "akshare", "token_type": "bearer"}
++
++
++def test_token_invalid_credentials():
++    client = _client()
++    response = client.post(
++        "/auth/token",
++        data={"username": "akshare", "password": "wrong"},
++    )
++    assert response.status_code == 400
++    assert response.get_json() == {"detail": "Incorrect username or password"}
++
++
++def test_private_requires_authentication():
++    client = _client()
++    response = client.get("/api/private/some_interface")
++    assert response.status_code == 401
++    assert response.get_json() == {"detail": "Not authenticated"}
++    assert response.headers.get("WWW-Authenticate") == "Bearer"
++
++
++def test_private_rejects_bad_bearer_token():
++    client = _client()
++    response = client.get(
++        "/api/private/some_interface",
++        headers={"Authorization": "Bearer not-a-real-token"},
++    )
++    assert response.status_code == 401
++    assert response.get_json() == {"detail": "Invalid authentication credentials"}
++
++
++def test_public_unknown_interface_returns_404():
++    client = _client()
++    response = client.get("/api/public/not_a_real_interface")
++    assert response.status_code == 404
++    assert "error" in response.get_json()
++
++
++def test_private_valid_token_unknown_interface_returns_404():
++    client = _client()
++    response = client.get(
++        "/api/private/not_a_real_interface",
++        headers={"Authorization": "Bearer akshare"},
++    )
++    assert response.status_code == 404
++    assert "error" in response.get_json()

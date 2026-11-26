@@ -1,0 +1,41 @@
+services:
+    app:
+        build:
+            context: .
+            args:
+                - DEV=true
+        ports:
+            - "8000:8000"
+        volumes:
+            - ./:/app
+        command: >
+            sh -c "python -m core.management.commands.wait_for_db &&
+                   alembic upgrade head &&
+                   gunicorn -b 0.0.0.0:8000
+                   -k uvicorn.workers.UvicornWorker app.main:app"
+        environment:
+            - ALLOW_HOST=0.0.0.0
+            - DB_HOST=db
+            - DB_NAME=app
+            - DB_USER=postgres
+            - DB_PASS=supersecretpassword
+            - DB_ENGINE=postgresql+psycopg2
+            - DEBUG=True
+        depends_on:
+            - db
+        networks:
+            - api-network
+
+    db:
+        image: postgres:13-alpine
+        volumes:
+            - ./data/:/var/lib/postgresql/data
+        environment:
+            - POSTGRES_DB=app
+            - POSTGRES_USER=postgres
+            - POSTGRES_PASSWORD=supersecretpassword
+        networks:
+            - api-network
+networks:
+    api-network:
+        driver: bridge

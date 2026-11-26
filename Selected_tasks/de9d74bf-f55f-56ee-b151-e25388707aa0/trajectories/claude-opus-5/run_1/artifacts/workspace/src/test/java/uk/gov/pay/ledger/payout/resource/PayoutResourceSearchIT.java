@@ -1,0 +1,109 @@
+package uk.gov.pay.ledger.payout.resource;
+
+import org.apache.commons.lang3.RandomStringUtils;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import uk.gov.pay.ledger.support.IntegrationTest;
+import uk.gov.pay.ledger.payout.entity.PayoutEntity;
+
+import org.springframework.http.HttpStatus;
+import java.util.List;
+
+import static io.restassured.RestAssured.given;
+import static io.restassured.http.ContentType.JSON;
+import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.Matchers.containsString;
+import static uk.gov.pay.ledger.util.fixture.PayoutFixture.aPersistedPayoutList;
+import static uk.gov.service.payments.commons.model.CommonDateTimeFormatters.ISO_INSTANT_MILLISECOND_PRECISION;
+
+public class PayoutResourceSearchIT extends IntegrationTest {
+
+
+
+    @BeforeEach
+    public void setUp() {
+        databaseTestHelper.truncateAllPayoutData();
+    }
+
+    @Test
+    public void shouldSearchUsingAllFieldsAndReturnAllFieldsCorrectly() {
+        String gatewayAccountId = RandomStringUtils.randomAlphanumeric(20);
+        List<PayoutEntity> entityList = aPersistedPayoutList(gatewayAccountId, 10, jdbcTemplate);
+        PayoutEntity payoutToVerify = entityList.get(7);
+        given().port(port)
+                .contentType(JSON)
+                .accept(JSON)
+                .get("/v1/payout?" +
+                        "gateway_account_id=" + gatewayAccountId +
+                        "&page=2" +
+                        "&display_size=2" +
+                        "&state=paidout"
+                )
+                .then()
+                .statusCode(HttpStatus.OK.value())
+                .contentType(JSON)
+                .body("results[0].gateway_account_id", is(payoutToVerify.getGatewayAccountId()))
+                .body("results[0].service_id", is(payoutToVerify.getServiceId()))
+                .body("results[0].live", is(payoutToVerify.getLive()))
+                .body("results[0].gateway_payout_id", is(payoutToVerify.getGatewayPayoutId()))
+                .body("results[0].created_date", is(ISO_INSTANT_MILLISECOND_PRECISION.format(payoutToVerify.getCreatedDate())))
+                .body("results[0].paid_out_date", is(ISO_INSTANT_MILLISECOND_PRECISION.format(payoutToVerify.getPaidOutDate())))
+                .body("results[0].state.finished", is(true))
+                .body("results[0].state.status", is("paidout"))
+                .body("count", is(2))
+                .body("page", is(2))
+                .body("total", is(10))
+                .body("_links.self.href", containsString("v1/payout?gateway_account_id=" + gatewayAccountId + "&state=paidout&page=2&display_size=2"))
+                .body("_links.first_page.href", containsString("v1/payout?gateway_account_id=" + gatewayAccountId + "&state=paidout&page=1&display_size=2"))
+                .body("_links.last_page.href", containsString("v1/payout?gateway_account_id=" + gatewayAccountId + "&state=paidout&page=5&display_size=2"))
+                .body("_links.prev_page.href", containsString("v1/payout?gateway_account_id=" + gatewayAccountId + "&state=paidout&page=1&display_size=2"))
+                .body("_links.next_page.href", containsString("v1/payout?gateway_account_id=" + gatewayAccountId + "&state=paidout&page=3&display_size=2"));
+    }
+
+    @Test
+    public void shouldAllowNotSupplyingGatewayAccountId() {
+        String gatewayAccountId = "123";
+        String otherGatewayAccountId = "456";
+
+        aPersistedPayoutList(gatewayAccountId, 2, jdbcTemplate);
+        aPersistedPayoutList(otherGatewayAccountId, 2, jdbcTemplate);
+
+        given().port(port)
+                .contentType(JSON)
+                .accept(JSON)
+                .get("/v1/payout?" +
+                        "override_account_id_restriction=true"
+                )
+                .then()
+                .statusCode(HttpStatus.OK.value())
+                .contentType(JSON)
+                .body("count", is(4))
+                .body("results[0].gateway_account_id", is(otherGatewayAccountId))
+                .body("results[2].gateway_account_id", is(gatewayAccountId));
+    }
+
+    @Test
+    public void shouldSearchUsingMultipleGatewayAccountIds() {
+        String gatewayAccountId = "123";
+        String gatewayAccountId2 = "456";
+        String gatewayAccountId3 = "1337";
+
+        aPersistedPayoutList(gatewayAccountId, 2, jdbcTemplate);
+        aPersistedPayoutList(gatewayAccountId2, 2, jdbcTemplate);
+        aPersistedPayoutList(gatewayAccountId3, 2, jdbcTemplate);
+
+        given().port(port)
+                .contentType(JSON)
+                .accept(JSON)
+                .get("/v1/payout?" +
+                        "override_account_id_restriction=true" +
+                        "&gateway_account_id=" + gatewayAccountId + "," + gatewayAccountId3
+                )
+                .then()
+                .statusCode(HttpStatus.OK.value())
+                .contentType(JSON)
+                .body("count", is(4))
+                .body("results[0].gateway_account_id", is(gatewayAccountId3))
+                .body("results[2].gateway_account_id", is(gatewayAccountId));
+    }
+}

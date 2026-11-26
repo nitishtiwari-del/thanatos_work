@@ -1,0 +1,61 @@
+name: Upload Python Package
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  # The engine is a native extension, so a wheel is built on each platform.
+  # It targets the stable ABI for Python 3.12+, so one wheel per platform
+  # covers every supported interpreter. Runners ship the Rust toolchain that
+  # maturin needs.
+  release-build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+
+      - name: build wheel
+        run: uv build --wheel
+
+      - name: build sdist
+        if: matrix.os == 'ubuntu-latest'
+        run: uv build --sdist
+
+      - name: upload dists
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dists-${{ matrix.os }}
+          path: dist/
+
+  pypi-publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/signified
+    needs:
+      - release-build
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Retrieve release distributions
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-dists-*
+          merge-multiple: true
+          path: dist/
+
+      - name: Publish release distributions to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1

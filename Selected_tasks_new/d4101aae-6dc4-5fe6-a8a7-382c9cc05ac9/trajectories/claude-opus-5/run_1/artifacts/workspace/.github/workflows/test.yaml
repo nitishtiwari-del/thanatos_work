@@ -1,0 +1,72 @@
+name: Test
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [master]
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+        node-version:
+          - "20"
+          - "22"
+          - "24"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Git check
+        run: |
+          git config --global user.email "action@github.actions"
+          git config --global user.name "Testing Git"
+          git --version
+          git config --list
+      - name: Test
+        run: npm test
+
+  # Upload an in-development package to the npm registry.
+  release-dev-package:
+    name: Publish in-dev package
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.head_ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Git check
+        run: |
+          git config --global user.email "action@github.actions"
+          git config --global user.name "Testing Git"
+
+      - name: Set dev version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export PR_NUMBER=$(gh pr view --json number -q .number || echo "")
+          echo "PR_NUMBER=$PR_NUMBER" >> $GITHUB_ENV
+          echo "::notice::PR_NUMBER is: ${PR_NUMBER}"
+          node bin/bump-my-version.js bump dev src/bumpversion/version.js --no-commit --no-tag --no-configured-files -v
+
+      - name: Package
+        run: npm pack

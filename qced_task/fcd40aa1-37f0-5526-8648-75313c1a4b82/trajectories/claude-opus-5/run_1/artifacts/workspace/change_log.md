@@ -1,0 +1,922 @@
+# OWASP Java HTML Sanitizer Change Log
+
+Most recent at top.
+  * Release 20261011.1
+    * The jar passes a Java 8 build's bytecode check again.  Since
+      20260921.1 bundled the shims into it, its root held two classes
+      compiled for Java 10, `org.owasp.shim.ForJava10AndLater` and an empty
+      `org.owasp.shim.Notice`, so a Java 8 project that runs the Maven
+      Enforcer rule `enforceBytecodeVersion` with `maxJdkVersion` 1.8 failed
+      on this dependency unless it ignored them.  `ForJava10AndLater` now
+      ships in `META-INF/versions/10/` of the jar, which is already
+      multi-release, and `Notice` is left out.  That rule in its default,
+      non-strict mode, and Java 8 and 9, ignore the versioned directory,
+      while Java 10 and later find the shim there as before, so which shim
+      each runtime uses is unchanged.  An `ignoreClasses` workaround for
+      these two classes can be removed.  The build fails if any class in the
+      jar is newer than Java 8 outside `META-INF/versions/`, and CI now runs
+      the packaged jar on Java 8.  Closes #515.
+  * Release 20260924.2
+    * Follow-ups to the CSS nesting limit in 20260924.1, with no change in
+      output.  The CSS lexer keeps a bound on its search for a close
+      bracket's partner, so that if its count of open brackets ever
+      drifted, the bracket would be dropped rather than an exception thrown
+      out of `sanitize()`.  And the limit is now documented as able to drop
+      valid CSS: it counts functions after a semicolon inside a function,
+      such as the later branches of `if()`, which the parser never reads,
+      so such a declaration can be dropped whole for nesting the parser
+      would not have reached.
+  * Release 20260924.1
+    * A CSS declaration whose value nests functions more than sixteen deep
+      is dropped whole instead of parsed.  The CSS grammar recurses once per
+      function, so a style attribute that nested functions without bound
+      overflowed the thread's stack, about 60 KB of `rgb(` on a default-sized
+      stack and 5 KB on a 256 KB one, and the `StackOverflowError` escaped
+      from `sanitize()`.  Nothing in the schema has a use for anything like
+      that depth.  The declarations before and after the deep one are kept.
+    * The CSS lexer drops a close bracket that has no open partner without
+      walking the stack of open brackets, so a run of unmatched closes after
+      a run of opens no longer takes time quadratic in the input: 320 KB of
+      `(` then `]` took twenty seconds.
+  * Release 20260922.1
+    * CSS URLs in style attributes now percent-encode single quotes,
+      backslashes, and control characters after rewriting so they stay
+      within their quoted URL value.
+  * Release 20260921.1
+    * A list item start tag closes the list item that is open, as a browser
+      does, even when a formatting element such as `b` is open inside that
+      item: the two items come out as siblings, with the formatting
+      reconstructed inside the second, instead of the second item and every
+      one after it nesting a list deeper inside the first.  The walk down
+      the stack for the item to close stops where the parsing algorithm's
+      does, at an element in its special category, other than `address`,
+      `div` and `p`, which it steps over, and other than the two names the
+      algorithm calls special but current browsers do not.  It reads the
+      output: an ordinary element the policy dropped or renamed, and a table
+      already closed to put content in front of it, bound nothing a browser
+      reading that output can see.  A dropped `select`, `option` or
+      `optgroup` still bounds the synthetic list context it determines, and
+      an emitted foreign root still bounds the walk when crossing it would
+      reinterpret foreign text as HTML raw text.  An item written inside a
+      heading, a form or a template still nests as a browser nests it; one
+      written after a table that was closed for it does not, since the output
+      no longer says there is a table.
+    * The elements queued for reconstruction keep at most three of a name,
+      as a browser's list of active formatting elements does through its
+      Noah's Ark clause.  Without that bound one list item after another
+      closing over the same open formatting element grew the output by a
+      level each time, turning 70 KB of `<li><b>` into 17 MB.
+    * A formatting element is reconstructed only where it needs no wrapper
+      implied under the container, so one left over after a list's items
+      closed no longer comes out as the list's own child.  It is not
+      reconstructed inside an element whose content is read as text in the
+      output either, such as `textarea` or `style`, where its tags would
+      have come out as that element's text: a browser inserts those
+      elements beside the formatting and reconstructs it for the text after
+      them, and so does this (#492, item 8).
+    * At a nesting limit, formatting that cannot be emitted remains a
+      logical reconstruction entry, so raising and lowering the limit later
+      sees the same depth.  A sibling list item created by the new item-start
+      walk may still emit a required nested item when the physical output has
+      room, keeping that limited output a fixed point.
+    * A second form start that the output parser ignores at an SVG or MathML
+      integration point no longer leaves a logical form inside dropped table
+      structure, so text following that table is retained (#492, item 7).
+    * List and option output contexts left by dropped wrappers now remain
+      stable: later content does not enter an inferred list or an earlier
+      item, browser-ignored inferred items are not serialized, and an
+      `option` below a dropped nested `select` closes its output sibling
+      (#494, #499).
+    * Text following bare table parts from a dropped or renamed table now
+      keeps a stable serialized position across sanitization passes while
+      respecting the inherited text-policy gate.
+    * Text-policy gates now follow the browser's output context when table
+      parts are serialized without a physical table and when an `input`,
+      `keygen`, `textarea` or nested `select` exits an HTML `select`.  Text
+      that reparses directly in an ancestor where the policy disallows it is
+      removed, while text inside a retained descendant or a physical table
+      keeps that descendant's rule.
+    * A form inserted and immediately popped from a table implied for an
+      orphan table part now keeps its logical text-policy context after that
+      table is closed for foster-parented content.  Text a browser reads in
+      the still-open input form therefore continues to obey
+      `disallowTextIn("form")` until an effective form end, while retained
+      descendants, template contents and text beside a real input table keep
+      their own rules (#492, item 3).
+    * A caption, column group or `col` under a `template` the policy dropped
+      or renamed is judged in the output, where the template stood, and gets
+      its table there, instead of coming out as an orphan part that a
+      browser drops and the next pass wraps.  `Sanitizers.TABLES` emits on
+      the first pass what it emitted on the second for those shapes, and a
+      policy that drops the part itself, or disallows text in the template,
+      gets what it gets for the same part without the template.  A part
+      under a template inside an open table keeps the shape it had: the
+      template still bounds table scope, which five other scans read the
+      same way (#492, item 2).
+    * An `option` or `optgroup` under any element but a `select`, `optgroup`
+      or `option` now gets its `select`, and a list item under any element
+      but a list its list, whatever the container's name (a list the policy
+      dropped still stands for its item, as before).  The containment
+      metadata read a container whose index lay past the end of the wrapper's
+      set of allowed containers, such as `span`, `td`, `th` or `ul` for an
+      option and `var` for a list item, as one of them, so an option in a
+      dropped table cell came out bare and the next pass wrapped it.  A
+      `template` holds an option directly, as a browser's does, and one the
+      policy dropped or renamed is judged where it stood in the output, so
+      its option gets its select there.  With the table kept and only the
+      cell or template dropped, the select is pushed out of the table as a
+      browser foster-parents one written in a row, instead of being emitted
+      inside the row and moved out by the next pass (#492, item 9).
+    * Text and SVG or MathML children inside a foreign root no longer get the
+      list item the tag balancer implies for a list's content, which landed
+      inside the root and, being a breakout name, made a browser pop the root
+      and read an SVG `textarea` or `a` beside it as HTML.  Content a browser
+      inserts into a foreign node, or into an integration point inside it, is
+      now neither wrapped nor closed for by the HTML elements below the root,
+      and a policy judges an element the output parser inserts as SVG or
+      MathML as one, so text in a foreign `tbody` or `tr` stays as it does in
+      any other foreign element unless `disallowTextIn` names it; `style` and
+      the other literal-content names keep their bar.  A table part whose
+      output would be foreign, under an integration point the policy dropped,
+      is forwarded as that foreign element rather than given an HTML table
+      that would break out of the root, and an `option` or `optgroup` that is
+      an SVG or MathML element gets no `select` (#492, item 1).
+    * Content a `select` cannot hold, such as bare text or an SVG or MathML
+      root with text inside it, no longer grows a list level on every
+      sanitization.  The tag balancer's containment metadata answers such
+      content with a list item so that it nests inside the select, as a
+      browser nests the text; that item is now kept on the balancer's own
+      stack and never emitted, since a policy that allowed `li` serialized
+      it, the next pass wrapped it in a `ul`, and so on without bound, and the
+      emitted item hid the select from its own end tag, so text after
+      `</select>` landed inside it.  The item also no longer counts toward
+      the nesting limit, and a policy that does not allow `li` no longer
+      reports one to `HtmlChangeListener.discardedTag` for such content
+      (#492, item 5).
+    * Fix balancing of a form start tag directly in table structure so that it
+      does not contain following text or rows (#484).  The tag balancer now
+      closes the elements popped by an SVG or MathML end tag by identity rather
+      than by local name, so an element dropped at the nesting limit or already
+      closed by the policy cannot make that end tag close an older element of
+      the same name.  Elements outside its containment metadata, such as
+      custom elements and foreign names, are balanced against what was
+      forwarded: what was opened inside one closes before it, a stray end tag
+      closes nothing, and formatting closed that way resumes as a browser
+      reconstructs it.  They are indexed by name, so an end tag finds the one
+      it closes in constant time however many are open, and a receiver with no
+      policy to ask counts them toward its nesting limit, which it did not
+      bound before.  Text that a browser foster-parents out of a table
+      whose parts the policy dropped is kept beside the table rather than
+      dropped.
+    * The tag balancer reports a `form` start tag it ignores because the
+      browser's form element pointer is already set, which therefore never
+      reaches the policy, to `HtmlChangeListener.discardedTag`, as it already
+      did for a tag dropped at the nesting limit (#484).  Each such report
+      now names the tag in canonical form, which is the name the policy is
+      asked about and the name a tag the policy drops is reported under.  A
+      name a pre-processor had recased used to be reported as written by
+      some of those drops and in canonical form by others (#491).
+    * `TagBalancingHtmlStreamEventReceiver.setNestingLimit` documents the
+      `IllegalStateException` it throws when elements are already open deeper
+      than the new limit, and the exception now says so.  A receiver with no
+      policy below counts the elements outside its containment metadata that
+      it has forwarded, such as custom elements, toward that depth (#491).
+    * A nested element inside one renamed to a literal-content element no
+      longer opens its own text gate.  Its text now follows the outer element's
+      gate, so it cannot reach `style` or similar content where text was not
+      allowed (#482).
+    * Docs: Add focused README files for each Maven module and an index for
+      supporting documentation, including safe build and regeneration steps.
+    * Table parts inside cell content now return to the existing table, and a
+      row after a column closes the column group before continuing the table.
+      When an orphan table part needs an implied table, that table closes a
+      containing paragraph before opening.  A template end tag closes table
+      structure inside the template and keeps its formatting from resuming
+      outside the template (#483).
+    * Elements written at the configured nesting limit now receive their end
+      tags when they close explicitly, implicitly, or with an ancestor.  The
+      previous close checks were one level too strict and could leave the
+      sanitized output unbalanced.  Close decisions for stacked elements also
+      continue to match what was written if the limit changes mid-document
+      (#485).
+    * Content that cannot go inside a table, such as a `div` between its
+      rows, no longer stays open until the end of the document, taking the
+      rows and everything after the table with it (#342).  A browser puts
+      such content in front of the table and keeps the table open, so that
+      the next row pops the content and carries on in the same table.  The
+      tag balancer now keeps the table, and any row group and row, on its
+      stack while closing them in the output, closes the content when a part
+      of the table arrives, and writes the table again for that part.  The
+      output cannot put anything in front of a tag already written, so the
+      table is written twice, once empty and once with the later rows, and
+      text pushed out of a table follows it rather than preceding it as in a
+      browser; a browser reads the rest as it reads the input.  Such content
+      is judged by the element that holds the table, which is where a
+      browser puts it: that element closes if it cannot hold the content,
+      and supplies the elements a browser would imply around it, such as the
+      `select` around an `option`.  A link is no longer written again around
+      or inside another link, with or without a table involved, since a
+      browser's parse unnests links and the output would read back as a
+      different tree.  Table-part names in SVG and MathML stay in foreign
+      content, including across stray end tags, while names at HTML integration
+      points still return to the table.  Implied table structure observes the
+      nesting limit.  If an element policy drops the table written again for
+      later rows, or renames it, the synthetic replacement and its row
+      structure are suppressed while allowed cell text survives.
+    * What `HtmlStreamRenderer` leaves out now reaches an `HtmlChangeListener`
+      as well as the renderer's bad-HTML handler: a start tag whose name is
+      not one HTML allows, which an `ElementPolicy` can produce by renaming,
+      is reported as a discarded tag, as is a tag arriving inside literal
+      content the renderer is writing; an attribute whose name is not one
+      HTML allows is reported as a discarded attribute, with its value.  The
+      policy had emitted each, so the listener used to hear nothing of them
+      (#469).
+    * An element an `ElementPolicy` renames is judged for text by the name
+      the author wrote, which is the name `allowElements`, `allowTextIn` and
+      `disallowTextIn` take, so `span` renamed to `div` keeps its text
+      whether or not `div` is allowed in its own right (#445).  A rename
+      into an element whose content a browser reads literally, such as
+      `style`, still needs `allowTextIn` on that name.  A void element
+      renamed to one that is not, such as `br` to `span`, is closed at once
+      rather than left open until its parent closes, which also kept the
+      renamed elements from nesting past the balancer's limit (#450).  An
+      element renamed to a void one no longer lets its close tag end an outer
+      element of the same name.
+    * Ordinary script and style text survives the filter on kept
+      literal-content elements.  A tag now needs a well-formed name -- an
+      ASCII letter and then letters, digits, `-`, `_`, `:` or `.` -- so
+      `if (a < b) { x(); } if (c > d) { y(); }` and
+      `for(i=0;i<n;i++){a[i]=b>c;}` keep the text between the brackets that
+      used to be read as a tag and removed.  Anything a browser would read as
+      a tag only where it parses markup stays, which the text of a kept
+      literal-content element never reaches; a name that a character the
+      renderer elides would otherwise hide, as in `</noscript` NUL `>`, is
+      still recognised and removed.  Issue #470.
+    * The filter keeps no record per tag, so a chunk of literal text full of
+      tags no longer costs a multiple of its own size in heap: input that used
+      to sanitize in 160 MB and needed 256 MB after the filter was reworked
+      now needs less than it ever did.  A start tag is paired with its end tag
+      from a bounded note of the start tags not yet matched, names are
+      compared where they lie instead of being copied and split with a regular
+      expression, and the ranges removed are recorded only while a listener is
+      attached.  Issue #473.
+    * Removing a tag from literal text no longer leaves what is on either side
+      of it able to open a tag.  `<style><b<svg> onmouseover=1>` emitted
+      `<b onmouseover=1>`, turning text that followed a tag into a tag with a
+      live handler, and `<style></<b>noscript>` emitted `</noscript>`, which
+      the renderer then refused but which reached a receiver handed to
+      `PolicyFactory.apply` as written.  The `<` of anything a removal, or the
+      element's own end tag, would finish into a tag now goes, while a `<` that
+      opens no tag, as in `<3` or `< b`, stays.
+    * Removing a tag from literal text no longer joins the text on either side
+      of it into a `<!--` or `-->` that the input did not hold, and a start
+      tag dropped together with its content no longer takes an enclosed `-->`
+      with it.  Either one left the element's comment delimiters unbalanced,
+      which cost the whole content: `<style>a{}-<b>->b{}</style>` and
+      `<script><!-- if (a > 0) { <b> } --> </b> f();</script>` came out empty.
+      Issue #475.
+    * The filter now runs exactly where the receiver writes text as it stands.
+      Inside `svg` and `math` a browser parses the content of every element as
+      markup, and `HtmlStreamRenderer` escapes it there, so the tags in the
+      text of a `style` or `script` element in foreign content are kept and
+      escaped rather than stripped.  A receiver handed to
+      `PolicyFactory.apply` does not rename `xmp`, `listing` and `plaintext`
+      to `pre` as the renderer does, and so used to receive the text of those
+      elements with its tags intact, a `</noscript>` among them; the text of
+      every element the lexer reads as raw text is now filtered for any
+      receiver but the library's own renderer.  Issue #474.
+    * The filter on text kept inside `style`, `script`, `iframe` and other
+      literal-content elements now examines a possible tag prefix before
+      looking for its closing `>`.  A long run of `<` characters before one
+      `>` made it repeatedly scan and copy the same suffix, taking quadratic
+      time.  Removing a tag now also removes every immediately preceding `<`,
+      rather than letting `<<<b>img` turn into `<img`.  Issue #476.
+    * Nested-link balancing now uses the elements that survived policy when
+      looking for the nearest formatting marker.  If a `td`, `th`, `caption`,
+      `template`, `applet`, `marquee` or `object` was dropped or renamed to a
+      non-marker, it no longer protects an outer link from a later link in the
+      output, so the sanitized HTML parses back to the structure the sanitizer
+      emitted.
+      Issue #476.
+    * `HtmlChangeListener.discardedAttribute` now reports the rejected value
+      when it precedes a surviving attribute with the same name.  The output
+      comparison used to account for the first input name regardless of which
+      copy the attribute policy rejected, so the listener could receive the
+      safe surviving URL instead of the rejected `javascript:` URL.  Issue
+      #476.
+    * Two more ways past the filter on kept `style`, `script` and `iframe`
+      text are closed.  A `<` that opened no tag carried everything up to
+      the next `>` through as text, and that `>` could belong to an end tag
+      inside the span, so `<</noscript>` and `< </noscript>` kept the
+      breakout that a bare `</noscript>` lost; the original CVE-2025-66021
+      fix had the same hole.  And a `<` left dangling at the end of a chunk
+      could be completed by the next chunk, or by the sanitizer's own end
+      tag, into a live tag.  The scan now resumes right after a `<` that
+      opens no tag, a dangling `<` goes unless whitespace follows it, and
+      `HtmlStreamRenderer` refuses literal content holding an end tag of
+      `noscript`, `noframes` or `noembed` whatever policy produced it.
+    * Text kept inside a `style`, `script` or `iframe` element, or any other
+      element whose content the renderer emits unescaped, now has every tag
+      removed, end tags included, instead of only the tags of elements the
+      policy does not allow.  An allowed element's start tag was copied
+      through with its attributes unvetted, and an end tag was kept when its
+      element was allowed, so
+      `<noscript><style></noscript><img src=x onerror=alert(1)></style></noscript>`
+      came out unchanged under a policy allowing `noscript`, `style` with
+      text and `img`.  A browser with scripting on reads `noscript` as raw
+      text up to that inner `</noscript>` and then runs the handler; the
+      same holds for `noframes` and `noembed` with or without scripting.  The
+      filter also keeps the text after a start tag with no matching end tag,
+      which it used to discard to the end of the chunk, and keeps a `<` that
+      opens no tag.
+    * The IE-only `comment` element is no longer read as raw text.  No
+      current browser reads it so, and its content was emitted unescaped, so
+      under a policy allowing `comment` with text a tag inside it reached
+      the browser unvetted.  Its content is now parsed, vetted and escaped
+      like any other element's.
+    * Two tokenizer differences from browsers are gone.  A tag that the
+      input ends inside, such as `x<p ` or `<p class=">y</p>`, is dropped
+      whole, as a browser drops it, instead of being opened with the
+      attributes read so far; the text before it stands.  And `</` followed
+      by anything but a letter is a bogus comment running to the next `>`,
+      so `<p></>z` gives `<p>z</p>` and `</"<p>y</p>` swallows the `<p>`, as
+      in a browser; `</` at the end of input is text.  Literal content such
+      as script and style text is unaffected.  Issue #410.
+    * A link inside a table cell, caption or template element, or an applet,
+      marquee or object, no longer ends a link open outside that element.
+      Browsers clear their active formatting elements to a marker on
+      entering those, so `<a><table><tr><td><a>` nests, as it does in the
+      DOM; the tag balancer used to close back to the outer link, taking the
+      inner table's cell, row and table with it, so a nested table's later
+      rows landed in the outer table.  A second link with no such element
+      between still ends the first, as in a browser.  Issue #333.
+    * `HtmlChangeListener.discardedAttributes` now also reports the
+      attributes rejected from an element the policy allowed when that
+      rejection is what left the element attribute-less and so skipped, as
+      `a`, `font`, `img`, `input` and `span` are by default.  The listener
+      used to hear only that the element was discarded, so a rejected
+      `javascript:` `href` on a link reached an intrusion detection system as
+      a dropped `a` and nothing more.  Attributes on an element the policy
+      does not allow are still covered by `discardedTag` alone.  Issue #447.
+    * `HtmlChangeListener.discardedAttribute`, a new default method, follows
+      each `discardedAttributes` report with one call per dropped attribute
+      carrying the value it had in the input, so a listener can see the URL
+      or handler that was rejected.  Listeners that do not override it are
+      unaffected.  Issue #243.
+    * `HtmlChangeListener.discardedText`, a new default method, reports the
+      content of a kept `script` or `style` element that the renderer dropped
+      because it could not be emitted safely, such as a `-->` with no comment
+      open.  Such drops were invisible to the listener.  The report comes
+      from `HtmlStreamRenderer`, which `PolicyFactory.sanitize` uses; a
+      sanitizer built with `PolicyFactory.apply` on another receiver cannot
+      report this renderer-side loss.  Issue #155.
+    * `HtmlChangeListener.discardedText` now also reports tag-like ranges the
+      policy removes from the text of a kept `script`, `style`, `iframe` or
+      other literal-content element.  Such ranges arrive from the lexer as
+      text rather than tag events, so an injection attempt like
+      `<style><img onerror=alert(1)></style>` was removed silently instead of
+      reaching an intrusion-detection listener.  Issue #468.
+    * `HtmlPolicyBuilder.allowOnlyRelativeUrls()` now provides an explicit
+      relative-only URL policy.  It allows URLs with neither a protocol nor
+      an authority, but rejects absolute URLs and protocol-relative URLs such
+      as `//example.org/`, including equivalent slash and backslash spellings
+      that browsers resolve to an authority.  Unlike the default guard on a
+      builder that never called `allowUrlProtocols`, this restriction
+      intersects with every protocol allowlist and remains relative-only
+      through `PolicyFactory.and`, including for `srcset` and `url()` in
+      styles.
+      Existing `and()` compositions that deliberately relied on a
+      protocol-less factory to strip absolute URLs allowed by another factory
+      should call `allowOnlyRelativeUrls()` on the restrictive builder before
+      upgrading; without it, the change for issue #204 may widen those
+      compositions to the protocols the other factory allows.  Issue #453.
+    * `FilterUrlByProtocolAttributePolicy`, and so the protocol guard on every
+      builder that did not allow both `http` and `https`, now rejects
+      `/\`, `\/`, and `\\` at the start of a URL as it already rejected
+      `//`.  Browsers resolving against an `http:` or `https:` page treat a
+      backslash as a slash, so `\\example.org/` names the same authority
+      as `//example.org/`.  Policies that allow both web protocols keep
+      accepting these values, as they accept `//example.org/`.  Issue #453.
+    * The context tracker behind self-closing SVG and MathML tags now follows
+      the HTML start- and end-tag rules that can change the open-element
+      stack inside an integration point, including p, list, heading, button,
+      form, formatting, select and option rules.  It also tracks the form
+      pointer and inherited table or cell mode, and uses the current parser's
+      element categories rather than legacy void-element classifications.
+      When an outcome still depends on untracked table or template state or
+      on the active formatting list, it fails closed so only `<svg/>` and
+      `<math/>` close themselves.  Well-formed select and empty-table HTML
+      islands no longer make later SVG unnecessarily use that fallback.
+      Issue #461.
+    * The same tracker now closes p for `xmp`, honors only the first of
+      duplicate `type` attributes on `input`, fails closed for `table` after
+      an open p (whose fate depends on quirks mode) and for `search` (which
+      the specification and Chrome categorize differently), and follows
+      untracked cells, captions, sections and nested tables so that a
+      mismatched cell or section end tag is ignored as browsers ignore it.
+      Well-formed nested tables and captions no longer make later SVG use
+      the fallback.  Issue #461.
+    * The same tracker now also fails closed when a walk reaches an open
+      `dialog`, which the specification and Chrome categorize differently in
+      the special category, exactly as it already did for `search`.  Without
+      this a later self-closing `<object/>` was honored, exposing text a
+      spec-compliant parser keeps inside the HTML `object`.  Issue #461.
+    * Self-closing SVG and MathML handling now follows the browser's current
+      tree-construction context through HTML integration points, foreign
+      content breakout tags, mismatched foreign end tags, and the end tags
+      of HTML elements enclosing the foreign content.  A slash after
+      an equals sign remains part of an unquoted attribute value, and a
+      self-closing foreign element named `<title>`, `<style>`, `<textarea>`,
+      or another HTML literal-content element closes without consuming the
+      markup that follows it.  Issue #457.
+    * Self-closing tags inside `<svg>` and `<math>` now close.  Browsers
+      honor the self-closing flag on a start tag in foreign content, so
+      `<path d="..."/>` is a complete, empty element there, and on `<svg/>`
+      and `<math/>` themselves.  The sanitizer discarded the flag, so each
+      self-closing `<path/>` nested inside the one before it and the end of
+      the SVG closed them all at once:
+      `<svg><path d="M0 0"/><path d="M1 1"/></svg>` came out as
+      `<svg><path d="M0 0"><path d="M1 1"></path></path></svg>`, and now
+      comes out as `<svg><path d="M0 0"></path><path d="M1 1"></path></svg>`.
+      A policy sees such a tag as an open tag followed at once by its close
+      tag.  Nothing changes in HTML content, where the flag means nothing on
+      a non-void element, nor for the tags that break out of foreign
+      content, such as `<div/>` or `<p/>` inside `<svg>`, which browsers
+      process as HTML.  Issue #122.
+    * `PolicyFactory.and` no longer lets a factory that allowed no URL
+      protocol veto the protocols the other factory allowed.  A builder that
+      never called `allowUrlProtocols` guards its URL attributes with a
+      default that rejects every absolute URL, and `and()` joined that
+      default in as though it were a policy, so `noProtocols.and(httpLinks)`
+      dropped every `http:` link that `httpLinks` allowed, in either order.
+      `Sanitizers.LINKS.and(f)` suffered the same way whenever `f` mentioned
+      `href` without allowing a protocol, which is how a factory that only
+      meant to restrict `href` to a pattern silently dropped every absolute
+      link.  The default now yields to the other factory's allowlist.  Two
+      allowlists still intersect, as `and()` documents, so
+      `httpsOnly.and(Sanitizers.LINKS)` still allows only `https:`, and the
+      default never yields to a policy attached with `matching`, so a
+      builder that allowed no protocol still rejects every absolute URL on
+      its own.  This holds for `srcset`, and for `url()` in `style` between
+      factories that both allowed URLs in styles, as well as for `href` and
+      `src`, and the same factories combined in any grouping allow the same
+      URLs.  One consequence to know about: the
+      protocol guard now runs after the policies an author attached with
+      `matching`, as the `style` guard already did, rather than before them.
+      So a `matching` policy on a URL attribute sees the value as written,
+      before the guard trims surrounding whitespace and percent-encodes
+      parentheses and control characters, and a policy that rewrites a URL
+      can no longer hand the output a protocol the builder did not allow.
+      A composition that relied on the old behavior to keep another
+      factory's links relative should call `allowOnlyRelativeUrls()` on the
+      restrictive builder; see the entry for issue #453 above.
+      Issue #204.
+    * The javadoc for `matching`, `allowUrlProtocols` and `allowUrlsInStyles`
+      now says where the URL protocol guard runs: after the policies an
+      author attaches, which see the value as written and can be handed a
+      protocol the builder never allowed.  A policy that rewrites a URL into
+      another, such as a redirector, should vet the protocol itself, and the
+      javadoc shows how with `FilterUrlByProtocolAttributePolicy`.  The
+      `allowUrlsInStyles` javadoc had the order backwards, and said the
+      policy was never consulted without `allowUrlProtocols` when it always
+      was.  Issue #454.
+    * Text inside a dropped element is now gated by every element enclosing
+      it, not by the last tag the policy saw.  The policy kept one flag for
+      whether text may be emitted and set it from each open tag alone, so a
+      dropped tag inside `<noscript>`, `<object>` or any other element whose
+      content is never shown reset the gate and let the content through:
+      `<noscript><b>text</b></noscript>` came out as `text`, and
+      `<div><object><b>x</b>y</object>z</div>` as `<div>xyz</div>`.  The
+      same slip defeated `disallowTextIn`: with text disallowed in
+      `<template>`, `<template><p>x</p></template>` kept `x` whenever `<p>`
+      was not allowed.  Text now belongs to the nearest enclosing element the
+      policy kept, and a dropped element in between suppresses it only when
+      its content is never shown or text in it is disallowed.  Two
+      consequences of that rule are worth knowing.  Text that follows a kept
+      child inside such an element stays suppressed:
+      `<noscript>a<p>b</p>c</noscript>` gives `<p>b</p>`, where `c` used to
+      leak.  And text inside a dropped child of a kept element that cannot
+      hold text itself is dropped rather than written straight into that
+      element: `<tr><td>cell</td></tr>` with `td` not allowed gives an empty
+      row, not `<tr>cell</tr>`.  Not an XSS -- the text was escaped -- but
+      content the policy said to suppress was shown.  The gate now costs
+      constant time per tag.  The close-tag path used to re-scan the open
+      elements, as did the check for text inside a kept `<style>` or
+      `<script>`, and both were quadratic on a long run of unknown tags,
+      which the balancer forwards without counting them toward its nesting
+      limit; a test pins that 200,000 of them finish in linear time.
+      Closes #444.
+    * `disallowTextIn(x)` now applies to `x` as the author wrote it, whether
+      the policy keeps it, renames it or drops it, rather than only when it
+      keeps it under its own name.  The builder discarded the disallowed
+      names when it compiled, so `disallowElements("template")` together
+      with `disallowTextIn("template")` still emitted the template's text as
+      bare text, and a policy that renamed `span` to `div` ignored
+      `disallowTextIn("span")` unless the span happened to be dropped.  The
+      names now travel through `PolicyFactory`, and `and()` keeps them
+      unless the other factory allows text in that element -- the same union
+      of grants it applies to everything else.  `disallowElements(x)` no
+      longer records `x` as a text container, since a rejected element
+      grants nothing; it used to, and under `and()` that record would have
+      cancelled the other factory's `disallowTextIn(x)`.  The tag balancer,
+      which drops a start tag past the 256-deep nesting limit before the
+      policy sees it, now asks the policy whether that element's text is
+      suppressed instead of consulting only its fixed list, so
+      `disallowTextIn` holds past the limit too.  This also reaches an
+      allowed element dropped for having no attributes, such as a bare
+      `<span>` with `disallowTextIn("span")`.  Text inside a nested element
+      that survives the policy is that element's, and still shows; this is
+      not a way to drop an element with all of its content.  Closes #194.
+    * `HtmlChangeReporter` no longer reports an element that an
+      `ElementPolicy` renamed as a discarded tag.  It decided whether a tag
+      survived by comparing the output element name with the input one, so a
+      rename never matched: the listener heard `discardedTag` for an element
+      that was kept, and, since attribute reports are suppressed for a
+      discarded tag, never heard about the attributes the policy dropped from
+      it.  It now judges survival by whether the policy opened a tag at all.
+      Reports still carry the input element name.  Closes #435.
+    * `<template>` keeps its children.  The browser probe that generates the
+      element tables cannot see into `template.content`, so the tables said a
+      template could hold nothing, and the tag balancer hoisted every child
+      out to be its sibling: `<template><b>x</b></template>` came out as
+      `<template></template><b>x</b>`.  A template now takes flow content and
+      table parts, as the "in template" insertion mode does, and
+      `disallowTextIn("template")` -- the documented way to keep template
+      text out of the output -- has a template to apply to.  Table parts
+      directly inside a template still get the implied `<table><tbody>` they
+      get anywhere else.  Closes #113.
+    * `PolicyFactory` no longer keeps the `HtmlPolicyBuilder` that built it
+      alive.  The value policies behind `matching(Pattern)`,
+      `matching(Predicate)` and `matching(ignoreCase, values)` were anonymous
+      classes, and each captured the `AttributeBuilder` and through it the
+      whole builder, so a factory held in a `static final` -- the usual way
+      to hold one -- pinned the builder and its intermediate maps for the
+      life of the JVM.  They are now lambdas that capture only the pattern,
+      predicate or value set.  A test walks the object graph under a factory
+      and fails naming the field if any builder is reachable.  Closes #441.
+    * **Breaking:** the `org.owasp.html.examples` package no longer ships in
+      the jar.  `EbayPolicyExample`, `SlashdotPolicyExample` and
+      `UrlTextExample` move to a new `examples` module that is built and
+      tested with everything else but never published.  They were
+      illustrations of how to build a policy, never API.
+
+      This breaks any code that imported them, whether off the classpath or
+      through the module path: the jar declares only an
+      `Automatic-Module-Name`, and an automatic module exports every package
+      it contains, so `requires owasp.java.html.sanitizer` reached them too.
+      OSGi consumers are the exception -- the bundle manifest exports only
+      `org.owasp.html`, so the package was already unreachable there.  The
+      classes also leave the published `-sources.jar`.  Anyone who was
+      importing one should copy it into their own source -- it is a handful
+      of builder calls, meant to be edited rather than depended on.
+
+      A build check now fails if anything reappears under
+      `target/classes/org/owasp/html/examples`.  Closes #180.
+    * CSS: the cap on the length of a `url(...)` in a style attribute rises
+      from 1024 to 2048 and is now a named, documented constant rather than a
+      literal buried in `StylingPolicy`.  Over the limit, the URL and the
+      property holding it are dropped silently.  The cap is CSS-only by
+      design -- `href` and `src` are not length limited -- and 1024 predates
+      the widespread use of `data:` URLs for images, which is what made it
+      visible.  Requested in #187 by sapio-dwelch and ioleo; 2048 is the
+      figure mikesamuel suggested in that thread.
+    * Docs: `disallowAttributes(...)` now says that a `matching(...)` call on
+      the builder it returns has no effect -- it already rejects every value,
+      and joining a narrower policy onto one that rejects everything cannot
+      widen it -- and shows the inverted `allowAttributes` that rejects only
+      some values, which also composes through `PolicyFactory.and`.  Two tests
+      pin both behaviours.  Reported in #292 by subbudvk.
+    * Attributes: an attribute whose name matched an **earlier attribute's
+      value** on the same tag was silently dropped as a duplicate.  The
+      duplicate scan walks a flat list of alternating names and values but
+      stepped through it one slot at a time, so it compared names against
+      values as well as against names.  `<img style="color:red" alt="src"
+      src="...">` lost its `src`.  It only ever dropped attributes, never
+      kept one it should have removed, so no policy was widened.  Closes #433.
+    * `HtmlChangeListener`: attributes dropped because their name was
+      already used on the tag are now reported to `discardedAttributes`.
+      HTML forbids repeating an attribute name, so the sanitizer keeps the
+      first and drops the rest, but `HtmlChangeReporter` tracked the names it
+      was waiting to see in the output in a set, so the surviving copy
+      accounted for all of them and the drops went unreported.  Given
+      `<a href="https://example.org/" HREF="javascript:alert(1)">` a listener
+      now hears about the discarded `href` instead of nothing.  The report is
+      still a diff against what the policy emitted rather than a prediction
+      from the input, so a policy that keeps both copies is not reported as
+      having dropped one.  Two consequences worth noting for listeners that
+      count: a name now appears in `discardedAttributes` once per discarded
+      copy, where repeats used to collapse to a single entry, and the names
+      arrive in the order they appeared on the tag.  Reported in #94 by
+      lillesand.
+    * CSS: `CssSchema.toAttributePolicy()` and
+      `toAttributePolicy(Function<String, String> urlRewriter)` turn a schema
+      into an `AttributePolicy`, so a policy can allow different CSS
+      properties on different elements -- `color` on `span`, `width` on
+      `table` -- which the global `allowStyling(CssSchema)` cannot express.
+      Such a policy is **not** wired to `allowUrlsInStyles` /
+      `allowUrlProtocols`, since that wiring lives in the `style` attribute
+      guard and cannot see a policy handed to `matching`: the no-arg variant
+      therefore drops every `url(...)` value, and the rewriter variant puts
+      URL vetting entirely on the caller.  Joining one of these with a global
+      `allowStyling` takes the union of the schemas but runs both URL
+      rewriters in turn, so a per-element policy that drops URLs is never
+      widened by a permissive global one, and a rewriter is never handed the
+      null that means the URL before it was dropped.  Requested in #131 by ggrandes and EugenMayer;
+      an alternative to PR #339 that keeps `StylingPolicy` internal.
+      Closes #381.
+    * CSS: joining two styling policies -- which `PolicyFactory.and` can do
+      when both factories allow styling -- now runs both URL policies instead
+      of keeping whichever of the two the join happened to visit first.  This
+      is what `and` documents ("intersects policies where they overlap"), and
+      it is the stricter of the two, so a combined factory can only drop URLs
+      it used to allow, never the reverse.
+    * CSS: the CSS-wide keywords -- `inherit`, `initial`, `revert`,
+      `revert-layer` and `unset` -- are now accepted on **every** property,
+      not just the handful whose literal sets happened to name `inherit`.
+      They are valid on any property per CSS Cascade, and only ever reset a
+      property to a value the cascade already chose, so `color: revert` and
+      `font-size: unset` now survive sanitizing instead of being dropped.
+      Schemas for function arguments are deliberately excluded: `initial` is
+      a value for `color`, not for a channel of `rgb(...)`.  This widens what
+      round-trips, not what can execute.  Follow-up to PR #335; reported by
+      EugenMayer.
+    * Examples: `EbayPolicyExample` and `SlashdotPolicyExample` gain a
+      `run(Reader, Appendable)` method that does the sanitizing; `main` now
+      handles only the command line and delegates to it.  Purely additive;
+      command-line behaviour is unchanged.  The example classes also drop out
+      of the published javadoc, as the exclusion pattern always intended.
+    * Tests: the suite now runs on JUnit Jupiter (JUnit 5.14) instead of the
+      JUnit 3 `TestCase` style.  This affects only contributors: `./mvnw
+      verify` works as before, a failing fuzz test now prints the exact
+      `-Djunit.seed=<seed>` that replays it (a malformed seed is rejected
+      instead of silently ignored), builder tests fail on renderer errors
+      that were previously swallowed, and the nested-anchor tag balancing
+      case that was hidden behind a `failingtest` prefix now runs and passes.
+      Based on PR #374 by strangelookingnerd.
+    * Licensing: the BSD arm of the dual license is **BSD 2-Clause**, and the
+      whole repository now says so consistently.  `COPYING` had offered
+      "Apache-2.0 or BSD 3-Clause" since 2014 while printing BSD 2-Clause text
+      beneath it (issues #271, #288), and every source header carried the
+      3-Clause form.  Headers are normalized to 2-Clause and every source file
+      now carries `SPDX-License-Identifier: Apache-2.0 OR BSD-2-Clause`.
+      This only widens the grant -- the 2-Clause text has been the published
+      offer for over a decade -- so no action is required of existing users.
+      Two AntiSamy-derived test files remain BSD 3-Clause and are now listed
+      as third-party code in `COPYING`.
+    * Fix: `java8-shim` and `java10-shim` are now bundled inside the main JAR,
+      resolving the JPMS split-package error on the module path. The shim
+      artifacts are no longer published separately. If you added an explicit
+      dependency on `java8-shim` or `java10-shim` as a workaround, remove it.
+    * The jar is now an explicit JPMS module, `owasp.java.html.sanitizer`,
+      rather than an automatic one.  A module descriptor compiled for Java 9
+      ships at `META-INF/versions/9/module-info.class` and the manifest is
+      marked `Multi-Release: true`, so Java 9 and later read it while Java 8,
+      which never looks there, is unaffected.  The module name is the one
+      the jar already had, so `requires owasp.java.html.sanitizer` keeps
+      working; what changes is what it reaches.  The module exports
+      `org.owasp.html` and nothing else, so the bundled `org.owasp.shim`
+      package, which an automatic module exported along with everything
+      else, is now encapsulated.  The JSR 305 annotations on the API are a
+      `requires static jsr305`, so nothing new is needed on the module
+      path.  The build compiles and runs a small consumer module against
+      the packaged jar on every JDK in the CI matrix and fails if the jar
+      resolves as an automatic module, exports more than `org.owasp.html`,
+      or lets another module reach the shim.  Closes #389.
+    * HTML: Follow the WHATWG tokenizer for degenerate comments. `<!>`,
+      `<!-->`, `<!--->` and `<!->` are complete empty comments, and `--!>`
+      closes a comment even when only dashes precede it (`<!----!>`),
+      matching browser behaviour instead of swallowing the content that
+      followed (issue #258).  Conversely, only a contiguous `-->` or `--!>`
+      closes a comment: `<!-- a -x->` no longer ends it early.
+    * HTML: A quote inside a tag starts a quoted attribute value only when it
+      directly follows an attribute name and `=`, as in the WHATWG tokenizer.
+      Anywhere else it is an ordinary character of an attribute name, so
+      `<p class="test" "="">bar</p> <p>baz</p>` now keeps `bar` and `baz`
+      instead of pairing the stray quote with the next one and swallowing the
+      rest of the document (issue #189).
+    * HTML: Sanitized output no longer contains code points that HTML
+      forbids (issue #223, from PR #225 by Simon Greatrix).  The 66 Unicode
+      noncharacters, U+007F and the C1 controls U+0080..U+009F are removed
+      from text and attribute values, as the C0 controls already were,
+      instead of being passed through raw or written as `&#x5fffe;`-style
+      references, which browsers treat as parse errors.  CR and CRLF in
+      text and attribute values are normalized to LF as the HTML input
+      stream preprocessor does, so rendering is unchanged but the output
+      never contains a raw carriage return.  Characters whose compatibility
+      decomposition contains ASCII punctuation, such as U+FE64 SMALL
+      LESS-THAN SIGN, are written as numeric references so that a later
+      normalization of the output cannot produce an HTML special character;
+      everything from U+FE60 up is still written as a reference, as before.
+      Stripping happens after character references are decoded, so a
+      forbidden code point can neither hide a `javascript:` protocol from a
+      URL policy nor turn `&l?t;` into `&lt;`.  The February 2018 iOS
+      "query of death" workaround, which dropped U+200C before some
+      Devanagari, Bengali and Telugu vowels, is removed.
+    * HTML: Only the five ASCII whitespace characters separate tokens inside
+      a tag, as in the WHATWG tokenizer.  `Character.isWhitespace` also
+      accepted U+000B, U+001C..U+001F and Unicode space separators such as
+      U+3000, so `<b\u3000onclick=x>` was read as `<b onclick=x>` where a
+      browser sees an unknown element named `b\u3000onclick=x`.
+    * HTML: Numeric character references in the C1 range, `&#x80;` through
+      `&#x9f;`, decode to the Windows-1252 characters that browsers use, so
+      `&#x85;` is U+2026 HORIZONTAL ELLIPSIS and `&#x99;` is U+2122 TRADE
+      MARK SIGN rather than control characters that are then removed.  The
+      five bytes Windows-1252 leaves undefined, 0x81, 0x8D, 0x8F, 0x90 and
+      0x9D, remain controls and are removed.
+    * HTML: Attribute names may begin with an underscore.
+    * HTML: `Sanitizers.TABLES` allows integer `colspan` and `rowspan` on
+      `td` and `th`; `Sanitizers.IMAGES` allows `loading="lazy|eager"`.
+    * HTML: `Sanitizers.TABLES` allows `headers` on `td` and `th`, limited to a
+      space-separated list of ID tokens, and `scope` on `th`, limited to `row`,
+      `col`, `rowgroup` and `colgroup` and canonicalized to lower case (PR #326).
+    * CSS: A `-` after a unicode-range start that is not followed by hex
+      digits, as in `U+a-x` or `U+a-->`, is no longer emitted as part of the
+      range token.  It was written to the output and then lexed again as the
+      next token, so `U+a-x` normalized to `U+a- -x`, which did not survive a
+      second pass through the lexer (issue #245).
+    * Build: `.gitattributes` now forces LF line endings on the HTML lexer
+      golden files at their current path under `owasp-java-html-sanitizer/`,
+      so `HtmlLexerTest` passes on Windows checkouts with `core.autocrlf`
+      (also noted in issue #245).
+    * CSS: `text-align` accepts `start`, `end`, `justify-all` and `match-parent`.
+    * CSS: `calc()` is allowed in `width`, `min-width`, `max-width`, `height`,
+      `min-height` and `max-height` (issue #361).  Operands are limited to
+      numbers, dimensions and percentages joined by `+`, `-`, `*`, `/` and
+      parentheses; anything else inside the call, including `var()`, `attr()`
+      and `url()`, is stripped.  Custom schemas built from property names must
+      list `calc()` next to the sizing property to accept it, just as `color`
+      needs `rgb()`.
+    * Build: Dependency version ranges replaced with pinned versions; the
+      findbugs `jsr305`/`annotations` pair is replaced by `spotbugs-annotations`.
+    * Build: The `empiricism` test harness is no longer published to Maven Central.
+    * Build: Pull requests now run the full build matrix.
+    * Build: Removed the legacy manual release scaffolding (`RELEASE-checklist.sh`,
+      the `aggregate` POM and `scripts/fix_javadoc_links.sh`) together with the
+      unused `maven-release-plugin` and `jgitflow` configuration.  Releases are
+      cut by the GitHub `Release` workflow.
+    * Build: `empiricism/rebuild.sh` regenerates `HtmlElementTablesCanned.java`
+      again.  The 2024 Guava removal had turned the generator's array-length
+      check into a literal `3`, so it rejected every `explicitClosers` entry.
+    * Build: Coveralls coverage reporting is removed.  The plugin had not run
+      since the Travis scripts were deleted in 2024, and the repo token that
+      was committed with it in 2019 has been revoked.
+    * Docs: the `matching(ignoreCase, ...)` overloads say that the allowed
+      values must already be lower-case when `ignoreCase` is true.  The
+      attribute value is lower-cased before it is looked up but the allowed
+      values are used as given, so `matching(true, "Note")` matches nothing.
+      It fails closed, and a test pins it.
+    * Build: `dependabot.yml` now lists every directory holding a POM, where
+      it named two of them.  The `examples` module was not configured, so
+      Dependabot read its `${project.version}` dependency on the sanitizer as
+      an ancient release and proposed rewriting the root POM's `<version>` to
+      `20211018.1` (PR #439, and #383 before it).  A glob would cover modules
+      added later, but dependabot-core#12348 reports globbing silently
+      matching no manifests, so the directories are listed by hand and a new
+      module needs a line.
+    * Docs: README examples compile again; Javadoc links point at `latest`.
+    * Special thanks to (in lexicographic order):
+      Alessandro Ruzzon, corebonts, Daham Chinthana, Domi, hwangjeyeon,
+      Martin Jackson, Raibipasha-24, Simon Greatrix, strangelookingnerd,
+      subbudvk, Sven Strickroth, yangbongsoo
+    * HTML: Inside `<svg>` / `<math>`, the content of raw text elements such
+      as `<style>` is escaped rather than emitted verbatim (since 20240325.1),
+      but it was escaped without first decoding character references, so
+      `&amp;` came out as `&amp;amp;`.  References are now decoded once
+      before re-encoding (issue #411).
+  * Release 20260313.1
+    * Fix: Preserve the order of `rel` attribute values while still
+      de-duplicating them.
+    * Fix: Invalid nested `<select>` when sanitizing `<optgroup>`.
+    * Fix: The shim loader catches `Throwable` rather than `Error` so class
+      loaders that throw checked exceptions fall back to the Java 8 shim.
+    * Docs: SECURITY.md updated with CVE-2025-66021 details.
+    * Special thanks to (in lexicographic order):
+      Andres Almiray, Melloware, Shangeeth Rajasekar, strangelookingnerd,
+      Sven Strickroth
+  * Release 20260102.1
+    * Fix: The `owasp-java-html-sanitizer` artifact targets Java 8 again
+      ([#369](https://github.com/OWASP/java-html-sanitizer/issues/369)).
+    * Docs: Fixed broken examples link.
+  * Release 20260101.1
+    * Security: Fix [CVE-2025-66021](https://github.com/OWASP/java-html-sanitizer/security/advisories)
+      ([#363](https://github.com/OWASP/java-html-sanitizer/issues/363)).
+    * Build: Maven wrapper, GitHub Actions release workflow via JReleaser,
+      updated Maven configuration.
+    * Build: `empiricism` no longer uses Guava; defunct `html-types` removed.
+    * Special thanks to (in lexicographic order):
+      Andres Almiray, José Pintado, Melloware
+  * Release 20240325.1
+    * Remove dependency on Guava
+    * Raise minimum supported JVM release to 8
+    * HTML: Avoid duplicate link `rel` values.
+    * HTML: Recognize foreign content syntactic context: `mathml` / `svg`.
+    * CSS: Better support for `font-size`, `overflow-wrap`, `word-break`.
+    * CSS: Better child combinator parsing.
+    * Bug: Fixed out of bounds when mixing global style attribute with others.
+    * Special thanks to (in lexicographic order):
+      Claudio Weiler, Josh England, Prakhar Maurya, Sven Strickroth, subbudvk
+  * Release 20220608.1
+    * Fix bugs in CSS tokenization
+    * Fix deocding of HTML character references that lack semicolons
+      like `&para` in HTML attribute values that affected
+      URL query parameters.
+  * Release 20211018.2
+    * Tweak how we address CVE-2021-42575 to be more tailored and to
+      interfere less with `<style>` element content in general.  We
+      still advise not allowing attacker controlled `<style>` content.
+  * Release 20211018.1
+    * Fix [CVE-2021-42575](https://docs.google.com/document/d/11SoX296sMS0XoQiQbpxc5pNxSdbJKDJkm5BDv0zrX50/edit#)
+    * Changes rendering of `<style>` elements by wrapping text content
+      in HTML comments and CDATA section tags so that even when
+      content is not treated as CDATA, it will not be treated as
+      active content.
+  * Release 20200713.1
+    * Do not lower-case SVG/MathML names.
+      This shouldn't cause problems since it was hard to write policies for
+      SBG, but be aware that SVG's `<textArea>` is now distinct from HTML's `<textarea>`.
+  * Release 20200615.1
+    * Change `.and` when combining two policies to respect explicit `skipIfEmpty` decisions.
+    * HTML entity decoding now follows HTML standard rules about when a semicolon is optional.
+      [Fixes #193](https://github.com/OWASP/java-html-sanitizer/issues/193)
+    * Fix table formatting [#137](https://github.com/OWASP/java-html-sanitizer/issues/137)
+  * Release 20191001.1
+    * Package as an OSGI bundle
+  * Release 20190610.1
+    * Recognize named HTML entities added in the last few years.
+  * Release 20190503.1
+    * Make Encoding class public so that clients can use HTML text decoder.
+    * Fix bug in srcset handling.
+  * Release 20190325.1
+    * Properly parse `srcset` attribute values to apply URL policy to
+      each URL in turn.
+    * Update dependency on guava version to 27.1-jre to avoid causing clients
+      problems with CVE-2018-10237.  Specify Maven property `guava.version`
+      to override.
+    * Compatible with JDK 11.
+  * Release 20181114.1
+    * Compatible with guava > 19 including 21.x.x - 27.x.x
+    * Public API now supports custom style creation.
+    * Tweaks to handline of [HTML comment like constructs](https://www.w3.org/TR/html5/scripting-1.html#restrictions-for-contents-of-script-elements) in script element bodies.
+  * Release 20180219.1
+    * Strip ZWNJ from MacOS and iOS [crashing text sequences](https://manishearth.github.io/blog/2018/02/15/picking-apart-the-crashing-ios-string/)
+  * Release 20171016.1
+    * Allow underscores in attribute names.
+  * Release 20170515.1
+    * Fixed performance regression in 20170512.1
+    * Fixed code layout issue that was breaking j2objc.
+  * Release 20170512.1
+    * Allow hyphens in font-family names.
+    * Rework policy compilation of policies so PolicyFactory.and(...) is
+      commutative.
+  * Release 20170411.1
+    * Get rid of dependency on resource to ease use with j2objc
+  * Release 20170408.1
+    * Fix some bugs in the tag balancer introduced when we swapped in
+      the empirically derived tag metadata.
+  * Release 20170329.1
+    * Rework how element containment is done to use element metadata
+      derived by interrogating browsers.
+      See [announcement](https://groups.google.com/forum/#!topic/owasp-java-html-sanitizer-support/KPOEjctiB_A) for more detail.
+    * Minor bugfixes
+  * Release 20160924.1
+    * Allow !important in style attributes when styling is allowed.
+  * Release 20160827.1
+    * When `target="..."` is present on a link, add `rel="noopener noreferrer"`
+      to prevent linked pages from using the JavaScript `window.opener` to
+      redirect to phishing pages.
+    * No longer depends on an obsolete guava via a transitive dependency and
+      the explicit guava dependency is now `<scope>provided</scope>` for
+      greater compatibility.
+  * Release 20160614.1
+    * URLs are allowed in style="..." via HtmlPolicyBuilder.allowUrlsInStyles
+  * Release 20160526.1
+    * Added support for pre-processors and post-processors so that there
+      is no need for clients to do textual search/replace on the
+      untrusted input or the trusted output.
+  * Release 20160413.1
+    * Integrated support for Safe HTML Types and the Fences enforcer to allow
+      the sanitizer to produce safe-contract-types.
+    * Fixed bug 52: `<a>` can contain `<div>` per HTML5 rules.
+  * 1.1.  Fixed bug that was causing end tags that matched dropped open tags to be mismatched.
+    Changed escaping of HTML text nodes to prevent [client-side template systems](docs/client-side-templates.md) from mistakenly finding executable code in sanitized HTML fragments.
+  * Migrated from SVN repo on code.google.com to Github.  Following numbers are SVN revision numbers
+  * SVN r234.  Cross-licensed under BSD 3 and Apache 2 Licenses.
+  * SVN r231.  Fixed bug: `Sanitizers.STYLES.and(...)` dropped `style="..."` attributes.
+  * SVN r220.  `allowWithoutAttributes(true)` was being ignored for a subset of elements when policies were ANDED.
+  * SVN r218.  Fixed bug: case-sensitivity of URL protocols was ignored when a set of protocols other than the standard set was used.
+  * SVN r209.  Reworked `CssSchema` to allow users to extend the default property white-list.
+  * SVN r198.  Replaced CSS sanitizer with one that does token-level filtering, and replaces the old CSS lexer that used regular expressions with one that doesn't back-track, or behave quadratically on crafted inputs.
+  * SVN r173.  Fixed bug: tag balancer allowed `</p>` to close a table, so rewrote tag balancer to recognize scoping elements per HTML5.
+  * SVN r164.  Fixed bug: missing bit in HTML schema led to text in `<option>` elements being elided even when the elements themselves were white-listed.
+  * SVN r161.  Fixed bug: `requireRelNoFollowOnLinks()` was implicitly allowing the `a` element.  Changed this to be consistent with document: no elements are allowed that do not appear in a call to `allowElements`.
+  * SVN r132.  Add methods to policy builder to specify which elements are allowed to contain text and change default to disallow text in CDATA elements whose content is often not plain text.  If custom element policies that change the element type fail, make sure the policy allows the output element type.
+  * SVN r122.  Restrict where text-nodes can validly appear in output per HTML5 rules and changed the tag balancer to do better error recovery on misplaced phrasing content.
+  * SVN r114.  Changed rendering to ensure that the output HTML is valid XML when the policy prohibits [HTML raw text & RCDATA](http://www.whatwg.org/specs/web-apps/current-work/multipage/syntax.html#raw-text-elements) elements as is almost always the case.
+  * SVN r104.  Changed lexer to treat `<?...>` using the HTML5 bogus comment state grammar which agrees with XML's processing instruction production.  Previously, the token ended at the first `"?>"` or end-of-file instead of the first `">"`.
+  * SVN r99.  Fixed problem with URL protocol white-listing that caused legitimate URLs to be rejected.
+  * SVN r88.  Cleaned up raw-text tag handling. XMP, LISTING, PLAINTEXT now handled by substitution in the renderer and changed NOSCRIPT and friends so they are treated consistently when elided as when present in output.  Added workaround for IE8 innerHTML wierdness.
+  * SVN r83.  Prevent DoS of browsers via extremely deeply nested tags.  In sanitized CSS, allow CSS property `background-color` and `font-size`s specified in `px`.
+  * SVN r74.  Added convenient pre-packaged policies in Sanitizers.  Fixed bug in how warnings are reported via the badHtml Handler.
+  * SVN r50.  Better handling of supplementary codepoints to avoid UTF-16/UCS-2 confusion in browsers.
+  * SVN r48.  Added new HTML5 URL attributes to list used to safeguard URL attributes in `HtmlPolicyBuilder`.
+  * SVN r42.  Changed `HtmlSanitizer.sanitize` to allow `null` as a valid value for the HTML snippet.

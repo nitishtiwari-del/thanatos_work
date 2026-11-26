@@ -1,0 +1,27 @@
+name: test
+
+on: [push]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version:
+          - "3.12"
+          - "3.13"
+          - "3.14"
+
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python-version }}
+      # `uv sync` compiles signified._core from rust/ with maturin, using the
+      # Rust toolchain that GitHub-hosted runners provide.
+      - name: Install dependencies
+        run: uv sync --group test --group lint
+      - name: Test with pytest
+        run: uv run --group test --no-sync pytest

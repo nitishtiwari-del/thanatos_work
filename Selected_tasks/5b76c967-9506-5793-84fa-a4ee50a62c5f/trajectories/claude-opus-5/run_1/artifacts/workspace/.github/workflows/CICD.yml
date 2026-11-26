@@ -1,0 +1,141 @@
+name: CICD
+
+env:
+  CICD_INTERMEDIATES_DIR: "_cicd-intermediates"
+  NODE_VERSION: "24"
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - master
+    tags:
+      - '*'
+
+jobs:
+  package_metadata:
+    name: Extract package metadata
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Extract package information
+        id: package_metadata
+        run: |
+          node -e "const p=require('./package.json');console.log('name='+p.name)" | tee -a $GITHUB_OUTPUT
+          node -e "const p=require('./package.json');console.log('version='+p.version)" | tee -a $GITHUB_OUTPUT
+          node -e "const p=require('./package.json');console.log('maintainer='+p.author)" | tee -a $GITHUB_OUTPUT
+          node -e "const p=require('./package.json');console.log('homepage='+p.homepage)" | tee -a $GITHUB_OUTPUT
+    outputs:
+      name: ${{ steps.package_metadata.outputs.name }}
+      version: ${{ steps.package_metadata.outputs.version }}
+      maintainer: ${{ steps.package_metadata.outputs.maintainer }}
+      homepage: ${{ steps.package_metadata.outputs.homepage }}
+
+  lint:
+    name: Ensure the sources are lintable and formatted
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+      - name: Show version information
+        run: |
+          node --version
+          npm --version
+      - name: Lint
+        run: npm run lint
+      - name: Check formatting
+        run: npm run format
+
+  test:
+    name: Test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+      - name: Run tests
+        run: npm test
+
+  package:
+    name: Build the npm tarball
+    runs-on: ubuntu-latest
+    needs: package_metadata
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+      - name: Create the tarball
+        id: package
+        run: |
+          PKG_STAGING="${{ env.CICD_INTERMEDIATES_DIR }}/package"
+          mkdir -p "${PKG_STAGING}"
+          npm pack --pack-destination "${PKG_STAGING}"
+          PKG_NAME="${{ needs.package_metadata.outputs.name }}-${{ needs.package_metadata.outputs.version }}.tgz"
+          echo "PKG_NAME=${PKG_NAME}" >> $GITHUB_OUTPUT
+          echo "PKG_PATH=${PKG_STAGING}/${PKG_NAME}" >> $GITHUB_OUTPUT
+      - name: "Artifact upload: tarball"
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ steps.package.outputs.PKG_NAME }}
+          path: ${{ steps.package.outputs.PKG_PATH }}
+
+  debian_package:
+    name: Build the Debian package
+    runs-on: ubuntu-latest
+    needs: package_metadata
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Create the Debian package
+        id: debian-package
+        run: |
+          DPKG_BASENAME=${{ needs.package_metadata.outputs.name }}
+          DPKG_VERSION=${{ needs.package_metadata.outputs.version }}
+          DPKG_ARCH=all
+          DPKG_STAGING="${{ env.CICD_INTERMEDIATES_DIR }}/debian-package"
+          DPKG_DIR="${DPKG_STAGING}/dpkg"
+          DPKG_NAME="${DPKG_BASENAME}_${DPKG_VERSION}_${DPKG_ARCH}.deb"
+          DPKG_PATH="${DPKG_STAGING}/${DPKG_NAME}"
+          mkdir -p "${DPKG_DIR}/DEBIAN"
+          install -Dm644 "package.json" "${DPKG_DIR}/usr/share/vivid/package.json"
+          install -Dm755 "bin/vivid.js" "${DPKG_DIR}/usr/share/vivid/bin/vivid.js"
+          for source in src/*.js src/cli/*.js ; do install -Dm644 "${source}" "${DPKG_DIR}/usr/share/vivid/${source}" ; done
+          install -Dm644 "config/filetypes.yml" "${DPKG_DIR}/usr/share/vivid/config/filetypes.yml"
+          for theme in themes/*.yml ; do install -Dm644 "${theme}" "${DPKG_DIR}/usr/share/vivid/${theme}" ; done
+          install -Dm644 "README.md" "${DPKG_DIR}/usr/share/doc/${DPKG_BASENAME}/README.md"
+          install -Dm644 "LICENSE-MIT" "${DPKG_DIR}/usr/share/doc/${DPKG_BASENAME}/LICENSE-MIT"
+          install -Dm644 "LICENSE-APACHE" "${DPKG_DIR}/usr/share/doc/${DPKG_BASENAME}/LICENSE-APACHE"
+          install -Dm644 "CHANGELOG.md" "${DPKG_DIR}/usr/share/doc/${DPKG_BASENAME}/changelog"
+          gzip -n --best "${DPKG_DIR}/usr/share/doc/${DPKG_BASENAME}/changelog"
+          mkdir -p "${DPKG_DIR}/usr/bin"
+          ln -s ../share/vivid/bin/vivid.js "${DPKG_DIR}/usr/bin/vivid"
+          printf '%s\n' "Package: ${DPKG_BASENAME}" "Version: ${DPKG_VERSION}" "Section: utils" > "${DPKG_DIR}/DEBIAN/control"
+          printf '%s\n' "Priority: optional" "Architecture: ${DPKG_ARCH}" "Depends: nodejs (>= 24)" >> "${DPKG_DIR}/DEBIAN/control"
+          printf '%s\n' "Maintainer: ${{ needs.package_metadata.outputs.maintainer }}" >> "${DPKG_DIR}/DEBIAN/control"
+          printf '%s\n' "Homepage: ${{ needs.package_metadata.outputs.homepage }}" >> "${DPKG_DIR}/DEBIAN/control"
+          printf '%s\n' "Description: generator for the LS_COLORS environment variable" >> "${DPKG_DIR}/DEBIAN/control"
+          printf '%s\n' " vivid is a generator for the LS_COLORS environment variable." >> "${DPKG_DIR}/DEBIAN/control"
+          dpkg-deb --build "${DPKG_DIR}" "${DPKG_PATH}"
+          echo "DPKG_NAME=${DPKG_NAME}" >> $GITHUB_OUTPUT
+          echo "DPKG_PATH=${DPKG_PATH}" >> $GITHUB_OUTPUT
+      - name: "Artifact upload: Debian package"
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ steps.debian-package.outputs.DPKG_NAME }}
+          path: ${{ steps.debian-package.outputs.DPKG_PATH }}

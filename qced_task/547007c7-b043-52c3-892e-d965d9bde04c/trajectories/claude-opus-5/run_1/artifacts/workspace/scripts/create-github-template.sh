@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+##############################################################################
+# Usage: ./create-github-template.sh
+# Creates a temporary folder in ~/temp/template with all the needed files to create a new project template.
+##############################################################################
+
+TEMPLATE_HOME=~/temp/template
+mkdir -p $TEMPLATE_HOME
+
+cp -r ../ $TEMPLATE_HOME
+
+rm -rf $TEMPLATE_HOME/.idea
+rm -rf $TEMPLATE_HOME/.vscode
+rm -rf $TEMPLATE_HOME/docs
+rm -rf $TEMPLATE_HOME/scripts/infra/azure.*
+rm -rf $TEMPLATE_HOME/scripts/infra/deploy.sh
+rm -rf $TEMPLATE_HOME/scripts/infra/scale.sh
+rm -rf $TEMPLATE_HOME/scripts/infra/README.md
+rm -rf $TEMPLATE_HOME/scripts/create-github-template.sh
+rm -rf $TEMPLATE_HOME/bootstrap.sh
+rm -rf $TEMPLATE_HOME/CODE_OF_CONDUCT.md
+rm -rf $TEMPLATE_HOME/LICENSE
+rm -rf $TEMPLATE_HOME/SECURITY.md
+rm -rf $TEMPLATE_HOME/SUPPORT.md
+
+### Removing the Workflow files
+rm -rf $TEMPLATE_HOME/.github/workflows/*
+touch $TEMPLATE_HOME/.github/workflows/.gitkeep
+
+### Removing the Micronaut files
+rm -rf $TEMPLATE_HOME/micronaut-app/target
+find $TEMPLATE_HOME/micronaut-app/src/main/java -name '*.java' ! -name 'Application.java' -delete
+touch $TEMPLATE_HOME/micronaut-app/src/main/java/io/containerapps/javaruntime/workshop/micronaut/.gitkeep
+rm -rf $TEMPLATE_HOME/micronaut-app/src/main/resources/application.yml
+touch $TEMPLATE_HOME/micronaut-app/src/main/resources/application.yml
+find $TEMPLATE_HOME/micronaut-app/src/test/java -name '*.java' -delete
+touch $TEMPLATE_HOME/micronaut-app/src/test/java/io/containerapps/javaruntime/workshop/micronaut/.gitkeep
+rm -rf $TEMPLATE_HOME/micronaut-app/src/test/resources/application.yml
+touch $TEMPLATE_HOME/micronaut-app/src/test/resources/application.yml
+
+### Removing the Quarkus files
+rm -rf $TEMPLATE_HOME/quarkus-app/target
+rm -rf $TEMPLATE_HOME/quarkus-app/*.sql
+find $TEMPLATE_HOME/quarkus-app/src/main/java -name '*.java' ! -name 'Application.java' -delete
+touch $TEMPLATE_HOME/quarkus-app/src/main/java/io/containerapps/javaruntime/workshop/quarkus/.gitkeep
+rm -rf $TEMPLATE_HOME/quarkus-app/src/main/resources/application.properties
+touch $TEMPLATE_HOME/quarkus-app/src/main/resources/application.properties
+find $TEMPLATE_HOME/quarkus-app/src/test/java -name '*.java' -delete
+touch $TEMPLATE_HOME/quarkus-app/src/test/java/io/containerapps/javaruntime/workshop/quarkus/.gitkeep
+rm -rf $TEMPLATE_HOME/quarkus-app/src/test/resources/application.properties
+touch $TEMPLATE_HOME/quarkus-app/src/test/resources/application.properties
+
+### Removing the Spring Boot files
+rm -rf $TEMPLATE_HOME/springboot-app/target
+find $TEMPLATE_HOME/springboot-app/src/main/java -name '*.java' -delete
+touch $TEMPLATE_HOME/springboot-app/src/main/java/io/containerapps/javaruntime/workshop/springboot/.gitkeep
+rm -rf $TEMPLATE_HOME/springboot-app/src/main/resources/application.properties
+touch $TEMPLATE_HOME/springboot-app/src/main/resources/application.properties
+find $TEMPLATE_HOME/springboot-app/src/test/java -name '*.java' -delete
+touch $TEMPLATE_HOME/springboot-app/src/test/java/io/containerapps/javaruntime/workshop/springboot/.gitkeep
+rm -rf $TEMPLATE_HOME/springboot-app/src/test/resources/application.properties
+touch $TEMPLATE_HOME/springboot-app/src/test/resources/application.properties
+
+
+echo -e "package io.containerapps.javaruntime.workshop.springboot;
+
+import io.micronaut.runtime.Micronaut;
+
+public class SpringbootApplication {
+
+	public static void main(String[] args) {
+		Micronaut.run(SpringbootApplication.class, args);
+	}
+
+}
+" >> $TEMPLATE_HOME/springboot-app/src/main/java/io/containerapps/javaruntime/workshop/springboot/SpringbootApplication.java
+
+### Creating a new pom.xml without docs
+rm $TEMPLATE_HOME/pom.xml
+
+echo -e "<?xml version=\"1.0\"?>
+<project xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd\" xmlns=\"http://maven.apache.org/POM/4.0.0\"
+    xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>io.containerapps.javaruntime.workshop</groupId>
+  <artifactId>parent</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+  <name>Azure Container Apps and Java Runtimes Workshop</name>
+  <modules>
+    <module>micronaut-app</module>
+    <module>springboot-app</module>
+    <module>quarkus-app</module>
+  </modules>
+</project>
+" >> $TEMPLATE_HOME/pom.xml
+
+### Removing the .git folder
+rm -rf $TEMPLATE_HOME/.git

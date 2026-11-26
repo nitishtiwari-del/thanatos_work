@@ -1,0 +1,761 @@
+.F...........................F.F.............FFFFFFFF................... [ 19%]
+F.................................FFF.............F..................... [ 38%]
+........................................................................ [ 57%]
+...............................F........................................ [ 76%]
+......................................................FFFF.............. [ 95%]
+.................                                                        [100%]
+=================================== FAILURES ===================================
+______ test_random_dependency_churn_keeps_values_and_observers_consistent ______
+
+    def test_random_dependency_churn_keeps_values_and_observers_consistent():
+        rng = random.Random(1234)
+        values = [Signal(i) for i in range(40)]
+        selectors = [Signal(tuple(rng.sample(range(40), rng.randint(0, 12)))) for _ in range(120)]
+    
+        def make(k):
+            selector = selectors[k]
+            return Computed(lambda: sum(values[i].value for i in selector.value))
+    
+        computeds = [make(k) for k in range(120)]
+        runs = []
+        effects = [Effect(lambda k=k: runs.append(computeds[k].value)) for k in range(0, 120, 7)]
+    
+        class Observer:
+            def __init__(self):
+                self.calls = 0
+    
+            def update(self):
+                self.calls += 1
+    
+        observers = [Observer() for _ in range(30)]
+        subscribed = set()
+    
+        for _ in range(600):
+            action = rng.random()
+            if action < 0.35:
+                values[rng.randrange(40)].value = rng.randint(-50, 50)
+            elif action < 0.65:
+                k = rng.randrange(120)
+                selectors[k].value = tuple(rng.sample(range(40), rng.randint(0, 12)))
+            elif action < 0.75:
+                k = rng.randrange(120)
+                computeds[k] = make(k)  # the old computed is freed
+                gc.collect()
+            else:
+                o, v = rng.randrange(30), rng.randrange(40)
+                if (o, v) in subscribed:
+                    values[v].unsubscribe(observers[o])
+                    subscribed.discard((o, v))
+                else:
+                    values[v].subscribe(observers[o])
+                    subscribed.add((o, v))
+            if rng.random() < 0.3:
+                for k in rng.sample(range(120), 20):
+                    expected = sum(values[i].value for i in selectors[k].value)
+                    assert computeds[k].value == expected
+    
+        for k in range(120):
+            assert computeds[k].value == sum(values[i].value for i in selectors[k].value)
+>           assert set(computeds[k]._deps) == {selectors[k], *(values[i] for i in selectors[k].value)}
+                       ^^^^^^^^^^^^^^^^^^
+
+tests/engine/test_churn.py:62: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <20>, name = '_deps'
+
+    def __getattr__(self, name: str) -> Union[T, Computed[Any]]:
+        """Create a reactive value for retrieving an attribute from ``self.value``.
+    
+        Args:
+            name: The name of the attribute to access.
+    
+        Returns:
+            A reactive value for the attribute access.
+    
+        Raises:
+            AttributeError: If the attribute doesn't exist.
+    
+        Note:
+            Type inference is poor whenever `__getattr__` is used.
+    
+        Example:
+            ```py
+            >>> class Person:
+            ...     def __init__(self, name):
+            ...         self.name = name
+            >>> s = Signal(Person("Alice"))
+            >>> result = s.name
+            >>> result.value
+            'Alice'
+            >>> s.value = Person("Bob")
+            >>> result.value
+            'Bob'
+    
+            ```
+        """
+        if name in {"value", "_value", "_impl"}:
+            return super().__getattribute__(name)
+    
+        if name.startswith("__") and name.endswith("__"):
+            raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+    
+        if hasattr(self.value, name):
+            return _computed_call(getattr, self, name)
+    
+>       raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+E       AttributeError: 'Computed' object has no attribute '_deps'
+
+src/signified/_mixin.py:493: AttributeError
+________________ test_dead_observers_release_their_subscription ________________
+
+    def test_dead_observers_release_their_subscription():
+        import sys
+    
+        s = Signal(0)
+    
+        class Observer:
+            def update(self) -> None:
+                pass
+    
+        observer = Observer()
+        s.subscribe(observer)
+        (reference,) = weakref.getweakrefs(observer)
+        held = sys.getrefcount(reference)
+        del observer
+        gc.collect()
+        # Only this test's reference (and getrefcount's argument) remain.
+>       assert sys.getrefcount(reference) == held - 1
+E       AssertionError: assert 3 == (3 - 1)
+E        +  where 3 = <built-in function getrefcount>(<weakref at 0xffff63c49350; dead>)
+E        +    where <built-in function getrefcount> = <module 'sys' (built-in)>.getrefcount
+
+tests/engine/test_lifetime.py:127: AssertionError
+_____________ test_cycle_through_a_signal_at_context_is_collected ______________
+
+    def test_cycle_through_a_signal_at_context_is_collected():
+        s = Signal(None)
+        context = s.at(1)
+        s.value = context
+        ref = weakref.ref(s)
+        del s, context
+        gc.collect()
+>       assert ref() is None
+E       AssertionError: assert <<signified._core._SignalAt object at 0xffff63c4a0b0>> is None
+E        +  where <<signified._core._SignalAt object at 0xffff63c4a0b0>> = <weakref at 0xffff63c4ba10; to 'Signal' at 0xffff63d95480>()
+
+tests/engine/test_lifetime.py:165: AssertionError
+_________ test_unmatched_untracked_exit_keeps_the_computation_tracking _________
+
+    def test_unmatched_untracked_exit_keeps_the_computation_tracking():
+        s = Signal(1)
+        errors = []
+    
+        def compute():
+            try:
+                untracked().__exit__(None, None, None)
+            except RuntimeError as error:
+                errors.append(error)
+            return s.value
+    
+        c = Computed(compute)
+        assert c.value == 1
+>       assert len(errors) == 1
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/engine/test_reentrancy.py:221: AssertionError
+____ test_computation_that_leaves_untracked_open_raises_and_stops_tracking _____
+
+    def test_computation_that_leaves_untracked_open_raises_and_stops_tracking():
+        from signified import _core
+    
+        s = Signal(1)
+    
+        def leaks():
+            untracked().__enter__()
+            return s.value
+    
+        c = Computed(leaks)
+>       with pytest.raises(RuntimeError, match="untracked"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'RuntimeError'>
+
+tests/engine/test_reentrancy.py:236: Failed
+_______ test_effect_that_leaves_untracked_open_raises_and_stops_tracking _______
+
+    def test_effect_that_leaves_untracked_open_raises_and_stops_tracking():
+        from signified import Effect, _core
+    
+        s = Signal(1)
+    
+        def leaks():
+            untracked().__enter__()
+            s.value
+    
+>       with pytest.raises(RuntimeError, match="untracked"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'RuntimeError'>
+
+tests/engine/test_reentrancy.py:250: Failed
+_______ test_equal_that_leaves_untracked_open_raises_and_stops_tracking ________
+
+    def test_equal_that_leaves_untracked_open_raises_and_stops_tracking():
+        from signified import _core
+    
+        s = Signal(1)
+    
+        def leaky_equal(previous, current):
+            untracked().__enter__()
+            return previous == current
+    
+        leaky = Computed(lambda: s.value, equal=leaky_equal)
+        reader = Computed(lambda: leaky.value + 1)
+        assert reader.value == 2
+        s.value = 2
+>       with pytest.raises(RuntimeError, match="untracked"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'RuntimeError'>
+
+tests/engine/test_reentrancy.py:268: Failed
+______________ test_unsubscribing_cancels_a_pending_observer_call ______________
+
+    def test_unsubscribing_cancels_a_pending_observer_call():
+        from signified import batch
+    
+        s = Signal(0)
+        calls = []
+    
+        class Records:
+            def update(self) -> None:
+                calls.append(s.value)
+    
+        observer = Records()
+        s.subscribe(observer)
+        with batch():
+            s.value = 1
+            s.unsubscribe(observer)
+    
+>       assert calls == []
+E       assert [1] == []
+E         
+E         Left contains one more item: 1
+E         Use -v to get more diff
+
+tests/engine/test_reentrancy.py:289: AssertionError
+______________ test_observers_run_after_the_change_has_propagated ______________
+
+    def test_observers_run_after_the_change_has_propagated():
+        from signified import batch
+    
+        a = Signal(1)
+        b = a * 2
+        seen = []
+    
+        class Reads:
+            def update(self) -> None:
+                seen.append((a.value, b.value))
+    
+        observer = Reads()
+        a.subscribe(observer)
+        with batch():
+            a.value = 2
+            a.value = 3
+>           assert seen == []
+E           assert [(2, 4), (3, 6)] == []
+E             
+E             Left contains 2 more items, first extra item: (2, 4)
+E             Use -v to get more diff
+
+tests/engine/test_reentrancy.py:308: AssertionError
+____ test_signal_written_twice_during_propagation_keeps_dependents_current _____
+
+    def test_signal_written_twice_during_propagation_keeps_dependents_current():
+        a = Signal(0)
+        b = Signal(0)
+        c = b * 10
+        assert c.value == 0
+        seen = []
+    
+        class WritesTwice:
+            def update(self) -> None:
+                b.value = 1
+                seen.append(c.value)
+                b.value = 2
+                seen.append(c.value)
+    
+        observer = WritesTwice()
+        a.subscribe(observer)
+        a.value = 1
+>       assert seen == [10, 20]
+E       assert [10, 10] == [10, 20]
+E         
+E         At index 1 diff: 10 != 20
+E         Use -v to get more diff
+
+tests/engine/test_reentrancy.py:329: AssertionError
+_______ test_observer_that_resubscribes_itself_still_hits_the_run_limit ________
+
+    def test_observer_that_resubscribes_itself_still_hits_the_run_limit():
+        source = Signal(0)
+    
+        class Resubscribes:
+            runs = 0
+    
+            def update(self) -> None:
+                self.runs += 1
+                if self.runs >= 500:  # bound the loop if the limit is missed
+                    return
+                source.unsubscribe(self)
+                source.subscribe(self)
+                source.value += 1
+    
+        observer = Resubscribes()
+        source.subscribe(observer)
+>       with pytest.raises(RuntimeError, match="did not settle"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'RuntimeError'>
+
+tests/engine/test_reentrancy.py:349: Failed
+____________ test_separate_graphs_on_separate_threads_stay_correct _____________
+
+    def test_separate_graphs_on_separate_threads_stay_correct():
+        errors = []
+        finals = {}
+    
+        def run(offset):
+            try:
+                s = Signal(0)
+    
+                def plus_offset():
+                    total = 0
+                    for _ in range(20):  # gives the interpreter places to switch threads
+                        total += 1
+                    return s.value + offset + total - 20
+    
+                c = Computed(plus_offset)
+                seen = []
+                effect = Effect(lambda: seen.append(c.value))
+                for i in range(1, 201):
+                    s.value = i
+                finals[offset] = (c.value, seen[-1], len(c._deps))
+                effect.dispose()
+            except Exception as error:
+                errors.append(error)
+    
+        interval = sys.getswitchinterval()
+        sys.setswitchinterval(1e-6)
+        try:
+            threads = [threading.Thread(target=run, args=(offset,)) for offset in (1000, 2000, 3000, 4000)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        finally:
+            sys.setswitchinterval(interval)
+    
+>       assert errors == []
+E       assert [AttributeErr...ute '_deps'")] == []
+E         
+E         Left contains 4 more items, first extra item: AttributeError("'Computed' object has no attribute '_deps'")
+E         Use -v to get more diff
+
+tests/engine/test_threads.py:144: AssertionError
+_____________ test_computed_deduplicates_repeated_dependency_reads _____________
+
+    def test_computed_deduplicates_repeated_dependency_reads():
+        source = Signal(2)
+        derived = Computed(lambda: source.value + source.value)
+    
+        assert derived.value == 4
+>       assert len(tuple(derived._deps)) == 1
+                         ^^^^^^^^^^^^^
+
+tests/test_computed.py:223: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <4>, name = '_deps'
+
+    def __getattr__(self, name: str) -> Union[T, Computed[Any]]:
+        """Create a reactive value for retrieving an attribute from ``self.value``.
+    
+        Args:
+            name: The name of the attribute to access.
+    
+        Returns:
+            A reactive value for the attribute access.
+    
+        Raises:
+            AttributeError: If the attribute doesn't exist.
+    
+        Note:
+            Type inference is poor whenever `__getattr__` is used.
+    
+        Example:
+            ```py
+            >>> class Person:
+            ...     def __init__(self, name):
+            ...         self.name = name
+            >>> s = Signal(Person("Alice"))
+            >>> result = s.name
+            >>> result.value
+            'Alice'
+            >>> s.value = Person("Bob")
+            >>> result.value
+            'Bob'
+    
+            ```
+        """
+        if name in {"value", "_value", "_impl"}:
+            return super().__getattribute__(name)
+    
+        if name.startswith("__") and name.endswith("__"):
+            raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+    
+        if hasattr(self.value, name):
+            return _computed_call(getattr, self, name)
+    
+>       raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+E       AttributeError: 'Computed' object has no attribute '_deps'
+
+src/signified/_mixin.py:493: AttributeError
+____________ test_computed_retains_transient_dependencies_across_gc ____________
+
+    def test_computed_retains_transient_dependencies_across_gc():
+        frame = Signal(0)
+        outer = Computed(lambda: (frame + 1).value * 10)
+    
+        assert outer.value == 10
+>       assert len(tuple(outer._deps)) == 1
+                         ^^^^^^^^^^^
+
+tests/test_computed.py:231: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <10>, name = '_deps'
+
+    def __getattr__(self, name: str) -> Union[T, Computed[Any]]:
+        """Create a reactive value for retrieving an attribute from ``self.value``.
+    
+        Args:
+            name: The name of the attribute to access.
+    
+        Returns:
+            A reactive value for the attribute access.
+    
+        Raises:
+            AttributeError: If the attribute doesn't exist.
+    
+        Note:
+            Type inference is poor whenever `__getattr__` is used.
+    
+        Example:
+            ```py
+            >>> class Person:
+            ...     def __init__(self, name):
+            ...         self.name = name
+            >>> s = Signal(Person("Alice"))
+            >>> result = s.name
+            >>> result.value
+            'Alice'
+            >>> s.value = Person("Bob")
+            >>> result.value
+            'Bob'
+    
+            ```
+        """
+        if name in {"value", "_value", "_impl"}:
+            return super().__getattribute__(name)
+    
+        if name.startswith("__") and name.endswith("__"):
+            raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+    
+        if hasattr(self.value, name):
+            return _computed_call(getattr, self, name)
+    
+>       raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+E       AttributeError: 'Computed' object has no attribute '_deps'
+
+src/signified/_mixin.py:493: AttributeError
+______ test_computed_exception_keeps_dependencies_read_before_the_failure ______
+
+    def test_computed_exception_keeps_dependencies_read_before_the_failure():
+        flag = Signal(True)
+        left = Signal(1)
+        right = Signal(10)
+        fail = Signal(False)
+    
+        def compute() -> int:
+            if flag.value:
+                return left.value
+            value = right.value
+            if fail.value:
+                raise RuntimeError("boom")
+            return value
+    
+        derived = Computed(compute)
+    
+        assert derived.value == 1
+>       assert set(derived._deps) == {flag, left}
+                   ^^^^^^^^^^^^^
+
+tests/test_computed.py:257: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <1>, name = '_deps'
+
+    def __getattr__(self, name: str) -> Union[T, Computed[Any]]:
+        """Create a reactive value for retrieving an attribute from ``self.value``.
+    
+        Args:
+            name: The name of the attribute to access.
+    
+        Returns:
+            A reactive value for the attribute access.
+    
+        Raises:
+            AttributeError: If the attribute doesn't exist.
+    
+        Note:
+            Type inference is poor whenever `__getattr__` is used.
+    
+        Example:
+            ```py
+            >>> class Person:
+            ...     def __init__(self, name):
+            ...         self.name = name
+            >>> s = Signal(Person("Alice"))
+            >>> result = s.name
+            >>> result.value
+            'Alice'
+            >>> s.value = Person("Bob")
+            >>> result.value
+            'Bob'
+    
+            ```
+        """
+        if name in {"value", "_value", "_impl"}:
+            return super().__getattribute__(name)
+    
+        if name.startswith("__") and name.endswith("__"):
+            raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+    
+        if hasattr(self.value, name):
+            return _computed_call(getattr, self, name)
+    
+>       raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+E       AttributeError: 'Computed' object has no attribute '_deps'
+
+src/signified/_mixin.py:493: AttributeError
+__________________ test_computed_equal_reads_are_not_tracked ___________________
+
+    def test_computed_equal_reads_are_not_tracked():
+        source = Signal(1)
+        tolerance = Signal(0)
+        result = Computed(lambda: [source.value], equal=lambda a, b: abs(a[0] - b[0]) <= tolerance.value)
+        assert result.value == [1]
+        source.value = 2
+        # A new consumer's first evaluation refreshes `result` while on the stack.
+        outer = Computed(lambda: result.value)
+        assert outer.value == [2]
+    
+>       assert tolerance not in result._deps
+                                ^^^^^^^^^^^^
+
+tests/test_computed.py:489: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <[2]>, name = '_deps'
+
+    def __getattr__(self, name: str) -> Union[T, Computed[Any]]:
+        """Create a reactive value for retrieving an attribute from ``self.value``.
+    
+        Args:
+            name: The name of the attribute to access.
+    
+        Returns:
+            A reactive value for the attribute access.
+    
+        Raises:
+            AttributeError: If the attribute doesn't exist.
+    
+        Note:
+            Type inference is poor whenever `__getattr__` is used.
+    
+        Example:
+            ```py
+            >>> class Person:
+            ...     def __init__(self, name):
+            ...         self.name = name
+            >>> s = Signal(Person("Alice"))
+            >>> result = s.name
+            >>> result.value
+            'Alice'
+            >>> s.value = Person("Bob")
+            >>> result.value
+            'Bob'
+    
+            ```
+        """
+        if name in {"value", "_value", "_impl"}:
+            return super().__getattribute__(name)
+    
+        if name.startswith("__") and name.endswith("__"):
+            raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+    
+        if hasattr(self.value, name):
+            return _computed_call(getattr, self, name)
+    
+>       raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+E       AttributeError: 'Computed' object has no attribute '_deps'
+
+src/signified/_mixin.py:493: AttributeError
+______________ test_hooks_without_implementations_are_not_called _______________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0xffff64184560>
+
+    def test_hooks_without_implementations_are_not_called(monkeypatch) -> None:
+        called: list[object] = []
+        call = plugins._HookCaller.__call__
+    
+        def spy(self, *, value: Variable[Any]) -> None:
+            called.append(self)
+            call(self, value=value)
+    
+        monkeypatch.setattr(plugins._HookCaller, "__call__", spy)
+        manager = use_plugin_manager(monkeypatch)
+        manager.register(Recorder("plugin", []))  # implements only `created`
+    
+        signal = Signal(1)
+        assert signal.value == 1
+        signal.value = 2
+    
+>       assert called == [manager.hook.created]
+E       assert [<signified.p...ffff64187f40>] == [<signified.p...ffff64187f70>]
+E         
+E         Left contains 2 more items, first extra item: <signified.plugins._HookCaller object at 0xffff64187fd0>
+E         Use -v to get more diff
+
+tests/test_plugins.py:151: AssertionError
+___________ test_at_restores_the_value_when_entering_raises[Signal] ____________
+
+make = <class 'signified._reactive.Signal'>
+
+    @pytest.mark.parametrize("make", [Signal, Binding])
+    def test_at_restores_the_value_when_entering_raises(make):
+        from signified import Effect
+    
+        frame = make(1)
+    
+        def reject_five():
+            if frame.value == 5:
+                raise ValueError("no fives")
+    
+        watcher = Effect(reject_five)
+        with pytest.raises(ValueError, match="no fives"):
+            with frame.at(5):
+                pass
+    
+>       assert frame.value == 1
+E       assert 5 == 1
+E        +  where 5 = <5>.value
+
+tests/test_signals.py:313: AssertionError
+___________ test_at_restores_the_value_when_entering_raises[Binding] ___________
+
+make = <class 'signified._reactive.Binding'>
+
+    @pytest.mark.parametrize("make", [Signal, Binding])
+    def test_at_restores_the_value_when_entering_raises(make):
+        from signified import Effect
+    
+        frame = make(1)
+    
+        def reject_five():
+            if frame.value == 5:
+                raise ValueError("no fives")
+    
+        watcher = Effect(reject_five)
+        with pytest.raises(ValueError, match="no fives"):
+            with frame.at(5):
+                pass
+    
+>       assert frame.value == 1
+E       assert 5 == 1
+E        +  where 5 = <5>.value
+
+tests/test_signals.py:313: AssertionError
+______ test_at_restores_the_value_when_entering_and_restoring_both_raise _______
+
+    def test_at_restores_the_value_when_entering_and_restoring_both_raise():
+        from signified import Effect
+    
+        frame = Signal(1)
+        armed = []
+    
+        def reject_changes():
+            value = frame.value
+            if armed:
+                raise ValueError(value)
+    
+        watcher = Effect(reject_changes)
+        armed.append(True)
+        with pytest.raises(ValueError) as caught:
+            with frame.at(5):
+                pass
+    
+>       assert frame.value == 1
+E       assert 5 == 1
+E        +  where 5 = <5>.value
+
+tests/test_signals.py:334: AssertionError
+____________ test_binding_at_keeps_its_source_when_entering_raises _____________
+
+    def test_binding_at_keeps_its_source_when_entering_raises():
+        from signified import Effect
+    
+        source = Signal(1)
+        binding = Binding(source)
+    
+        def reject_five():
+            if binding.value == 5:
+                raise ValueError("no fives")
+    
+        watcher = Effect(reject_five)
+        with pytest.raises(ValueError, match="no fives"):
+            with binding.at(5):
+                pass
+    
+>       assert binding.source is source
+E       assert <5> is <1>
+E        +  where <5> = <5>.source
+
+tests/test_signals.py:356: AssertionError
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.12-final-0 _______________
+
+Coverage XML written to file coverage.xml
+=========================== short test summary info ============================
+FAILED tests/engine/test_churn.py::test_random_dependency_churn_keeps_values_and_observers_consistent
+FAILED tests/engine/test_lifetime.py::test_dead_observers_release_their_subscription
+FAILED tests/engine/test_lifetime.py::test_cycle_through_a_signal_at_context_is_collected
+FAILED tests/engine/test_reentrancy.py::test_unmatched_untracked_exit_keeps_the_computation_tracking
+FAILED tests/engine/test_reentrancy.py::test_computation_that_leaves_untracked_open_raises_and_stops_tracking
+FAILED tests/engine/test_reentrancy.py::test_effect_that_leaves_untracked_open_raises_and_stops_tracking
+FAILED tests/engine/test_reentrancy.py::test_equal_that_leaves_untracked_open_raises_and_stops_tracking
+FAILED tests/engine/test_reentrancy.py::test_unsubscribing_cancels_a_pending_observer_call
+FAILED tests/engine/test_reentrancy.py::test_observers_run_after_the_change_has_propagated
+FAILED tests/engine/test_reentrancy.py::test_signal_written_twice_during_propagation_keeps_dependents_current
+FAILED tests/engine/test_reentrancy.py::test_observer_that_resubscribes_itself_still_hits_the_run_limit
+FAILED tests/engine/test_threads.py::test_separate_graphs_on_separate_threads_stay_correct
+FAILED tests/test_computed.py::test_computed_deduplicates_repeated_dependency_reads
+FAILED tests/test_computed.py::test_computed_retains_transient_dependencies_across_gc
+FAILED tests/test_computed.py::test_computed_exception_keeps_dependencies_read_before_the_failure
+FAILED tests/test_computed.py::test_computed_equal_reads_are_not_tracked - At...
+FAILED tests/test_plugins.py::test_hooks_without_implementations_are_not_called
+FAILED tests/test_signals.py::test_at_restores_the_value_when_entering_raises[Signal]
+FAILED tests/test_signals.py::test_at_restores_the_value_when_entering_raises[Binding]
+FAILED tests/test_signals.py::test_at_restores_the_value_when_entering_and_restoring_both_raise
+FAILED tests/test_signals.py::test_binding_at_keeps_its_source_when_entering_raises
+21 failed, 356 passed in 5.68s
+

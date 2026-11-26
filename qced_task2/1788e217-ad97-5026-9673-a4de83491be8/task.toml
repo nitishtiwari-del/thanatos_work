@@ -1,0 +1,64 @@
+schema_version = "1.4"
+
+[task]
+name = "micromatch/picomatch-javascript-to-rust"
+version = "1.0.0"
+description = "Rewrite picomatch (glob parsing and scanning, wildcards, globstars, braces, POSIX brackets, extglobs, negation, Windows paths and every matching option) as one Rust crate with a picomatch command that answers JSON-lines requests exactly as the reference command built on the original does, JavaScript RegExp semantics included: every match result, capture, event, scan and parse state and error, on a large recorded corpus of upstream and generated requests."
+authors = [{ name = "Priyanshu Shroti", email = "priyanshu.shroti@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "javascript", "rust", "glob", "regex", "differential"]
+
+[metadata]
+uuid_v5 = "1788e217-ad97-5026-9673-a4de83491be8"
+category = "language-rewrite"
+repo = "https://github.com/micromatch/picomatch"
+base_commit = "9fab7bf61913ea334c4203ed321c426cfde44a42"
+reference_commit = "1ac2e175875b39a9293879fe52c346871c72d249"
+evaluation_version = "picomatch-js-to-rust-differential-2026-10-30"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+# Prebuilt task image, pinned by digest; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:7b13acf08f8a843ba301275f41508dadde68cb69dc491dea898bff8233da26d0"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code (rebuilt by the verifier, so build output is excluded) and its logs/trajectory (for the
+# judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = ["target"]
+
+[[artifacts]]
+source = "/logs/agent"

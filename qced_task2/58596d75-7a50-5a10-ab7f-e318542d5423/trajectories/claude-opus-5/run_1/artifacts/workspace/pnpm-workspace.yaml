@@ -1,0 +1,20 @@
+packages:
+    - 'packages/*'
+
+# These three ship native/postinstall build steps. They are transitive
+# dependencies of the toolchain (watcher via Vite, core-js via Babel's
+# preset-env runtime) and pnpm 12 blocks dependency build scripts unless they
+# are named here. Listing them keeps `pnpm install` exiting 0 without the
+# blanket `dangerouslyAllowAllBuilds`.
+allowBuilds:
+    '@parcel/watcher': true
+    core-js: true
+    core-js-pure: true
+
+# enzyme 3.11 asks for `cheerio: ^1.0.0-rc.3`. Yarn resolved that to
+# 1.0.0-rc.12; pnpm picks 1.0.0 and up, whose published entry is browser ESM
+# that the jest suites cannot parse (`Unexpected token 'export'` from
+# cheerio/dist/browser/index.js). Pinning keeps the test dependency tree the
+# one the suites were written against.
+overrides:
+    cheerio: 1.0.0-rc.12

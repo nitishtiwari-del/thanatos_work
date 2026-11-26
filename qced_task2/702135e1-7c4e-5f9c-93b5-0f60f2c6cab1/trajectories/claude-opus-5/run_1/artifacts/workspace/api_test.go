@@ -1,0 +1,185 @@
+package mpmath
+
+import (
+	"math/big"
+	"testing"
+)
+
+// TestAPISignatures checks that every declaration of the published API
+// exists with exactly the required signature.
+func TestAPISignatures(t *testing.T) {
+	var c *Context
+	var x Mpf
+	var z Mpc
+	var e *Error
+
+	var _ func() string = e.Error
+	var _ func() *Context = NewContext
+	var _ func() int = c.Prec
+	var _ func(int) = c.SetPrec
+	var _ func() int = c.Dps
+	var _ func(int) = c.SetDps
+	var _ func() string = c.Rounding
+	var _ func(string) error = c.SetRounding
+	var _ func() bool = c.Pretty
+	var _ func(bool) = c.SetPretty
+	var _ func() string = c.PrettyDps
+	var _ func(string) = c.SetPrettyDps
+	var _ func() bool = c.TrapComplex
+	var _ func(bool) = c.SetTrapComplex
+	var _ func() string = c.String
+	var _ func() (int, *big.Int, int, int) = x.Raw
+	var _ func() Mpf = z.Real
+	var _ func() Mpf = z.Imag
+	var _ func(any) (Mpf, error) = c.Mpf
+	var _ func(any, MpfOptions) (Mpf, error) = c.MpfWith
+	var _ func(any) (Number, error) = c.Convert
+	var _ func(any, any) (Mpc, error) = c.Mpc
+	var _ func() string = x.String
+	var _ func() string = x.Repr
+	var _ func() string = z.String
+	var _ func() string = z.Repr
+	var _ func(Number, int, NstrOptions) (string, error) = c.Nstr
+	var _ func(any, any) (Number, error) = c.Add
+	var _ func(any, any) (Number, error) = c.Sub
+	var _ func(any, any) (Number, error) = c.Mul
+	var _ func(any, any) (Number, error) = c.Div
+	var _ func(any, any) (Number, error) = c.Mod
+	var _ func(any, any) (Number, error) = c.FloorDiv
+	var _ func(any, any) (Number, error) = c.Pow
+	var _ func(any, any) (Number, Number, error) = c.DivMod
+	var _ func(Number) (Number, error) = c.Neg
+	var _ func(Number) (Number, error) = c.Pos
+	var _ func(Number) (Mpf, error) = c.Abs
+	var _ func(Number) (Number, error) = c.Conjugate
+	var _ func(any, any) (bool, error) = c.Eq
+	var _ func(any, any) (bool, error) = c.Ne
+	var _ func(any, any) (bool, error) = c.Lt
+	var _ func(any, any) (bool, error) = c.Le
+	var _ func(any, any) (bool, error) = c.Gt
+	var _ func(any, any) (bool, error) = c.Ge
+	var _ func(Number) (*big.Int, error) = c.Int
+	var _ func(Number) (float64, error) = c.Float
+	var _ func(Number) (complex128, error) = c.Complex
+	var _ func(Number) bool = c.Bool
+	var _ func(Number) (int64, error) = c.Hash
+	var _ func() (*big.Int, int, error) = x.ManExp
+	var _ func() (*big.Int, *big.Int, error) = x.AsIntegerRatio
+	var _ func(int) *big.Int = x.ToFixed
+	var _ func(any, any, PrecOptions) (Number, error) = c.Fadd
+	var _ func(any, any, PrecOptions) (Number, error) = c.Fsub
+	var _ func(any, any, PrecOptions) (Number, error) = c.Fmul
+	var _ func(any, any, PrecOptions) (Number, error) = c.Fdiv
+	var _ func(any, PrecOptions) (Number, error) = c.Fneg
+	var _ func([]any, bool, bool) (Number, error) = c.Fsum
+	var _ func([]any, []any, bool) (Number, error) = c.Fdot
+	var _ func([]any) (Number, error) = c.Fprod
+	var _ func(any, any) (Number, error) = c.Power
+	var _ func(any, int) (Mpf, error) = c.Ldexp
+	var _ func(any) (Mpf, int, error) = c.Frexp
+	var _ func(any, any) (Mpf, error) = c.Hypot
+	var _ func(any, any) (Mpf, error) = c.Atan2
+	var _ func(any, PrecOptions) (Number, Number, error) = c.CosSin
+	var _ func(any, PrecOptions) (Number, Number, error) = c.CospiSinpi
+	var _ func(any) (any, error) = c.Mag
+	var _ func(any) (*big.Int, any, error) = c.NintDistance
+	var _ func(any) (bool, error) = c.IsInf
+	var _ func(any) (bool, error) = c.IsNan
+	var _ func(any) (bool, error) = c.IsFinite
+	var _ func(any) (bool, error) = c.IsNormal
+	var _ func(any, bool) (bool, error) = c.IsInt
+	var _ func(any) (bool, error) = c.IsNpint
+	var _ func(any, any, any, any) (bool, error) = c.AlmostEq
+	var _ func(any) (Number, error) = c.Sqrt
+	var _ func(any) (Number, error) = c.Cbrt
+	var _ func(any) (Number, error) = c.Ln
+	var _ func(any) (Number, error) = c.Exp
+	var _ func(any) (Number, error) = c.Expj
+	var _ func(any) (Number, error) = c.Expjpi
+	var _ func(any) (Number, error) = c.Sin
+	var _ func(any) (Number, error) = c.Cos
+	var _ func(any) (Number, error) = c.Tan
+	var _ func(any) (Number, error) = c.Sinh
+	var _ func(any) (Number, error) = c.Cosh
+	var _ func(any) (Number, error) = c.Tanh
+	var _ func(any) (Number, error) = c.Asin
+	var _ func(any) (Number, error) = c.Acos
+	var _ func(any) (Number, error) = c.Atan
+	var _ func(any) (Number, error) = c.Asinh
+	var _ func(any) (Number, error) = c.Acosh
+	var _ func(any) (Number, error) = c.Atanh
+	var _ func(any) (Number, error) = c.Sinpi
+	var _ func(any) (Number, error) = c.Cospi
+	var _ func(any) (Number, error) = c.Floor
+	var _ func(any) (Number, error) = c.Ceil
+	var _ func(any) (Number, error) = c.Nint
+	var _ func(any) (Number, error) = c.Frac
+	var _ func(any) (Number, error) = c.Fib
+	var _ func(any) (Number, error) = c.Gamma
+	var _ func(any) (Number, error) = c.Rgamma
+	var _ func(any) (Number, error) = c.Loggamma
+	var _ func(any) (Number, error) = c.Factorial
+	var _ func(any) (Number, error) = c.Digamma
+	var _ func(any) (Number, error) = c.Harmonic
+	var _ func(any) (Number, error) = c.Ei
+	var _ func(any) (Number, error) = c.E1
+	var _ func(any) (Number, error) = c.Ellipk
+	var _ func(any) (Number, error) = c.Agm1
+	var _ func(int, any) (Number, error) = c.Psi
+	var _ func(int, bool) (Mpf, error) = c.Bernoulli
+	var _ func(int, bool) (*big.Int, *big.Int, error) = c.Bernfrac
+	var _ func(string, PrecOptions) (Mpf, error) = c.Constant
+	var _ func(any) (Number, error) = c.Cot
+	var _ func(any) (Number, error) = c.Sec
+	var _ func(any) (Number, error) = c.Csc
+	var _ func(any) (Number, error) = c.Coth
+	var _ func(any) (Number, error) = c.Sech
+	var _ func(any) (Number, error) = c.Csch
+	var _ func(any) (Number, error) = c.Acot
+	var _ func(any) (Number, error) = c.Asec
+	var _ func(any) (Number, error) = c.Acsc
+	var _ func(any) (Number, error) = c.Acoth
+	var _ func(any) (Number, error) = c.Asech
+	var _ func(any) (Number, error) = c.Acsch
+	var _ func(any) (Number, error) = c.Sign
+	var _ func(any, any) (Number, error) = c.Agm
+	var _ func(any) (Number, error) = c.Sinc
+	var _ func(any) (Number, error) = c.Sincpi
+	var _ func(any) (Number, error) = c.Expm1
+	var _ func(any) (Number, error) = c.Log1p
+	var _ func(any, any) (Number, error) = c.Powm1
+	var _ func(any, int, int) (Number, error) = c.Root
+	var _ func(int, bool) ([]Number, error) = c.Unitroots
+	var _ func(any) (Number, error) = c.Arg
+	var _ func(any) (Number, error) = c.Fabs
+	var _ func(any) (Number, error) = c.Re
+	var _ func(any) (Number, error) = c.Im
+	var _ func(any) (Number, error) = c.Conj
+	var _ func(any) (Number, Number, error) = c.Polar
+	var _ func(any, any) (Number, error) = c.Rect
+	var _ func(any, any) (Number, error) = c.Log
+	var _ func(any) (Number, error) = c.Log10
+	var _ func(any) (Number, error) = c.Log2
+	var _ func(any) (Number, error) = c.Exp2
+	var _ func(any, any) (Number, error) = c.Fmod
+	var _ func(any) (Number, error) = c.Degrees
+	var _ func(any) (Number, error) = c.Radians
+	var _ func([]any, []any) (Number, error) = c.Gammaprod
+	var _ func(any, any) (Number, error) = c.Beta
+	var _ func(any, any) (Number, error) = c.Binomial
+	var _ func(any, any) (Number, error) = c.Rf
+	var _ func(any, any) (Number, error) = c.Ff
+	var _ func(any) (Number, error) = c.Fac2
+	var _ func(any) (Number, error) = c.Zeta
+	var _ func(any) (Number, error) = c.Altzeta
+	var _ func(any) (Number, error) = c.Ellipe
+	var _ func(any) (Number, error) = c.Ci
+	var _ func(any) (Number, error) = c.Si
+	var _ func(any) (Number, error) = c.Erf
+	var _ func(any) (Number, error) = c.Erfc
+	var _ func(int, any) (Number, error) = c.Besselj
+	var _ func(Number, string) (string, error) = c.Format
+
+	var _ Number = x
+	var _ Number = z
+}

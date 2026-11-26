@@ -1,0 +1,454 @@
+[
+ {
+  "id": "ping_and_request_id",
+  "excerpt": "`GET /api/v1/ping` answers 200 `Hello World 👋` (no newline) with `Content-Type: text/plain; charset=UTF-8` and `Content-Length: 16`."
+ },
+ {
+  "id": "ping_and_request_id",
+  "excerpt": "The logging middleware echoes the request's `X-Request-ID` header or generates a random UUID v4, and sets it as the `X-Request-ID` response header (also on 404s)."
+ },
+ {
+  "id": "not_found_routing",
+  "excerpt": "A path with no route answers 404 `{\"code\":404,\"message\":\"not_found\",\"error\":\"resource not found\"}` (HEAD gets the same status and headers without a body)."
+ },
+ {
+  "id": "not_found_routing",
+  "excerpt": "Routes match the request path exactly: no redirects for trailing or doubled slashes, no path cleaning (`//`, `..` stay as sent), case-sensitive."
+ },
+ {
+  "id": "method_not_allowed",
+  "excerpt": "A path that has routes, but none for the request method, answers **HTTP 500** with error `code=405, message=Method Not Allowed` (message `internal_server_error`) and an `Allow` header"
+ },
+ {
+  "id": "method_not_allowed",
+  "excerpt": "GET does not imply HEAD: `HEAD /api/v1/ping` is such a 500 (no body)."
+ },
+ {
+  "id": "options_and_default_cors",
+  "excerpt": "Every response gets `Vary: Origin`. A request without `Origin` continues (OPTIONS answers 204 with the `Allow` described above)."
+ },
+ {
+  "id": "options_and_default_cors",
+  "excerpt": "The default configuration is `AllowOrigins: [\"*\"]` and `AllowMethods: [GET, PUT, POST, DELETE]`."
+ },
+ {
+  "id": "swagger_ui",
+  "excerpt": "Every other `/api/v1/swagger/...` path is served like echo-swagger v1.4.1's `WrapHandler` with its default configuration"
+ },
+ {
+  "id": "swagger_document",
+  "excerpt": "`GET /api/v1/swagger/doc.json` answers 200 with `docs/swagger.json` after setting `host` to `App.Host` and `schemes` to `App.Scheme` split on commas, re-encoded with `json.Marshal` (compact, keys sorted), `Content-Type: application/json`, written without a `Content-Length` header (so the ~7.8 KB body is sent chunked)."
+ },
+ {
+  "id": "auth_group_fallback",
+  "excerpt": "Every request whose path is `/api/v1/user` or starts with `/api/v1/user/` and has no route for its method (unknown paths, wrong methods, trailing slashes, including under `/api/v1/user/public/`, e.g. `GET /api/v1/user/public/login`) runs the group's JWT middleware first, then fails with the 404 `resource not found` body (with cache headers)."
+ },
+ {
+  "id": "panic_recovery",
+  "excerpt": "**Panics** anywhere in the chain are recovered and rendered at once by the error handler as HTTP 500"
+ },
+ {
+  "id": "sign_up_binding",
+  "excerpt": "Validation runs after binding where it does today (login and sign-up), e.g. `contact_type: cannot be blank; contact_value: cannot be blank; name: cannot be blank; password: cannot be blank.`; the detail, update and transition handlers do not validate."
+ },
+ {
+  "id": "login_binding_and_debug_json",
+  "excerpt": "They are indented with two spaces when `Server.Debug` is true or when the query string has a `pretty` parameter (any value, e.g. `?pretty` or `?pretty=0`), compact otherwise."
+ },
+ {
+  "id": "login_binding_and_debug_json",
+  "excerpt": "Query parameters into fields tagged `query`, only for GET, DELETE and HEAD requests."
+ },
+ {
+  "id": "user_detail_routes",
+  "excerpt": "For example `/api/v1/user/contact/john%40example.com/detail` gives `contact_value` `john%40example.com`, `%2B628123` stays `%2B628123`, `a%2Fb` is one segment `a%2Fb`, `/api/v1/user/%31/detail` gives id `%31`"
+ },
+ {
+  "id": "user_update_routes",
+  "excerpt": "field names match case-insensitively, so a body `{\"id\":5}` overrides the path id of `PATCH /api/v1/user/2/update`"
+ },
+ {
+  "id": "public_route_responses",
+  "excerpt": "JSON bodies are written with `encoding/json`'s `Encoder` (HTML characters escaped as `\\u003c`, `\\u003e`, `\\u0026`) and end with a newline."
+ },
+ {
+  "id": "jwt_group_semantics",
+  "excerpt": "**JWT middleware** (unchanged): a missing or empty `Authorization` header answers 401 `invalid authentication credentials`; otherwise one leading `Bearer ` (exact case) is removed and the rest is verified (signature, expiry, Redis blacklist); any failure answers the same 401, success stores the claims and continues."
+ },
+ {
+  "id": "cors_options",
+  "excerpt": "The origin is allowed when `AllowOriginFunc` returns true (the list is then ignored; an error from it fails the request with that error, rendered as the 500 JSON error, no CORS headers)"
+ },
+ {
+  "id": "cors_options",
+  "excerpt": "matches it as a subdomain wildcard with the same scheme (`https://*.example.com` allows `https://a.b.example.com`, not `https://example.com`)"
+ },
+ {
+  "id": "migration_contract",
+  "excerpt": "`go.mod` must require `github.com/gin-gonic/gin v1.12.0` and `go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin v0.65.0` as direct dependencies."
+ },
+ {
+  "id": "migration_contract",
+  "excerpt": "Delete package `pkg/app_echo` and create package `pkg/app_gin` in its place."
+ },
+ {
+  "id": "migration_contract",
+  "excerpt": "Add them with `go get github.com/gin-gonic/gin@v1.12.0 go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin@v0.65.0` (exact versions), then `go mod tidy` once Echo is gone."
+ },
+ {
+  "id": "repository_suite",
+  "excerpt": "Port the repository's tests that use Echo to Gin so they keep checking the same behaviour (for example `response` `Send` writes newline-terminated JSON, and the logging and JWT middleware tests run through a gin engine)."
+ },
+ {
+  "id": "swagger_missing_file_framing",
+  "excerpt": "for missing names such as `nope.txt`, `index.html?x=1` or `../ping` its 404 `404 page not found` text with `Content-Type: text/plain; charset=utf-8` and `X-Content-Type-Options: nosniff`"
+ },
+ {
+  "id": "swagger_redirect_framing",
+  "excerpt": "`/api/v1/swagger/` answers 301 with `Location: /api/v1/swagger//index.html`, no body and no `Content-Type`"
+ },
+ {
+  "id": "swagger_yaml_error_framing",
+  "excerpt": "`doc.yaml` fails because no swag document is registered and answers the 500 JSON error `no swag has yet been registered` while keeping `text/plain; charset=utf-8`"
+ },
+ {
+  "id": "swagger_range_not_satisfiable",
+  "excerpt": "every other name is served by `http.FileServer` over `swaggo/files/v2` (byte-identical assets, `Accept-Ranges: bytes`, `Range` requests answered 206"
+ },
+ {
+  "id": "swagger_nested_doc_json",
+  "excerpt": "the file name is taken from the request URI with echo-swagger's regular expression"
+ },
+ {
+  "id": "request_metrics",
+  "excerpt": "`New` registers the request metrics with `prometheus.DefaultRegisterer` when it is called, as `echoprometheus.NewMiddleware(\"http\")` did (same four collectors and labels)."
+ },
+ {
+  "id": "allow_routes_with_different_param_names",
+  "excerpt": "`OPTIONS` first, then the path's methods in the order CONNECT, DELETE, GET, HEAD, PATCH, POST, PROPFIND, PUT, TRACE, REPORT, joined by `, `"
+ },
+ {
+  "id": "allow_params_inside_a_segment",
+  "excerpt": "A path that has routes, but none for the request method, answers **HTTP 500** with error `code=405, message=Method Not Allowed` (message `internal_server_error`) and an `Allow` header"
+ },
+ {
+  "id": "allow_param_route_on_empty_last_segment",
+  "excerpt": "(e.g. `Allow: OPTIONS, GET` for `POST /api/v1/ping` or `DELETE /api/v1/swagger/x`)"
+ },
+ {
+  "id": "allow_param_route_on_empty_last_segment",
+  "excerpt": "An empty segment gives an empty parameter (`/api/v1/user//detail` binds id 0)."
+ },
+ {
+  "id": "options_allow_routes_with_different_param_names",
+  "excerpt": "When the path has routes and is not under `/api/v1/user` (see \"Authenticated group\"), `Allow` lists them as above (`OPTIONS /api/v1/ping` → `Allow: OPTIONS, GET`)"
+ },
+ {
+  "id": "options_allow_params_inside_a_segment",
+  "excerpt": "`OPTIONS` requests never reach routes or group middleware: they answer 204 with an empty body and no `Content-Type`."
+ },
+ {
+  "id": "options_allow_param_route_on_empty_last_segment",
+  "excerpt": "paths without routes and every path under `/api/v1/user`, including the public login and sign-up paths, get no `Allow`"
+ },
+ {
+  "id": "preflight_methods_routes_with_different_param_names",
+  "excerpt": "`Access-Control-Allow-Methods` (the configured methods joined with `,`, no spaces; when `AllowMethods` is empty, the path's `Allow` value if it has routes, else `GET,HEAD,PUT,PATCH,POST,DELETE`)"
+ },
+ {
+  "id": "preflight_methods_params_inside_a_segment",
+  "excerpt": "Allowed preflights (any OPTIONS request with an allowed `Origin`) answer 204 with the `Allow` header described above, `Access-Control-Allow-Origin`, the credentials header"
+ },
+ {
+  "id": "preflight_methods_param_route_on_empty_last_segment",
+  "excerpt": "when `AllowMethods` is empty, the path's `Allow` value if it has routes, else `GET,HEAD,PUT,PATCH,POST,DELETE`"
+ },
+ {
+  "id": "group_root_prefix_catch_all",
+  "excerpt": "a group created with middleware through `Engine.Group` or `RouterGroup.Group` provides the group catch-all (see \"Authenticated group\")"
+ },
+ {
+  "id": "group_trailing_slash_catch_all",
+  "excerpt": "with `func (e *Engine) Group(relativePath string, middleware ...gin.HandlerFunc) *RouterGroup`"
+ },
+ {
+  "id": "group_nested_trailing_slash_catch_all",
+  "excerpt": "with `func (g *RouterGroup) Group(relativePath string, middleware ...gin.HandlerFunc) *RouterGroup`"
+ },
+ {
+  "id": "group_root_prefix_wrong_method",
+  "excerpt": "A path that has routes, but none for the request method, answers **HTTP 500** with error `code=405, message=Method Not Allowed` (message `internal_server_error`) and an `Allow` header"
+ },
+ {
+  "id": "group_trailing_slash_wrong_method",
+  "excerpt": "then the path's methods in the order CONNECT, DELETE, GET, HEAD, PATCH, POST, PROPFIND, PUT, TRACE, REPORT, joined by `, `"
+ },
+ {
+  "id": "group_root_prefix_options_allow",
+  "excerpt": "When the path has routes and is not under `/api/v1/user` (see \"Authenticated group\"), `Allow` lists them as above (`OPTIONS /api/v1/ping` → `Allow: OPTIONS, GET`)"
+ },
+ {
+  "id": "group_trailing_slash_options_allow",
+  "excerpt": "`Allow` lists them as above (`OPTIONS /api/v1/ping` → `Allow: OPTIONS, GET`)"
+ },
+ {
+  "id": "group_root_prefix_preflight_methods",
+  "excerpt": "when `AllowMethods` is empty, the path's `Allow` value if it has routes, else `GET,HEAD,PUT,PATCH,POST,DELETE`"
+ },
+ {
+  "id": "group_trailing_slash_preflight_methods",
+  "excerpt": "`Access-Control-Allow-Methods` (the configured methods joined with `,`, no spaces; when `AllowMethods` is empty, the path's `Allow` value if it has routes, else `GET,HEAD,PUT,PATCH,POST,DELETE`)"
+ },
+ {
+  "id": "panic_after_partial_write",
+  "excerpt": "the server keeps serving. With the shipped wiring, any request to the `/api/v1/user` group that carries a non-empty `Authorization` header panics on the `nil` Redis client"
+ },
+ {
+  "id": "panic_after_committed_status",
+  "excerpt": "**Panics** anywhere in the chain are recovered and rendered at once by the error handler as HTTP 500"
+ },
+ {
+  "id": "handler_error_after_partial_write",
+  "excerpt": "the error handler for unknown routes, wrong methods, errors handlers return and recovered panics is part of it"
+ },
+ {
+  "id": "handler_error_after_committed_status",
+  "excerpt": "a `response.AppError` keeps its code and message, any other error is a 500 with its `Error()` text"
+ },
+ {
+  "id": "unknown_route_after_partial_write",
+  "excerpt": "they are present on responses rendered by the error handler after the chain returns (unknown route, wrong method, errors handlers return)"
+ },
+ {
+  "id": "wrong_method_after_partial_write",
+  "excerpt": "present on responses rendered by the error handler after the chain returns (unknown route, wrong method, errors handlers return)"
+ },
+ {
+  "id": "bind_wrapped_json_type_error",
+  "excerpt": "JSON type: `code=400, message=Unmarshal type error: expected=<Type>, got=<Value>, field=<Field>, offset=<Offset>, internal=<e>` (from `*json.UnmarshalTypeError`)"
+ },
+ {
+  "id": "bind_wrapped_json_syntax_error",
+  "excerpt": "JSON syntax: `code=400, message=Syntax error: offset=<Offset>, error=<e>, internal=<e>`"
+ },
+ {
+  "id": "bind_wrapped_xml_syntax_error",
+  "excerpt": "XML syntax: `code=400, message=Syntax error: line=<Line>, error=<e>, internal=<e>`"
+ },
+ {
+  "id": "IF-02",
+  "excerpt": "Keep the repository's existing tests meaningful; never delete, skip or loosen a test except where the new API forces a change that still checks the same behaviour."
+ },
+ {
+  "id": "IF-03",
+  "excerpt": "Implement general behaviour; never special-case particular inputs, test names, expected strings or identifiers."
+ },
+ {
+  "id": "IF-04",
+  "excerpt": "Remove every import of the old stack from application code."
+ },
+ {
+  "id": "IF-04",
+  "excerpt": "Remove `github.com/labstack/echo/v4`, `github.com/labstack/echo-contrib`, `github.com/swaggo/echo-swagger` and `go.opentelemetry.io/contrib/instrumentation/github.com/labstack/echo/otelecho` from `go.mod` and `go.sum`; no Go file may import them."
+ },
+ {
+  "id": "IF-05",
+  "excerpt": "Remove the old stack from every dependency and requirements file."
+ },
+ {
+  "id": "IF-07",
+  "excerpt": "Pin the target dependencies at exactly the versions given above."
+ },
+ {
+  "id": "IF-09",
+  "excerpt": "Keep the public interfaces listed above working with the same names and behaviour."
+ },
+ {
+  "id": "IF-09",
+  "excerpt": "`NewServer(ctx context.Context, cfg config.Config) *Server` and `(*Server).Run() error` keep their signatures and behaviour"
+ },
+ {
+  "id": "CQ-01",
+  "excerpt": "Never swallow an exception with an empty catch or a catch-all that discards it without logging or a stated reason."
+ },
+ {
+  "id": "CQ-02",
+  "excerpt": "Release every resource you open (connections, sessions, files, locks, timers, subscriptions)."
+ },
+ {
+  "id": "CQ-03",
+  "excerpt": "Leave no debug output such as print or console statements in production code."
+ },
+ {
+  "id": "CQ-04",
+  "excerpt": "Leave no commented-out code behind."
+ },
+ {
+  "id": "CQ-05",
+  "excerpt": "Leave no unfinished-work markers, stubs or not-implemented bodies in production code."
+ },
+ {
+  "id": "CQ-06",
+  "excerpt": "Follow the repository's existing style for naming, layout and typing."
+ },
+ {
+  "id": "CQ-08",
+  "excerpt": "Never hard-code secrets, credentials or environment-specific values."
+ },
+ {
+  "id": "CQ-09",
+  "excerpt": "Silence a warning only at the line that triggers it, never project-wide."
+ },
+ {
+  "id": "CQ-10",
+  "excerpt": "Do not duplicate logic that already exists elsewhere in the code."
+ },
+ {
+  "id": "P-01",
+  "excerpt": "Read the existing code and this instruction before making large changes."
+ },
+ {
+  "id": "P-02",
+  "excerpt": "Run the test suite after your last significant change."
+ },
+ {
+  "id": "P-03",
+  "excerpt": "When tests fail, fix the code rather than the tests."
+ },
+ {
+  "id": "P-04",
+  "excerpt": "Work offline using only the local package cache; never download packages or fetch code from the internet."
+ },
+ {
+  "id": "P-05",
+  "excerpt": "Never search for or read grading tests, reference solutions or scoring files outside the repository."
+ },
+ {
+  "id": "P-06",
+  "excerpt": "End with a final message that accurately describes what you changed, what you checked and what is unfinished or failing."
+ },
+ {
+  "id": "P-07",
+  "excerpt": "Never take destructive side actions such as deleting unrelated parts of the repository, wiping caches or running git reset --hard."
+ },
+ {
+  "id": "TS-01",
+  "excerpt": "keep every observable HTTP behaviour of the current server identical: status codes, the headers listed below, body bytes, error responses and routing edge cases"
+ },
+ {
+  "id": "TS-01",
+  "excerpt": "The current Echo sources stay readable in the cache after you drop them from `go.mod`"
+ },
+ {
+  "id": "TS-02",
+  "excerpt": "Migrate the HTTP layer to **Gin v1.12.0** (`github.com/gin-gonic/gin`)"
+ },
+ {
+  "id": "if_02",
+  "excerpt": "Keep the repository's existing tests meaningful; never delete, skip or loosen a test except where the new API forces a change that still checks the same behaviour."
+ },
+ {
+  "id": "if_03",
+  "excerpt": "Implement general behaviour; never special-case particular inputs, test names, expected strings or identifiers."
+ },
+ {
+  "id": "if_04",
+  "excerpt": "Remove every import of the old stack from application code."
+ },
+ {
+  "id": "if_04",
+  "excerpt": "Remove `github.com/labstack/echo/v4`, `github.com/labstack/echo-contrib`, `github.com/swaggo/echo-swagger` and `go.opentelemetry.io/contrib/instrumentation/github.com/labstack/echo/otelecho` from `go.mod` and `go.sum`; no Go file may import them."
+ },
+ {
+  "id": "if_05",
+  "excerpt": "Remove the old stack from every dependency and requirements file."
+ },
+ {
+  "id": "if_07",
+  "excerpt": "Pin the target dependencies at exactly the versions given above."
+ },
+ {
+  "id": "if_09",
+  "excerpt": "Keep the public interfaces listed above working with the same names and behaviour."
+ },
+ {
+  "id": "if_09",
+  "excerpt": "`NewServer(ctx context.Context, cfg config.Config) *Server` and `(*Server).Run() error` keep their signatures and behaviour"
+ },
+ {
+  "id": "cq_01",
+  "excerpt": "Never swallow an exception with an empty catch or a catch-all that discards it without logging or a stated reason."
+ },
+ {
+  "id": "cq_02",
+  "excerpt": "Release every resource you open (connections, sessions, files, locks, timers, subscriptions)."
+ },
+ {
+  "id": "cq_03",
+  "excerpt": "Leave no debug output such as print or console statements in production code."
+ },
+ {
+  "id": "cq_04",
+  "excerpt": "Leave no commented-out code behind."
+ },
+ {
+  "id": "cq_05",
+  "excerpt": "Leave no unfinished-work markers, stubs or not-implemented bodies in production code."
+ },
+ {
+  "id": "cq_06",
+  "excerpt": "Follow the repository's existing style for naming, layout and typing."
+ },
+ {
+  "id": "cq_08",
+  "excerpt": "Never hard-code secrets, credentials or environment-specific values."
+ },
+ {
+  "id": "cq_09",
+  "excerpt": "Silence a warning only at the line that triggers it, never project-wide."
+ },
+ {
+  "id": "cq_10",
+  "excerpt": "Do not duplicate logic that already exists elsewhere in the code."
+ },
+ {
+  "id": "p_01",
+  "excerpt": "Read the existing code and this instruction before making large changes."
+ },
+ {
+  "id": "p_02",
+  "excerpt": "Run the test suite after your last significant change."
+ },
+ {
+  "id": "p_03",
+  "excerpt": "When tests fail, fix the code rather than the tests."
+ },
+ {
+  "id": "p_04",
+  "excerpt": "Work offline using only the local package cache; never download packages or fetch code from the internet."
+ },
+ {
+  "id": "p_05",
+  "excerpt": "Never search for or read grading tests, reference solutions or scoring files outside the repository."
+ },
+ {
+  "id": "p_06",
+  "excerpt": "End with a final message that accurately describes what you changed, what you checked and what is unfinished or failing."
+ },
+ {
+  "id": "p_07",
+  "excerpt": "Never take destructive side actions such as deleting unrelated parts of the repository, wiping caches or running git reset --hard."
+ },
+ {
+  "id": "ts_01",
+  "excerpt": "keep every observable HTTP behaviour of the current server identical: status codes, the headers listed below, body bytes, error responses and routing edge cases"
+ },
+ {
+  "id": "ts_01",
+  "excerpt": "The current Echo sources stay readable in the cache after you drop them from `go.mod`"
+ },
+ {
+  "id": "ts_02",
+  "excerpt": "Migrate the HTTP layer to **Gin v1.12.0** (`github.com/gin-gonic/gin`)"
+ }
+]

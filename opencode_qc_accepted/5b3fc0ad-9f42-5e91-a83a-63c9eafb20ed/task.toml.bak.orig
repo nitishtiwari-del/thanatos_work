@@ -1,0 +1,64 @@
+schema_version = "1.4"
+
+[task]
+name = "apache/tika-server-cxf-to-spring-boot"
+version = "1.0.0"
+description = "Migrate the Apache Tika server (tika-server-core, tika-server-standard, tika-server-eval and their tests) from Apache CXF's JAX-RS runtime on Jetty to Spring Boot 3.5 with Spring MVC, so that every endpoint answers exactly as the original does on the wire: endpoint selection by method, path, content type and Accept list, the 404/405/406/415 answers and Allow headers, OPTIONS and HEAD, multipart forms, X-Tika and meta_ header configuration, gzip bodies, cross-origin requests and every error body, over a large recorded corpus of requests in several server configurations."
+authors = [{ name = "Priyanshu Shroti", email = "priyanshu.shroti@ethara.ai" }, { name = "Nitish Tiwari", email = "nitish.tiwari@ethara.ai" }]
+keywords = ["code-migration", "framework-rewrite", "java", "apache-cxf", "jax-rs", "spring-boot", "spring-mvc", "rest-api", "maven", "differential"]
+
+[metadata]
+uuid_v5 = "5b3fc0ad-9f42-5e91-a83a-63c9eafb20ed"
+category = "framework"
+repo = "https://github.com/apache/tika"
+base_commit = "f82f5d34ffab24069ca222fe4f8888a9d07f9062"
+reference_commit = "b21447bf44e1b3df8e228b56b223390a1050a494"
+evaluation_version = "tika-server-cxf-to-spring-boot-differential-2026-10-30"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+# Prebuilt task image, pinned by digest; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:3fc38fb3a6979ad0eff5d81d6a7cec32778711933bcf3ca2f5ecdabafc750bba"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code (rebuilt by the verifier, so build output is excluded) and its logs/trajectory (for the
+# judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = ["target"]
+
+[[artifacts]]
+source = "/logs/agent"

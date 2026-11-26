@@ -1,0 +1,80 @@
+schema_version = "1.4"
+
+[task]
+name = "thanatos/fiber-v2-to-v3"
+version = "1.0.0"
+description = "Migrate the Fiber web framework from v2 to v3, preserving routing, parameter, configuration and request-handling behaviour"
+keywords = ["migration", "framework-rewrite", "go", "fiber", "http"]
+authors = [{ name = "Ayush Dixit", email = "ayush.dixit@ethara.ai" }]
+
+[metadata]
+uuid_v5 = "c611c45e-e353-5109-bc1a-edfc77a998d2"
+category = "framework-rewrite"
+repo = "https://github.com/gofiber/fiber"
+repository_id = "234231371"
+base_commit = "65b0f3d48feceeb8f294ae2109852f963d969a07"
+base_commit_date = "2026-01-31T16:55:53+01:00"
+reference_commit = "f8f34f642fb3682c341ede7816e7cf861aa7df89"
+reference_commit_date = "2026-02-02T18:59:53+01:00"
+license = "MIT"
+source_stack = "Fiber v2"
+target_stack = "Fiber v3"
+judge_scope = "code quality of the migrated diff"
+repository_test_policy = "migratable"
+pull_request = "none: the window spans many merged PRs, listed in solution/TRUTH.md"
+harbor_version = "0.24.0"
+evaluation_version = "fiber-v2-to-v3-rewardkit-2026-10-20"
+# difficulty is deliberately absent: no model rollouts were run for this bundle.
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+# Read here, not from [metadata]: the harness takes this from the [verifier] table
+# (bundle.py reads verifier["repository_test_policy"]) and [metadata] is free-form.
+# Declared only under [metadata] it defaults to "frozen", and the frozen guard refuses
+# any delivery carrying files it never declared - which an installed dependency tree
+# always does - so a completed migration is refused rather than graded.
+repository_test_policy = "migratable"
+
+[verifier.env]
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]        # loopback only: reaches mocked local services
+user = "1000"
+
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:4a4f6e1d7db0b69dbe0fbdc4b83129f7bf05169bdc8b8b27fd1b3b8e7bf79c45"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+gpus = 0
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+workdir = "/workspace"
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["bin", "dist", "build", "vendor"]
+
+[[artifacts]]
+source = "/logs/agent"
+
+# The verifier writes Harbor's {"reward": N}; thanatos-eval reads a declared
+# graded key rather than assuming "score".
+[metadata.reward]
+graded_key = "reward"

@@ -1,0 +1,4273 @@
+diff --git a/.editorconfig b/.editorconfig
+index ed28272..2078b45 100644
+--- a/.editorconfig
++++ b/.editorconfig
+@@ -10,10 +10,5 @@ charset = utf-8
+ trim_trailing_whitespace = true
+ insert_final_newline = true
+ 
+-[*.{java,kt,kts}]
+-indent_size = 4
+-continuation_indent_size=4
+-max_line_length=off
+-
+ [*.md]
+ trim_trailing_whitespace = false
+diff --git a/.github/dependabot.yml b/.github/dependabot.yml
+index c5f0e16..bb85b6f 100644
+--- a/.github/dependabot.yml
++++ b/.github/dependabot.yml
+@@ -5,7 +5,7 @@ updates:
+     schedule:
+       interval: daily
+ 
+-  - package-ecosystem: maven
++  - package-ecosystem: npm
+     directory: /
+     schedule:
+       interval: daily
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 0d78270..df5560a 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -12,6 +12,27 @@ jobs:
+   build:
+     runs-on: ubuntu-latest
+ 
++    strategy:
++      matrix:
++        node-version: [ '18', '20', '22', '24' ]
++
++    steps:
++      - name: Harden Runner
++        uses: step-security/harden-runner@5c7944e73c4c2a096b17a9cb74d65b6c2bbafbde # v2.9.1
++        with:
++          egress-policy: audit
++
++      - uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744 # v3.6.0
++      - name: Set up Node ${{ matrix.node-version }}
++        uses: actions/setup-node@1e60f620b9541d16bece96c5465dc8ee9832be0b # v4.0.3
++        with:
++          node-version: ${{ matrix.node-version }}
++      - name: Test
++        run: npm test
++
++  coverage:
++    runs-on: ubuntu-latest
++
+     steps:
+       - name: Harden Runner
+         uses: step-security/harden-runner@5c7944e73c4c2a096b17a9cb74d65b6c2bbafbde # v2.9.1
+@@ -19,16 +40,14 @@ jobs:
+           egress-policy: audit
+ 
+       - uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744 # v3.6.0
+-      - name: Set up JDK 11
+-        uses: actions/setup-java@0ab4596768b603586c0de567f2430c30f5b0d2b0 # v3.13.0
++      - name: Set up Node
++        uses: actions/setup-node@1e60f620b9541d16bece96c5465dc8ee9832be0b # v4.0.3
+         with:
+-          java-version: '11'
+-          distribution: 'adopt'
+-          cache: maven
+-      - name: Build with Maven
+-        run: mvn clean package jacoco:report
++          node-version: '24'
++      - name: Coverage
++        run: npm run coverage -- --test-reporter=lcov --test-reporter-destination=lcov.info
+       - name: Codacy coverage report upload
+         env:
+           CODACY_PROJECT_TOKEN: ${{ secrets.CODACY_PROJECT_TOKEN }}
+         run: |
+-          test -z $CODACY_PROJECT_TOKEN || bash <(curl -Ls https://coverage.codacy.com/get.sh) report -r target/site/jacoco/jacoco.xml
++          test -z $CODACY_PROJECT_TOKEN || bash <(curl -Ls https://coverage.codacy.com/get.sh) report -r lcov.info
+diff --git a/.gitignore b/.gitignore
+index 7d0c572..0c5745f 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -17,74 +17,34 @@
+ .idea/**/dynamic.xml
+ .idea/**/uiDesigner.xml
+ 
+-# Gradle:
+-.idea/**/gradle.xml
+-.idea/**/libraries
+-
+-# CMake
+-cmake-load-debug/
+-
+-# Mongo Explorer plugin:
+-.idea/**/mongoSettings.xml
+-
+ ## File-based project format:
+ *.iws
+ 
+ ## Plugin-specific files:
+ 
+-# IntelliJ
+-out/
+-
+-# mpeltonen/sbt-idea plugin
+-.idea_modules/
+-
+ # JIRA plugin
+ atlassian-ide-plugin.xml
+ 
+-# Cursive Clojure plugin
+-.idea/replstate.xml
+-
+-# Crashlytics plugin (for Android Studio and IntelliJ)
+-com_crashlytics_export_strings.xml
+-crashlytics.properties
+-crashlytics-load.properties
+-fabric.properties
+-### Kotlin template
+-# Compiled class file
+-*.class
++### Node template
++node_modules/
++npm-debug.log*
++yarn-debug.log*
++yarn-error.log*
++.npm
++.node_repl_history
++*.tgz
++.nyc_output/
++coverage/
++dist/
++build/
+ 
+ # Log file
+ *.log
+ 
+-# BlueJ files
+-*.ctxt
+-
+-# Mobile Tools for Java (J2ME)
+-.mtj.tmp/
+-
+-# Package Files #
+-*.jar
+-*.war
+-*.ear
+-*.zip
+-*.tar.gz
+-*.rar
+-
+-# virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
+-hs_err_pid*
+-### Maven template
+-target/
+-pom.xml.tag
+-pom.xml.releaseBackup
+-pom.xml.versionsBackup
+-pom.xml.next
+-release.properties
+-dependency-reduced-pom.xml
+-buildNumber.properties
+-.mvn/timing.properties
+-
+-# Avoid ignoring Maven wrapper jar file (.jar files are usually ignored)
+-!/.mvn/wrapper/maven-wrapper.jar
++# Environment
++# NOTE: test/resources and examples are fixtures, not secrets
++.env.local
++.env.*.local
+ 
+ .idea
+ *.iml
+@@ -92,3 +52,10 @@ buildNumber.properties
+ /sav
+ .coveralls.yml
+ .DS_Store
++
++# Task scaffolding artifacts (not part of the repo)
++golden.patch
++test.patch
++TRUTH.md
++instruction.md
++fix.patch
+diff --git a/.pre-commit-config.yaml b/.pre-commit-config.yaml
+index feaa0a9..cba0860 100644
+--- a/.pre-commit-config.yaml
++++ b/.pre-commit-config.yaml
+@@ -1,8 +1,4 @@
+ repos:
+-- repo: https://github.com/gherynos/pre-commit-java
+-  rev: v0.2.4
+-  hooks:
+-  - id: Checkstyle
+ - repo: https://github.com/gitleaks/gitleaks
+   rev: v8.16.3
+   hooks:
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index 156ff87..9454a61 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -4,14 +4,7 @@
+ 
+ 1. Fork this repo
+ 
+-2. Build the project
+-
+-  ```shell
+-  # java >=8 required
+-  export JAVA_HOME=/path/to/java8/home
+-
+-  mvn build
+-  ```
++2. Install Node.js 18 or newer (the package has no dependencies, so there is nothing to install)
+ 
+ 3. Make a change
+ 
+@@ -20,7 +13,13 @@
+ 4. Run the Tests
+ 
+   ```shell
+-  mvn test
++  npm test
++  ```
++
++  Coverage:
++
++  ```shell
++  npm run coverage
+   ```
+ 
+ 5. Create a Pull Request (PR)
+@@ -38,138 +37,23 @@ _Replace code and test with doc or test or infra or some combination depending o
+ Run the following to ensure the package step succeeds.
+ 
+ ```shell
+-mvn clean test jacoco:report package 
++npm test && npm pack --dry-run
+ ```
+ 
+ ## Release Process
+ 
+-### Build
+-
+-Build sources and javadoc
+-```shell
+-mvn clean test jacoco:report package 
+-```
+-
+-### Publish to Maven Central
++_Note: This step can only be run by maintainers._
+ 
+-Deploy
+-```shell
+-mvn clean test jacoco:report package deploy -DperformRelease=true
+-```
+-When first publishing to staging repos, you most close and release from OSS Sonatype. To do this
+-- navigate to https://oss.sonatype.org/#stagingRepositories
+-- select repository
+-- press the `close` button
+-- press the `release` button
++- Bump `version` in `package.json` and update `CHANGELOG.md`
+ 
+-#### Artifacts upload
++- Publish to the npm registry
+ 
+-- Generate signed artifacts locally
+   ```shell
+-  mvn verify -P release-sign-artifacts -DperformRelease=true
++  npm test && npm publish --provenance
+   ```
+ 
+ - Upload change log
+-  ```shell
+-  gh release create v3.0.2 -F CHANGELOG.md
+-  ```
+ 
+-- Attach 'signed' artifacts (needed for OpenSSF Security Score)
+   ```shell
+-  gh release upload v3.0.2 target/*.jar.asc --clobber       
++  gh release create v3.2.0 -F CHANGELOG.md
+   ```
+-
+-### Publish to Github Packages
+-
+-_Note: This step can only be run by maintainers._
+-
+-Add `distributionManagement` to `pom.xml`
+-
+-```xml
+-  <distributionManagement>
+-    <repository>
+-      <id>github</id>
+-      <name>Carmine M DiMascio</name>
+-      <url>https://maven.pkg.github.com/cdimascio/dotenv-java</url>
+-    </repository>
+-  </distributionManagement>
+-```
+-
+-```shell
+-# deploy to github packages
+-# comment out sonatype plugin sonatype repository from pom.xml, then
+-mvn deploy -Dregistry=https://maven.pkg.github.com/cdimascio -Dtoken=XXXX
+-# or
+-mvn clean test jacoco:report package deploy  -Dregistry=https://maven.pkg.github.com/cdimascio -Dtoken=XXXX
+-```
+-
+-## Notes
+-
+-
+-### Publish to MavenCentral
+-
+-Contributors are not responsible for deploying to mavencentral.
+-
+-**Maven Central**
+-
+-- Publish with Maven - https://central.sonatype.org/publish/publish-maven/
+-- GPG Setup - https://central.sonatype.org/publish/requirements/gpg/
+-- https://oss.sonatype.org/#profile;User%20Token
+-  - get oss.sonatype token
+-
+-To publish a gpg key:
+-
+-```shell
+-gpg --send-keys 5BE1414D5EAF81B48F2E77E1999F818C080AF9C1
+-## search keys
+-gpg --keyserver keyserver.ubuntu.com --search-keys 5BE1414D5EAF81B48F2E77E1999F818C080AF9C1
+-````
+-
+-where `5BE1414D5EAF81B48F2E77E1999F818C080AF9C1` is the public key
+-
+-
+-```shell
+-mvn clean test jacoco:report package deploy -DperformRelease=true
+-```
+-
+-Generate signed artifacts locally without deploying
+-
+-```shell
+-mvn verify -P release-sign-artifacts -DperformRelease=true
+-```
+-
+-Navigate to https://oss.sonatype.org/#stagingRepositories, select repository, then press the `close` button, then  `release`
+-
+-
+-https://docs.github.com/en/packages/using-github-packages-with-your-projects-ecosystem/configuring-apache-maven-for-use-with-github-packages
+-
+-
+-### OpenSSF Security Scorecard
+-- Get Analysis Result: https://api.securityscorecards.dev/#/results/getResult
+-  - enter platform=github.com, org=cdimascio, repo=dotenv-java
+-- Step Security - Secure Your Repo Analysis + auto PR - https://app.stepsecurity.io/securerepo
+-- Step Security - For Repo - https://app.stepsecurity.io/github/cdimascio/actions/dashboard
+-- OpenSSF Badget Analysis https://www.bestpractices.dev/en/projects/9407
+-
+-
+-### GPG Key notes
+-
+--  `cat ~/.gnupg/gpg.conf`
+-Note that the keyserver is specified
+-```
+-auto-key-retrieve
+-no-emit-version
+-keyserver hkp://keyserver.ubuntu.com
+-```
+-
+-```
+-
+-Send and validate keys are present on the keyserver
+-``shell
+-# send public key
+-gpg --keyserver keyserver.ubuntu.com --send-keys D4E6A3593F7EC1BBC039AC99896F36215850D4C7
+-
+-# search public key
+-gpg --keyserver keyserver.ubuntu.com --search-keys D4E6A3593F7EC1BBC039AC99896F36215850D4C7
+-
+-```
+diff --git a/README.md b/README.md
+index 29caa1e..59843c4 100644
+--- a/README.md
++++ b/README.md
+@@ -1,15 +1,13 @@
+-# 🗝️ dotenv-java 
++# 🗝️ dotenv-js
+ 
+-![Build Status](https://github.com/cloudsimplus/cloudsimplus/actions/workflows/build.yml/badge.svg) [![Maven Central](https://img.shields.io/maven-central/v/io.github.cdimascio/dotenv-java.svg?label=Maven%20Central)](https://search.maven.org/artifact/io.github.cdimascio/dotenv-java) [![Codacy Badge](https://api.codacy.com/project/badge/Grade/66b8195f0da544f1ad9ed1352c0ea66f)](https://app.codacy.com/app/cdimascio/dotenv-java?utm_source=github.com&utm_medium=referral&utm_content=cdimascio/dotenv-java&utm_campaign=Badge_Grade_Dashboard) ![](https://img.shields.io/ossf-scorecard/github.com/cdimascio/dotenv-java?label=openssf%20scorecard&style=flat) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/9407/badge)](https://www.bestpractices.dev/projects/9407) [![](https://img.shields.io/gitter/room/cdimascio-oss/community?color=%23eb205a)](https://gitter.im/cdimascio-oss/community) [![All Contributors](https://img.shields.io/badge/all_contributors-6-orange.svg?style=flat-square)](#contributors-) [![](https://img.shields.io/badge/doc-javadoc-blue)](https://cdimascio.github.io/dotenv-java/docs/javadoc/index.html) ![](https://img.shields.io/badge/license-Apache%202.0-blue.svg)
++![Build Status](https://github.com/cdimascio/dotenv-java/actions/workflows/build.yml/badge.svg) [![](https://img.shields.io/gitter/room/cdimascio-oss/community?color=%23eb205a)](https://gitter.im/cdimascio-oss/community) [![All Contributors](https://img.shields.io/badge/all_contributors-6-orange.svg?style=flat-square)](#contributors-) ![](https://img.shields.io/badge/license-Apache%202.0-blue.svg)
+ 
+-A no-dependency, pure Java port of the Ruby dotenv project. Load environment variables from a `.env` file.
++A no-dependency JavaScript port of [dotenv-java](https://github.com/cdimascio/dotenv-java), itself a port of the Ruby dotenv project. Load environment variables from a `.env` file.
+ 
+ <p align="center">
+-	<img src="https://raw.githubusercontent.com/cdimascio/dotenv-java/master/assets/dotenv-java-logo.png" alt="dotenv" width="550"/> 
++	<img src="https://raw.githubusercontent.com/cdimascio/dotenv-java/master/assets/dotenv-java-logo.png" alt="dotenv" width="550"/>
+ </p>
+ 
+-_dotenv-java also powers the popular [dotenv-kotlin](https://github.com/cdimascio/dotenv-kotlin) library._
+-
+ Why dotenv?
+ 
+ >Storing configuration in the environment is one of the tenets of a [twelve-factor](http://12factor.net/config) app. Anything that is likely to change between deployment environments–such as resource handles for databases or credentials for external services–should be extracted from the code into environment variables.
+@@ -18,48 +16,19 @@ Why dotenv?
+ 
+ >-- [Brandon Keepers](https://github.com/bkeepers/dotenv)
+ 
++Environment variables listed in the host environment override those in `.env`.
+ 
+-Environment variables listed in the host environment override those in `.env`.  
+-
+-Use `dotenv.get("...")` instead of Java's `System.getenv(...)`.  
++Use `dotenv.get("...")` instead of `process.env[...]`.
+ 
+ ## Install
+ 
+-_Requires Java 11 or greater._
++_Requires Node 18 or greater._
+ 
+-_Still using Java 8? Use version 2.3.2_
+-
+-### Maven
+-```xml
+-<dependency>
+-    <groupId>io.github.cdimascio</groupId>
+-    <artifactId>dotenv-java</artifactId>
+-    <version>3.2.0</version>
+-</dependency>
++```shell
++npm install dotenv-js
+ ```
+ 
+-### Gradle <4.10
+-
+-```groovy
+-compile 'io.github.cdimascio:dotenv-java:3.2.0'
+-```
+-
+-### Gradle >=4.10
+-
+-```groovy
+-implementation 'io.github.cdimascio:dotenv-java:3.2.0'
+-```
+-
+-### Gradle Kotlin DSL
+-
+-```kotlin
+-implementation("io.github.cdimascio:dotenv-java:3.2.0")
+-```
+-
+-Looking for the Kotlin variant? **get [dotenv-kotlin](https://github.com/cdimascio/dotenv-kotlin)**.
+-
+ ## Usage
+-Use `dotenv.get("...")` instead of Java's `System.getenv(...)`. Here's [why](#faq).
+ 
+ Create a `.env` file in the root of your project
+ 
+@@ -72,150 +41,100 @@ multi line
+ value"
+ ```
+ 
++```js
++import { Dotenv } from "dotenv-js";
+ 
+-```java
+-import io.github.cdimascio.dotenv.Dotenv;
+-
+-Dotenv dotenv = Dotenv.load();
+-dotenv.get("MY_ENV_VAR1")
+-```
+-
+-## Android Usage
+-
+-- Create an assets folder
+-- Add `env` *(no dot)* to the assets folder
+-
+-	<img src="assets/android-dotenv.png" width="350">
+-
+-- Configure dotenv to search `/assets` for a file with name `env`
+-
+-	```java
+-    Dotenv dotenv = Dotenv.configure()
+-       .directory("/assets")
+-       .filename("env") // instead of '.env', use 'env'
+-       .load();
+-
+-	dotenv.get("MY_ENV_VAR1");
+-	```
+-
+-**Note:** The above configuration is required because dot files in `/assets` do not appear to resolve on Android. *(Seeking recommendations from the Android community on how `dotenv-java` configuration should work in order to provide the best experience for Android developers)*
+-
+-Alternatively, if you are using Provider `android.resource` you may specify
+-
+-```
+- .directory("android.resource://com.example.dimascio.myapp/raw")
++const dotenv = Dotenv.load();
++dotenv.get("MY_ENV_VAR1");
+ ```
+ 
+ ## Advanced Usage
+ 
+ ### Configure
+-Configure `dotenv-java` once in your application. 
+-
+-```java
+-Dotenv dotenv = Dotenv.configure()
+-        .directory("./some/path")
+-        .ignoreIfMalformed()
+-        .ignoreIfMissing()
+-        .load();
+-```
+-
+-- see [configuration options](#configuration-options)
+ 
+-### Get environment variables
+-Note, environment variables specified in the host environment take precedence over those in `.env`.
++Configure `dotenv-js` once in your application.
+ 
+-```java
+-dotenv.get("HOME");
+-dotenv.get("MY_ENV_VAR1", "default value");
++```js
++const dotenv = Dotenv.configure()
++  .directory("./some/path")
++  .ignoreIfMalformed()
++  .ignoreIfMissing()
++  .load();
+ ```
+ 
+-### Iterate over environment variables
+-Note, environment variables specified in the host environment take precedence over those in `.env`.
+-
+-```java
+-for (DotenvEntry e : dotenv.entries()) {
+-    System.out.println(e.getKey());
+-    System.out.println(e.getValue());
+-}
++| Option | Behavior |
++| --- | --- |
++| `directory(path)` | the directory containing the `.env` file. Default `./` |
++| `filename(name)` | the file name. Default `.env` |
++| `ignoreIfMalformed()` | skip malformed entries instead of throwing |
++| `ignoreIfMissing()` | return an empty environment instead of throwing when the file is absent |
++| `systemProperties()` | copy each entry into the system property table (see below) |
++
++### Entries
++
++```js
++dotenv.entries();                                   // host environment + .env
++dotenv.entries(Dotenv.Filter.DECLARED_IN_ENV_FILE); // .env only
++dotenv.get("KEY");                                  // null when absent
++dotenv.get("KEY", "default value");
+ ```
+ 
+-## Configuration options
+-
+-### *optional* `directory` 
+-* `path` specifies the directory containing `.env`. Dotenv first searches for `.env` using the given path on the filesystem. If not found, it searches the given path on the classpath. If `directory` is not specified it defaults to searching the current working directory on the filesystem. If not found, it searches the current directory on the classpath.
+-
+-	**example**
+-	
+-	```java
+-	Dotenv
+-	  .configure()
+-	  .directory("/some/path")
+-	  .load();
+-	```
+-
+-### *optional* `filename`
+-
+-* Use a filename other than `.env`. Recommended for use with Android (see [details](#android-usage)) 
+-
+-	**example**
+-	
+-	```java
+-	Dotenv
+-	  .configure()
+-	  .filename("myenv")
+-	  .load();
+-	```
+-
+-### *optional* `ignoreIfMalformed`
+-
+-* Do not throw when `.env` entries are malformed. Malformed entries are skipped.
+-
+-	**example**
+-	
+-	```java
+-	Dotenv
+-	  .configure()
+-	  .ignoreIfMalformed()
+-	  .load();
+-	```
+-
+-### *optional* `ignoreIfMissing` 
+-
+-* Do not throw when `.env` does not exist. Dotenv will continue to retrieve environment variables that are set in the environment e.g. `dotenv["HOME"]`
+-
+-	**example**
+-	
+-	```java
+-	Dotenv
+-	  .configure()
+-	  .ignoreIfMissing()
+-	  .load();
+-	```
+-
+-### *optional* `systemProperties` 
+-
+-* Load environment variables into System properties, thus making all environment variables accessible via `System.getProperty(...)`
+-
+-	**example**
+-	
+-	```java
+-	Dotenv
+-	  .configure()
+-	  .systemProperties()
+-	  .load();
+-	```
++`entries()` returns a `Set` of `DotenvEntry`. It is unmodifiable: `add`, `delete`
++and `clear` throw `UnsupportedOperationException`.
++
++## API mapping
++
++| dotenv-java | dotenv-js |
++| --- | --- |
++| `Dotenv.configure()` / `Dotenv.load()` | same, static on `Dotenv` |
++| `Dotenv.Filter.DECLARED_IN_ENV_FILE` | same |
++| `entries()` / `entries(filter)` | `entries(filter?)` |
++| `get(key)` / `get(key, defaultValue)` | `get(key, defaultValue?)` |
++| `DotenvEntry#getKey()` / `#getValue()` | same, plus `key` / `value` getters |
++| `DotenvException` | same, with `addSuppressed` / `getSuppressed` |
++| `System.setProperty` via `systemProperties()` | `setProperty` / `getProperty` / `clearProperty` from `dotenv-js` |
++| classpath lookup | resource roots — `addClasspathRoot()`, `setClasspathRoots()`, `DOTENV_CLASSPATH` |
++| `Collections.unmodifiableSet` | `UnmodifiableSet`, throwing `UnsupportedOperationException` |
++
++## Differences from the JVM original
++
++The grammar, the precedence rules, the malformed-entry handling and the exception
++messages are identical; the port is verified by diffing what both implementations
++produce for the same fixtures. Three JVM concepts have no direct Node equivalent:
++
++- **System properties.** `System.setProperty` writes to a table separate from the
++  host environment, which `process.env` is not. `systemProperties()` therefore
++  writes to the table exported by `src/systemProperties.js`; read it with
++  `getProperty(key)`.
++- **Classpath.** A `.env` that is not found on the file system is looked up in an
++  ordered list of resource roots — the analogue of a classpath lookup. Roots come
++  from `addClasspathRoot()` / `setClasspathRoots()` and from the
++  `DOTENV_CLASSPATH` environment variable (delimited like `PATH`), registered
++  roots first. Only regular, readable files are found, and a name never leaves
++  its root. A resource is decoded leniently and split into lines the way
++  `java.util.Scanner#nextLine` splits them.
++- **Unmodifiable collections.** `entries()` returns a `Set` that throws on
++  mutation rather than a `Collections.unmodifiableSet`.
++
++The JDK behaviour the original relies on is reproduced under `src/internal/`
++rather than approximated with JavaScript near-equivalents: `String#trim` and
++`String#substring`, the `java.util.regex` character classes, strict UTF-8
++decoding by `Files#readAllLines`, `java.nio.file.Path` text, and
++`Paths.get(URI.create(...))` for `file:` locations. Failures the original lets
++escape unchanged (for example `StringIndexOutOfBoundsException`,
++`IllegalArgumentException`, `InvalidPathException`) surface as errors whose
++`name` is that JDK class name; read failures of an existing file surface as a
++`DotenvException` whose message is the JDK exception's text.
+ 
+ ## Examples
+-- with [Maven (simple)](examples/maven-simple)
+-- see [Java tests](./src/test/java/tests/DotenvTests.java) 
+-
+-## Powered by dotenv-java
+-- [spring-dotenv](https://github.com/paulschwarz/spring-dotenv) - dotenv-java as a Spring PropertySource
+-- [dotenv-kotlin](https://github.com/cdimascio/dotenv-kotlin) - a Kotlin DSL for dotenv-java
++- [simple](examples/simple)
++- see [tests](./test/dotenv.test.js)
+ 
+-## [Javadoc](https://cdimascio.github.io/dotenv-java/docs/javadoc/)
++## Test
+ 
+-see [javadoc](https://cdimascio.github.io/dotenv-java/docs/javadoc/)
++```shell
++npm test
++```
+ 
+ ## FAQ
+ 
+@@ -225,20 +144,13 @@ see [javadoc](https://cdimascio.github.io/dotenv-java/docs/javadoc/)
+ 
+ Using dotenv in production would be cheating. This type of usage, however is an anti-pattern.
+ 
+-**Q:** Why should I use `dotenv.get("MY_ENV_VAR")` instead of `System.getenv("MY_ENV_VAR")`
+-
+-**A**: Since Java does not provide a way to set environment variables on a currently running process, vars listed in `.env` cannot be set and thus cannot be retrieved using `System.getenv(...)`.
++**Q:** Why should I use `dotenv.get("MY_ENV_VAR")` instead of `process.env.MY_ENV_VAR`
+ 
+-**Q**: Can I use `System.getProperty(...)` to retrieve environment variables?
++**A**: `dotenv-js` does not mutate `process.env`, so variables listed in `.env` cannot be retrieved through it. Reading through `dotenv.get(...)` also applies the host-environment-wins precedence rule.
+ 
+-**A**: Sure. Use the `systemProperties` option. Or after initializing dotenv set each env var into system properties manually. For example:
++**Q**: Can I retrieve environment variables as system properties?
+ 
+-example
+-```java
+-Dotenv dotenv = Dotenv.configure().load();
+-dotenv.entries().forEach(e -> System.setProperty(e.getKey(), e.getValue()));
+-System.getProperty("MY_VAR");
+-```
++**A**: Yes. Use the `systemProperties` option, then read them back with `getProperty`. Note that this table is deliberately separate from `process.env`, exactly as the JVM's system properties are separate from the host environment.
+ 
+ **Q:** Should I have multiple .env files?
+ 
+@@ -254,17 +166,12 @@ System.getProperty("MY_VAR");
+ 
+ **Q**: What happens to environment variables that were already set?
+ 
+-**A**: dotenv-java will never modify any environment variables that have already been set. In particular, if there is a variable in your `.env` file which collides with one that already exists in your environment, then that variable will be skipped. This behavior allows you to override all `.env` configurations with a machine-specific environment, although it is not recommended.
++**A**: dotenv-js will never modify any environment variables that have already been set. In particular, if there is a variable in your `.env` file which collides with one that already exists in your environment, then that variable will be skipped. This behavior allows you to override all `.env` configurations with a machine-specific environment, although it is not recommended.
+ 
+-**Q**: What about variable expansion in `.env`? 
++**Q**: What about variable expansion in `.env`?
+ 
+ **A**: We haven't been presented with a compelling use case for expanding variables and believe it leads to env vars that are not "fully orthogonal" as [The Twelve-Factor App outlines](https://12factor.net/config). Please open an issue if you have a compelling use case.
+ 
+-**Q**: Can I supply a multi-line value?
+-
+-**A**: dotenv-java exhibits the same behavior as Java's `System.getenv(...)`, thus if a multi-line value is needed you might consider encoding it via e.g. Base64. see this [comment](https://github.com/cdimascio/dotenv-java/issues/28#issuecomment-489443975) for details.
+-
+-
+ **Note and reference**: The FAQs present on [motdotla's dotenv](https://github.com/motdotla/dotenv#faq) node project page are so well done that I've included those that are relevant in the FAQs above.
+ 
+ see [CONTRIBUTING.md](CONTRIBUTING.md)
+diff --git a/examples/maven-simple/README.md b/examples/maven-simple/README.md
+deleted file mode 100644
+index 278c3ff..0000000
+--- a/examples/maven-simple/README.md
++++ /dev/null
+@@ -1,30 +0,0 @@
+-# dotenv-java-example
+-
+-Simple `dotenv-java` example using maven.
+-
+-## Clone
+-
+-```shell
+-git clone 
+-```
+-
+-## Compile
+-
+-```shell
+-mvn compile
+-```
+-
+-## Run
+-
+-```shell
+-mvn exec:java -Dexec.mainClass="io.github.cdimascio.examples.dotenv.Main"
+-```
+-
+-The program outputs the value of the environment var `MY_ENV`. In this case it's, `MY_VALUE`
+-
+-## License
+-
+-MIT
+-
+-_Note: This example is licensed under MIT. dotenv-java is licensed under Apache 2.0_
+-
+diff --git a/examples/maven-simple/pom.xml b/examples/maven-simple/pom.xml
+deleted file mode 100644
+index ffd3c40..0000000
+--- a/examples/maven-simple/pom.xml
++++ /dev/null
+@@ -1,33 +0,0 @@
+-<?xml version="1.0" encoding="UTF-8"?>
+-<project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+-         xmlns="http://maven.apache.org/POM/4.0.0"
+-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+-  <modelVersion>4.0.0</modelVersion>
+-
+-  <groupId>cdimascio.github.io</groupId>
+-  <artifactId>dotenv-java-example</artifactId>
+-  <version>1.0-SNAPSHOT</version>
+-
+-  <properties>
+-    <maven.compiler.source>11</maven.compiler.source>
+-    <maven.compiler.target>11</maven.compiler.target>
+-  </properties>
+-
+-  <dependencies>
+-    <dependency>
+-      <groupId>io.github.cdimascio</groupId>
+-      <artifactId>dotenv-java</artifactId>
+-      <version>2.3.2</version>
+-    </dependency>
+-  </dependencies>
+-
+-  <build>
+-    <plugins>
+-      <plugin>
+-        <groupId>org.apache.maven.plugins</groupId>
+-        <artifactId>maven-compiler-plugin</artifactId>
+-        <version>3.10.1</version>
+-      </plugin>
+-    </plugins>
+-  </build>
+-</project>
+diff --git a/examples/maven-simple/src/main/java/io/github/cdimascio/examples/dotenv/Main.java b/examples/maven-simple/src/main/java/io/github/cdimascio/examples/dotenv/Main.java
+deleted file mode 100644
+index 030ce7d..0000000
+--- a/examples/maven-simple/src/main/java/io/github/cdimascio/examples/dotenv/Main.java
++++ /dev/null
+@@ -1,25 +0,0 @@
+-
+-package io.github.cdimascio.examples.dotenv;
+-
+-import io.github.cdimascio.dotenv.Dotenv;
+-import io.github.cdimascio.dotenv.DotenvEntry;
+-
+-
+-public class Main {
+-
+-    public static void main(String[] args) {
+-        Dotenv dotenv = Dotenv.configure().load();
+-
+-        // Iterate over each environment entry
+-        // Note: entries in the host environment override entries in .env
+-        for (DotenvEntry e : dotenv.entries()) {
+-            System.out.println(e);
+-        }
+-
+-        // Retrieve the value of the MY_ENV environment variable
+-        System.out.println(dotenv.get("MY_ENV"));
+-
+-        // Retrieve the value of the MY_ENV2 environment variable or return a default value
+-        System.out.println(dotenv.get("MY_ENV2", "Default Value"));
+-    }
+-}
+diff --git a/examples/maven-simple/src/main/java/module-info.java b/examples/maven-simple/src/main/java/module-info.java
+deleted file mode 100644
+index 8662dbd..0000000
+--- a/examples/maven-simple/src/main/java/module-info.java
++++ /dev/null
+@@ -1,3 +0,0 @@
+-module io.github.cdimascio.examples.dotenv.java {
+-    requires io.github.cdimascio.dotenv.java;
+-}
+diff --git a/examples/maven-simple/src/main/resources/.env b/examples/simple/.env.example
+similarity index 100%
+rename from examples/maven-simple/src/main/resources/.env
+rename to examples/simple/.env.example
+diff --git a/examples/simple/README.md b/examples/simple/README.md
+new file mode 100644
+index 0000000..645f4a6
+--- /dev/null
++++ b/examples/simple/README.md
+@@ -0,0 +1,23 @@
++# dotenv-js-example
++
++Simple `dotenv-js` example.
++
++## Install
++
++```shell
++npm install
++```
++
++## Run
++
++```shell
++npm start
++```
++
++The program outputs the value of the environment var `MY_ENV`. In this case it's, `MY_VALUE`
++
++## License
++
++MIT
++
++_Note: This example is licensed under MIT. dotenv-js is licensed under Apache 2.0_
+diff --git a/examples/simple/index.js b/examples/simple/index.js
+new file mode 100644
+index 0000000..78f5471
+--- /dev/null
++++ b/examples/simple/index.js
+@@ -0,0 +1,15 @@
++import { Dotenv } from "dotenv-js";
++
++const dotenv = Dotenv.configure().filename(".env.example").load();
++
++// Iterate over each environment entry
++// Note: entries in the host environment override entries in .env
++for (const e of dotenv.entries()) {
++  console.log(String(e));
++}
++
++// Retrieve the value of the MY_ENV environment variable
++console.log(dotenv.get("MY_ENV"));
++
++// Retrieve the value of the MY_ENV2 environment variable or return a default value
++console.log(dotenv.get("MY_ENV2", "Default Value"));
+diff --git a/examples/simple/package.json b/examples/simple/package.json
+new file mode 100644
+index 0000000..7e60e09
+--- /dev/null
++++ b/examples/simple/package.json
+@@ -0,0 +1,12 @@
++{
++  "name": "dotenv-js-example",
++  "version": "1.0.0",
++  "private": true,
++  "type": "module",
++  "scripts": {
++    "start": "node index.js"
++  },
++  "dependencies": {
++    "dotenv-js": "file:../.."
++  }
++}
+diff --git a/package.json b/package.json
+new file mode 100644
+index 0000000..487501d
+--- /dev/null
++++ b/package.json
+@@ -0,0 +1,33 @@
++{
++  "name": "dotenv-js",
++  "version": "3.2.0",
++  "description": "Environment based config for Node.js - a JavaScript port of dotenv-java",
++  "type": "module",
++  "main": "src/index.js",
++  "exports": {
++    ".": "./src/index.js"
++  },
++  "files": [
++    "src",
++    "README.md",
++    "LICENSE"
++  ],
++  "engines": {
++    "node": ">=18"
++  },
++  "scripts": {
++    "test": "node --test test/*.test.js",
++    "coverage": "node --test --experimental-test-coverage test/*.test.js"
++  },
++  "repository": {
++    "type": "git",
++    "url": "https://github.com/cdimascio/dotenv-java"
++  },
++  "license": "Apache-2.0",
++  "keywords": [
++    "dotenv",
++    "env",
++    "environment",
++    "config"
++  ]
++}
+diff --git a/pom.xml b/pom.xml
+deleted file mode 100644
+index e077a92..0000000
+--- a/pom.xml
++++ /dev/null
+@@ -1,351 +0,0 @@
+-<?xml version="1.0" encoding="UTF-8"?>
+-<project xmlns="http://maven.apache.org/POM/4.0.0"
+-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+-  <modelVersion>4.0.0</modelVersion>
+-
+-  <name>dotenv-java</name>
+-  <description>Environment based config for the JVM</description>
+-  <url>https://github.com/cdimascio/dotenv-java</url>
+-
+-
+-  <groupId>io.github.cdimascio</groupId>
+-  <artifactId>dotenv-java</artifactId>
+-  <version>3.2.0</version>
+-
+-  <licenses>
+-    <license>
+-      <name>Apache License, Version 2.0</name>
+-      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+-      <distribution>repo</distribution>
+-      <comments>A business-friendly OSS license</comments>
+-    </license>
+-  </licenses>
+-
+-  <organization>
+-    <name>Carmine DiMascio OSS</name>
+-    <url>https://github.com/cdimascio</url>
+-  </organization>
+-
+-  <scm>
+-    <connection>scm:github:https://github.com/cdimascio/dotenv-java</connection>
+-    <developerConnection>scm:github:https://github.com/cdimascio/dotenv-java</developerConnection>
+-    <tag>master</tag>
+-    <url>https://github.com/cdimascio/dotenv-java</url>
+-  </scm>
+-
+-  <developers>
+-    <developer>
+-      <id>cdimascio</id>
+-      <name>Carmine DiMascio</name>
+-      <email>cdimascio@gmail.com</email>
+-      <url>https://www.github.com/cdimascio</url>
+-      <organization>Carmine DiMascio OSS</organization>
+-      <organizationUrl>https://www.github.com/cdimascio</organizationUrl>
+-      <roles>
+-        <role>developer</role>
+-      </roles>
+-      <timezone>America/New_York</timezone>
+-    </developer>
+-  </developers>
+-
+-
+-  <properties>
+-    <main.class>io.github.cdimascio.dotenv.Dotenv</main.class>
+-    <module.name>io.github.cdimascio.dotenv.java</module.name>
+-    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+-
+-    <maven.compiler.release>11</maven.compiler.release>
+-
+-    <javadoc.dir>docs/javadoc</javadoc.dir>
+-
+-    <junit.version>5.9.2</junit.version>
+-
+-    <maven.enforcer.plugin>3.3.0</maven.enforcer.plugin>
+-    <maven.compiler.plugin>3.11.0</maven.compiler.plugin>
+-    <maven.source.plugin>3.2.1</maven.source.plugin>
+-    <maven.javadoc.plugin>3.5.0</maven.javadoc.plugin>
+-    <maven.surefire.plugin>3.0.0</maven.surefire.plugin>
+-    <maven.jacoco.plugin>0.8.10</maven.jacoco.plugin>
+-    <maven.copy.rename.plugin>1.0.1</maven.copy.rename.plugin>
+-    <maven.moditect.plugin>1.0.0.RC3</maven.moditect.plugin>
+-
+-    <bintray.subject>cdimascio</bintray.subject>
+-    <bintray.repo>maven</bintray.repo>
+-    <bintray.package>dotenv-java</bintray.package>
+-  </properties>
+-
+-<pluginRepositories>
+-    <pluginRepository>
+-        <id>central</id>
+-        <name>Maven Central</name>
+-        <url>https://repo.maven.apache.org/maven2</url>
+-    </pluginRepository>
+-</pluginRepositories>
+-
+-  <dependencies>
+-    <dependency>
+-      <groupId>org.junit.jupiter</groupId>
+-      <artifactId>junit-jupiter-api</artifactId>
+-      <version>${junit.version}</version>
+-      <scope>test</scope>
+-    </dependency>
+-    <dependency>
+-      <groupId>org.junit.jupiter</groupId>
+-      <artifactId>junit-jupiter-engine</artifactId>
+-      <version>${junit.version}</version>
+-      <scope>test</scope>
+-    </dependency>
+-  </dependencies>
+-
+-  <build>
+-    <sourceDirectory>${project.basedir}/src/main/java</sourceDirectory>
+-    <plugins>
+-
+-      <plugin>
+-        <groupId>org.apache.maven.plugins</groupId>
+-        <artifactId>maven-enforcer-plugin</artifactId>
+-        <version>${maven.enforcer.plugin}</version>
+-        <executions>
+-          <execution>
+-            <id>display-info</id>
+-            <phase>validate</phase>
+-            <goals>
+-              <goal>display-info</goal>
+-            </goals>
+-          </execution>
+-          <execution>
+-            <id>enforce-java</id>
+-            <goals>
+-              <goal>enforce</goal>
+-            </goals>
+-            <configuration>
+-              <rules>
+-                <requireJavaVersion>
+-                  <version>11</version>
+-                </requireJavaVersion>
+-              </rules>
+-            </configuration>
+-          </execution>
+-        </executions>
+-      </plugin>
+-
+-      <plugin>
+-        <groupId>org.apache.maven.plugins</groupId>
+-        <artifactId>maven-compiler-plugin</artifactId>
+-        <version>${maven.compiler.plugin}</version>
+-      </plugin>
+-
+-      <!-- add module-info -->
+-      <plugin>
+-        <groupId>org.moditect</groupId>
+-        <artifactId>moditect-maven-plugin</artifactId>
+-        <version>${maven.moditect.plugin}</version>
+-        <executions>
+-          <execution>
+-            <id>add-module-info</id>
+-            <phase>package</phase>
+-            <goals>
+-              <goal>add-module-info</goal>
+-            </goals>
+-            <configuration>
+-              <module>
+-                <moduleInfo>
+-                  <name>${module.name}</name>
+-                  <exports>
+-                    !io.github.cdimascio.dotenv.internal*;
+-                    *;
+-                  </exports>
+-                </moduleInfo>
+-              </module>
+-              <overwriteExistingFiles>true</overwriteExistingFiles>
+-              <failOnWarning>false</failOnWarning>
+-            </configuration>
+-          </execution>
+-        </executions>
+-      </plugin>
+-
+-      <!-- delete the javadoc dir -->
+-      <plugin>
+-        <groupId>org.apache.maven.plugins</groupId>
+-        <artifactId>maven-antrun-plugin</artifactId>
+-        <executions>
+-          <execution>
+-            <id>create-javadoc-dir</id>
+-            <phase>compile</phase>
+-            <configuration>
+-              <target>
+-                <delete dir="${javadoc.dir}"/>
+-                <mkdir dir="${javadoc.dir}"/>
+-              </target>
+-            </configuration>
+-            <goals>
+-              <goal>run</goal>
+-            </goals>
+-          </execution>
+-        </executions>
+-      </plugin>
+-
+-      <!-- plugin for tests -->
+-      <plugin>
+-        <groupId>org.apache.maven.plugins</groupId>
+-        <artifactId>maven-surefire-plugin</artifactId>
+-        <version>${maven.surefire.plugin}</version>
+-        <configuration>
+-          <includes>
+-            <include>**/*.java</include>
+-          </includes>
+-        </configuration>
+-      </plugin>
+-
+-      <!-- build javadoc jar -->
+-      <plugin>
+-        <groupId>org.apache.maven.plugins</groupId>
+-        <artifactId>maven-source-plugin</artifactId>
+-        <version>${maven.source.plugin}</version>
+-        <executions>
+-          <execution>
+-            <id>attach-sources</id>
+-            <goals>
+-              <goal>jar</goal>
+-            </goals>
+-          </execution>
+-        </executions>
+-      </plugin>
+-
+-      <!-- build the javadoc -->
+-      <plugin>
+-        <groupId>org.apache.maven.plugins</groupId>
+-        <artifactId>maven-javadoc-plugin</artifactId>
+-        <version>${maven.javadoc.plugin}</version>
+-        <configuration>
+-
+-        </configuration>
+-        <executions>
+-          <execution>
+-            <id>attach-javadocs</id>
+-            <phase>compile</phase>
+-            <goals>
+-              <goal>jar</goal>
+-            </goals>
+-          </execution>
+-        </executions>
+-      </plugin>
+-
+-      <!-- generate coverage report -->
+-      <plugin>
+-        <groupId>org.jacoco</groupId>
+-        <artifactId>jacoco-maven-plugin</artifactId>
+-        <version>${maven.jacoco.plugin}</version>
+-        <configuration>
+-            <excludes>
+-              <exclude>sun/util/resources/cldr/provider/CLDRLocaleDataMetaInfo</exclude>
+-            </excludes>
+-        </configuration>
+-        <executions>
+-          <execution>
+-            <id>prepare-agent</id>
+-            <goals>
+-              <goal>prepare-agent</goal>
+-            </goals>
+-          </execution>
+-        </executions>
+-      </plugin>
+-
+-      <!-- copy pom to target -->
+-      <plugin>
+-        <groupId>com.coderplus.maven.plugins</groupId>
+-        <artifactId>copy-rename-maven-plugin</artifactId>
+-        <version>${maven.copy.rename.plugin}</version>
+-        <executions>
+-          <execution>
+-            <id>copy-file</id>
+-            <phase>install</phase>
+-            <goals>
+-              <goal>copy</goal>
+-            </goals>
+-            <configuration>
+-              <fileSets>
+-                <fileSet>
+-                  <sourceFile>${project.basedir}/pom.xml</sourceFile>
+-                  <destinationFile>${project.build.directory}/${project.artifactId}-${project.version}.pom</destinationFile>
+-                </fileSet>
+-              </fileSets>
+-            </configuration>
+-          </execution>
+-          <!--          <execution>-->
+-          <!--            <id>rename-dir</id>-->
+-          <!--            <phase>install</phase>-->
+-          <!--            <goals>-->
+-          <!--              <goal>rename</goal>-->
+-          <!--            </goals>-->
+-          <!--            <configuration>-->
+-          <!--              <fileSets>-->
+-          <!--                <fileSet>-->
+-          <!--                  <sourceFile>${project.build.directory}/apidocs/</sourceFile>-->
+-          <!--                  <destinationFile>${project.basedir}/docs/javadoc/</destinationFile>-->
+-          <!--                </fileSet>-->
+-          <!--              </fileSets>-->
+-          <!--            </configuration>-->
+-          <!--          </execution>-->
+-        </executions>
+-      </plugin>
+-      <plugin>
+-        <groupId>org.sonatype.plugins</groupId>
+-        <artifactId>nexus-staging-maven-plugin</artifactId>
+-        <version>1.6.13</version>
+-        <extensions>true</extensions>
+-        <configuration>
+-          <serverId>ossrh</serverId>
+-          <nexusUrl>https://oss.sonatype.org/</nexusUrl>
+-          <autoReleaseAfterClose>true</autoReleaseAfterClose>
+-        </configuration>
+-      </plugin>
+-    </plugins>
+-  </build>
+-
+-  <distributionManagement>
+-    <snapshotRepository>
+-      <id>ossrh</id>
+-      <url>https://oss.sonatype.org/content/repositories/snapshots</url>
+-    </snapshotRepository>
+-    <repository>
+-      <id>ossrh</id>
+-      <url>https://oss.sonatype.org/service/local/staging/deploy/maven2/</url>
+-    </repository>
+-    <!--    <repository>-->
+-    <!--          <id>github</id>-->
+-    <!--          <name>Carmine M DiMascio</name>-->
+-    <!--          <url>https://maven.pkg.github.com/cdimascio/dotenv-java</url>-->
+-    <!--        </repository>-->
+-  </distributionManagement>
+-  <profiles>
+-    <profile>
+-      <id>release-sign-artifacts</id>
+-      <activation>
+-        <property>
+-          <name>performRelease</name>
+-          <value>true</value>
+-        </property>
+-      </activation>
+-      <build>
+-        <plugins>
+-          <plugin>
+-            <groupId>org.apache.maven.plugins</groupId>
+-            <artifactId>maven-gpg-plugin</artifactId>
+-            <version>3.2.4</version>
+-            <executions>
+-              <execution>
+-                <id>sign-artifacts</id>
+-                <phase>verify</phase>
+-                <goals>
+-                  <goal>sign</goal>
+-                </goals>
+-              </execution>
+-            </executions>
+-          </plugin>
+-        </plugins>
+-      </build>
+-    </profile>
+-  </profiles>
+-</project>
+diff --git a/src/dotenv.js b/src/dotenv.js
+new file mode 100644
+index 0000000..1d8fb3b
+--- /dev/null
++++ b/src/dotenv.js
+@@ -0,0 +1,45 @@
++/**
++ * dotenv-js
++ * copyright 2021 - Carmine DiMascio
++ * license - Apache 2.0
++ */
++import { DotenvBuilder } from "./dotenvBuilder.js";
++
++/**
++ * A dotenv entry filter
++ */
++export const Filter = Object.freeze({
++  /**
++   * Filter matching only environment variables declared in the .env file
++   */
++  DECLARED_IN_ENV_FILE: "DECLARED_IN_ENV_FILE",
++});
++
++/**
++ * Creates and configures a new Dotenv instance.
++ *
++ * The instance itself is produced by {@link DotenvBuilder#load} and exposes
++ * `entries([filter])`, `get(key)` and `get(key, defaultValue)`.
++ */
++export class Dotenv {
++  /**
++   * A dotenv entry filter
++   */
++  static Filter = Filter;
++
++  /**
++   * Configures a new {@link Dotenv} instance
++   * @returns {DotenvBuilder} a new {@link DotenvBuilder}
++   */
++  static configure() {
++    return new DotenvBuilder();
++  }
++
++  /**
++   * Creates and loads a {@link Dotenv} instance with default options
++   * @returns {import("./dotenvBuilder.js").DotenvImpl} a new {@link Dotenv} instance
++   */
++  static load() {
++    return new DotenvBuilder().load();
++  }
++}
+diff --git a/src/dotenvBuilder.js b/src/dotenvBuilder.js
+new file mode 100644
+index 0000000..24adae8
+--- /dev/null
++++ b/src/dotenvBuilder.js
+@@ -0,0 +1,152 @@
++/**
++ * dotenv-js
++ * license - Apache 2.0
++ */
++import { DotenvEntry } from "./dotenvEntry.js";
++import { DotenvParser } from "./internal/dotenvParser.js";
++import { DotenvReader } from "./internal/dotenvReader.js";
++import { setProperty } from "./systemProperties.js";
++import { UnmodifiableSet } from "./unmodifiableSet.js";
++
++const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
++
++/**
++ * Builds and loads a {@link Dotenv} instance.
++ * @see Dotenv.configure
++ */
++export class DotenvBuilder {
++  #filename = ".env";
++  #directoryPath = "./";
++  #systemProperties = false;
++  #throwIfMissing = true;
++  #throwIfMalformed = true;
++
++  /**
++   * Sets the directory containing the .env file.
++   * @param {string} path the directory containing the .env file
++   * @returns {DotenvBuilder} this {@link DotenvBuilder}
++   */
++  directory(path) {
++    this.#directoryPath = path;
++    return this;
++  }
++
++  /**
++   * Sets the name of the .env file. The default is .env.
++   * @param {string} name the filename
++   * @returns {DotenvBuilder} this {@link DotenvBuilder}
++   */
++  filename(name) {
++    this.#filename = name;
++    return this;
++  }
++
++  /**
++   * Does not throw an exception when .env is missing.
++   * @returns {DotenvBuilder} this {@link DotenvBuilder}
++   */
++  ignoreIfMissing() {
++    this.#throwIfMissing = false;
++    return this;
++  }
++
++  /**
++   * Does not throw an exception when .env is malformed.
++   * @returns {DotenvBuilder} this {@link DotenvBuilder}
++   */
++  ignoreIfMalformed() {
++    this.#throwIfMalformed = false;
++    return this;
++  }
++
++  /**
++   * Sets each environment variable as a system property.
++   * @returns {DotenvBuilder} this {@link DotenvBuilder}
++   */
++  systemProperties() {
++    this.#systemProperties = true;
++    return this;
++  }
++
++  /**
++   * Load the contents of .env into the virtual environment.
++   * @returns {DotenvImpl} a new {@link Dotenv} instance
++   * @throws {import("./dotenvException.js").DotenvException} when an error occurs
++   */
++  load() {
++    const reader = new DotenvParser(
++      new DotenvReader(this.#directoryPath, this.#filename),
++      this.#throwIfMissing,
++      this.#throwIfMalformed
++    );
++    const env = reader.parse();
++    if (this.#systemProperties) {
++      env.forEach((it) => setProperty(it.getKey(), it.getValue()));
++    }
++
++    return new DotenvImpl(env);
++  }
++}
++
++/**
++ * The default {@link Dotenv} implementation.
++ */
++export class DotenvImpl {
++  #envVars;
++  #set;
++  #setInFile;
++
++  /** @param {DotenvEntry[]} envVars the entries parsed from the .env file */
++  constructor(envVars) {
++    // Duplicate keys resolve to the last declared value, as `toMap(.., (a, b) -> b)` does.
++    const envVarsInFile = new Map();
++    for (const entry of envVars) {
++      envVarsInFile.set(entry.getKey(), entry.getValue());
++    }
++
++    this.#envVars = new Map(envVarsInFile);
++    // Host environment variables override those declared in the .env file.
++    for (const [key, value] of Object.entries(process.env)) {
++      this.#envVars.set(key, value);
++    }
++
++    this.#set = new UnmodifiableSet(
++      [...this.#envVars].map(([key, value]) => new DotenvEntry(key, value))
++    );
++
++    this.#setInFile = new UnmodifiableSet(
++      [...envVarsInFile].map(([key, value]) => new DotenvEntry(key, value))
++    );
++  }
++
++  /**
++   * Returns the set of environment variables with values. When a filter is
++   * supplied, only the variables declared in the .env file are returned.
++   * @param {string} [filter] the filter e.g. {@link Dotenv.Filter}
++   * @returns {UnmodifiableSet<DotenvEntry>} the matching {@link DotenvEntry}s
++   */
++  entries(filter) {
++    return filter === null || filter === undefined ? this.#set : this.#setInFile;
++  }
++
++  /**
++   * Retrieves the value of the environment variable specified by key. When the
++   * key does not exist, the default value is returned, or null when none was
++   * given.
++   * @param {string} key the environment variable
++   * @param {string} [defaultValue] the default value to return
++   * @returns {string | null} the value of the environment variable
++   */
++  get(key, defaultValue) {
++    const value = hasOwn(process.env, key) ? process.env[key] : null;
++    const resolved =
++      value === null || value === undefined
++        ? this.#envVars.has(key)
++          ? this.#envVars.get(key)
++          : null
++        : value;
++
++    if (defaultValue === undefined) return resolved;
++    return resolved === null ? defaultValue : resolved;
++  }
++}
+diff --git a/src/dotenvEntry.js b/src/dotenvEntry.js
+new file mode 100644
+index 0000000..93a47d4
+--- /dev/null
++++ b/src/dotenvEntry.js
+@@ -0,0 +1,54 @@
++/**
++ * dotenv-js
++ * copyright 2021 - Carmine DiMascio
++ * license - Apache 2.0
++ */
++
++/**
++ * A key value pair representing an environment variable and its value
++ */
++export class DotenvEntry {
++  #key;
++  #value;
++
++  /**
++   * Creates a new dotenv entry using the provided key and value
++   * @param {string} key the dotenv entry name
++   * @param {string} value the dotenv entry value
++   */
++  constructor(key, value) {
++    this.#key = key;
++    this.#value = value;
++    Object.freeze(this);
++  }
++
++  /**
++   * Returns the key for the {@link DotenvEntry}
++   * @returns {string} the key
++   */
++  getKey() {
++    return this.#key;
++  }
++
++  /**
++   * Returns the value for the {@link DotenvEntry}
++   * @returns {string} the value
++   */
++  getValue() {
++    return this.#value;
++  }
++
++  /** @returns {string} the key */
++  get key() {
++    return this.#key;
++  }
++
++  /** @returns {string} the value */
++  get value() {
++    return this.#value;
++  }
++
++  toString() {
++    return `${this.#key}=${this.#value}`;
++  }
++}
+diff --git a/src/dotenvException.js b/src/dotenvException.js
+new file mode 100644
+index 0000000..4bf679e
+--- /dev/null
++++ b/src/dotenvException.js
+@@ -0,0 +1,44 @@
++/**
++ * dotenv-js
++ * license - Apache 2.0
++ */
++
++/**
++ * Signals that a dotenv exception of some sort has occurred.
++ *
++ * Mirrors the JVM `DotenvException` including its `addSuppressed` support.
++ */
++export class DotenvException extends Error {
++  /**
++   * Creates a dotenv error from a detail message or from a cause
++   * @param {string | Error} messageOrCause the detail message, or the cause
++   */
++  constructor(messageOrCause) {
++    if (messageOrCause instanceof Error) {
++      super(String(messageOrCause), { cause: messageOrCause });
++    } else {
++      super(messageOrCause);
++    }
++    this.name = "DotenvException";
++    /** @type {Error[]} */
++    this.suppressed = [];
++  }
++
++  /**
++   * Appends a suppressed error, mirroring `Throwable#addSuppressed`
++   * @param {Error} error the suppressed error
++   * @returns {this}
++   */
++  addSuppressed(error) {
++    this.suppressed.push(error);
++    return this;
++  }
++
++  /**
++   * Returns the suppressed errors, mirroring `Throwable#getSuppressed`
++   * @returns {Error[]}
++   */
++  getSuppressed() {
++    return [...this.suppressed];
++  }
++}
+diff --git a/src/index.js b/src/index.js
+new file mode 100644
+index 0000000..99ce200
+--- /dev/null
++++ b/src/index.js
+@@ -0,0 +1,23 @@
++/**
++ * dotenv-js
++ * license - Apache 2.0
++ *
++ * Provides a system to manage environment variables using a .env file.
++ */
++export { Dotenv, Filter } from "./dotenv.js";
++export { DotenvBuilder, DotenvImpl } from "./dotenvBuilder.js";
++export { DotenvEntry } from "./dotenvEntry.js";
++export { DotenvException } from "./dotenvException.js";
++export { UnmodifiableSet, UnsupportedOperationException } from "./unmodifiableSet.js";
++export {
++  clearProperty,
++  getProperty,
++  setProperty,
++  systemProperties,
++} from "./systemProperties.js";
++export {
++  addClasspathRoot,
++  classpathRoots,
++  clearClasspathRoots,
++  setClasspathRoots,
++} from "./internal/classpathHelper.js";
+diff --git a/src/internal/classpathHelper.js b/src/internal/classpathHelper.js
+new file mode 100644
+index 0000000..72f7d22
+--- /dev/null
++++ b/src/internal/classpathHelper.js
+@@ -0,0 +1,81 @@
++/**
++ * dotenv-js
++ * license - Apache 2.0
++ */
++import fs from "node:fs";
++import path from "node:path";
++import { DotenvException } from "../dotenvException.js";
++import { decodeUtf8 } from "./jdk/utf8.js";
++import { resourceLines } from "./strings.js";
++
++/**
++ * Node has no classpath. The closest analogue is a list of resource roots that
++ * a relative resource name is resolved against - exactly what the JVM
++ * classpath does for `ClassLoader#getSystemResourceAsStream`.
++ *
++ * Roots are registered programmatically, or listed in the `DOTENV_CLASSPATH`
++ * environment variable (delimited like `PATH`); registered roots come first.
++ */
++const registeredRoots = [];
++
++/**
++ * Registers a resource root
++ * @param {string} root the directory to search for resources
++ * @returns {string} the resolved root
++ */
++export function addClasspathRoot(root) {
++  const resolved = path.resolve(root);
++  if (!registeredRoots.includes(resolved)) registeredRoots.push(resolved);
++  return resolved;
++}
++
++/**
++ * Replaces the registered resource roots
++ * @param {string[]} roots the directories to search for resources
++ */
++export function setClasspathRoots(roots) {
++  registeredRoots.length = 0;
++  roots.forEach(addClasspathRoot);
++}
++
++/** Removes every registered resource root */
++export function clearClasspathRoots() {
++  registeredRoots.length = 0;
++}
++
++/**
++ * Returns the resource roots that are searched, in order
++ * @returns {string[]}
++ */
++export function classpathRoots() {
++  const fromEnv = (process.env.DOTENV_CLASSPATH ?? "")
++    .split(path.delimiter)
++    .filter((entry) => entry.length > 0)
++    .map((entry) => path.resolve(entry));
++
++  const roots = [...registeredRoots, ...fromEnv];
++  return roots.filter((root, index) => roots.indexOf(root) === index);
++}
++
++/**
++ * Loads a file from the "classpath"
++ * @param {string} location the resource location e.g. /.env
++ * @returns {string[]} the lines of the resource
++ * @throws {DotenvException} when the resource is not found
++ */
++export function loadFileFromClasspath(location) {
++  const name = location.startsWith("/") ? location.slice(1) : location;
++  for (const root of classpathRoots()) {
++    const candidate = path.join(root, name);
++    if (name.includes("..") && !candidate.startsWith(root + path.sep)) continue;
++    let bytes;
++    try {
++      if (!fs.statSync(candidate).isFile()) continue;
++      bytes = fs.readFileSync(candidate);
++    } catch {
++      continue;
++    }
++    return resourceLines(decodeUtf8(bytes, false));
++  }
++  throw new DotenvException(`Could not find ${location} on the classpath`);
++}
+diff --git a/src/internal/dotenvParser.js b/src/internal/dotenvParser.js
+new file mode 100644
+index 0000000..0218559
+--- /dev/null
++++ b/src/internal/dotenvParser.js
+@@ -0,0 +1,196 @@
++/**
++ * dotenv-js
++ * license - Apache 2.0
++ */
++import { DotenvEntry } from "../dotenvEntry.js";
++import { DotenvException } from "../dotenvException.js";
++import { IoFailure } from "./ioFailure.js";
++import { javaSubstring, javaTrim } from "./strings.js";
++
++// Java's `\s` is exactly [ \t\n\x0B\f\r]; JavaScript's `\s` additionally
++// matches Unicode spaces such as U+00A0, which would make the parser accept
++// input the JVM implementation rejects. Spell the class out to stay identical.
++const WS = "[ \\t\\n\\x0B\\f\\r]";
++
++// Java's `.` excludes U+0085 as well as the line terminators JavaScript's `.` excludes.
++const ANY = "[^\\n\\r\\u0085\\u2028\\u2029]";
++
++const WHITE_SPACE_REGEX = new RegExp(`^${WS}*$`);
++
++// The follow regex matches key values.
++// It supports quoted values surrounded by single or double quotes
++// -  Single quotes: ['][^']*[']
++//    The above regex snippet matches a value wrapped in single quotes.
++//    The regex snippet does not match internal single quotes. This is present to allow the trailing comment to include single quotes
++// -  Double quotes: same logic as single quotes
++// It ignore trailing comments
++// - Trailing comment: \s*(#.*)?$
++//   The above snippet ignore spaces, the captures the # and the trailing comment
++const DOTENV_ENTRY_REGEX = new RegExp(
++  `^${WS}*([\\w.\\-]+)${WS}*(=)${WS}*(['][^']*[']|["][^"]*["]|[^#]*)?${WS}*(#${ANY}*)?$`
++);
++
++const isWhiteSpace = (s) => WHITE_SPACE_REGEX.test(s);
++const isComment = (s) => s.startsWith("#") || s.startsWith("////");
++const isQuoted = (s) => s.length > 1 && s.startsWith('"') && s.endsWith('"');
++const isBlank = (s) => s === null || s === undefined || javaTrim(s).length === 0;
++
++/**
++ * Internal: Validates quoted strings
++ */
++const QuotedStringValidator = {
++  isValid(input) {
++    const s = javaTrim(input);
++    if (QuotedStringValidator.isNotQuoted(s)) {
++      return true;
++    }
++    if (QuotedStringValidator.doesNotStartAndEndWithQuote(s)) {
++      return false;
++    }
++    return !QuotedStringValidator.hasUnescapedQuote(s); // No unescaped quotes found
++  },
++
++  hasUnescapedQuote(s) {
++    let hasUnescapedQuote = false;
++    // remove start end quote
++    const content = s.slice(1, s.length - 1);
++
++    // Check for unescaped quotes
++    for (let quoteIndex = 0; quoteIndex < content.length; quoteIndex++) {
++      if (content[quoteIndex] !== '"') continue;
++      // Check if the quote is escaped
++      if (quoteIndex === 0 || content[quoteIndex - 1] !== "\\") {
++        hasUnescapedQuote = true; // unescaped quote found
++      }
++    }
++    return hasUnescapedQuote;
++  },
++
++  doesNotStartAndEndWithQuote(s) {
++    return (
++      s.length === 1 ||
++      !(
++        QuotedStringValidator.startsWithQuote(s) &&
++        QuotedStringValidator.endsWithQuote(s)
++      )
++    );
++  },
++
++  endsWithQuote(s) {
++    return s.endsWith('"');
++  },
++
++  startsWithQuote(s) {
++    return s.startsWith('"');
++  },
++
++  isNotQuoted(s) {
++    return (
++      !QuotedStringValidator.startsWithQuote(s) &&
++      !QuotedStringValidator.endsWithQuote(s)
++    );
++  },
++
++  stripQuotes(input) {
++    const tr = javaTrim(input);
++    // NOTE: `input.length` (not `tr.length`) mirrors the JVM implementation.
++    return isQuoted(tr) ? javaSubstring(tr, 1, input.length - 1) : tr;
++  },
++};
++
++/**
++ * (Internal) Parses .env file
++ */
++export class DotenvParser {
++  #reader;
++  #throwIfMissing;
++  #throwIfMalformed;
++
++  /**
++   * Creates a dotenv parser
++   * @param {import("./dotenvReader.js").DotenvReader} reader the dotenv reader
++   * @param {boolean} throwIfMissing if true, throws when the .env file is missing
++   * @param {boolean} throwIfMalformed if true, throws when the .env file is malformed
++   */
++  constructor(reader, throwIfMissing, throwIfMalformed) {
++    this.#reader = reader;
++    this.#throwIfMissing = throwIfMissing;
++    this.#throwIfMalformed = throwIfMalformed;
++  }
++
++  /**
++   * (Internal) parse the .env file
++   * @returns {DotenvEntry[]} a list of DotenvEntries
++   * @throws {DotenvException} if an error is encountered during the parse
++   */
++  parse() {
++    const lines = this.#lines();
++    const entries = [];
++
++    let currentEntry = "";
++    for (const line of lines) {
++      if (
++        currentEntry === "" &&
++        (isWhiteSpace(line) || isComment(line) || isBlank(line))
++      ) {
++        continue;
++      }
++
++      currentEntry += line;
++
++      const entry = matchEntry(DOTENV_ENTRY_REGEX, currentEntry);
++      if (entry === null) {
++        if (this.#throwIfMalformed) {
++          throw new DotenvException(`Malformed entry ${currentEntry}`);
++        }
++        currentEntry = "";
++        continue;
++      }
++
++      let value = entry.getValue();
++      if (
++        QuotedStringValidator.startsWithQuote(value) &&
++        !QuotedStringValidator.endsWithQuote(value)
++      ) {
++        currentEntry += "\n";
++        continue;
++      }
++      if (!QuotedStringValidator.isValid(entry.getValue())) {
++        if (this.#throwIfMalformed) {
++          throw new DotenvException(`Malformed entry, unmatched quotes ${line}`);
++        }
++        currentEntry = "";
++        continue;
++      }
++      const key = entry.getKey();
++      value = QuotedStringValidator.stripQuotes(entry.getValue());
++      entries.push(new DotenvEntry(key, value));
++      currentEntry = "";
++    }
++
++    return entries;
++  }
++
++  #lines() {
++    try {
++      return this.#reader.read();
++    } catch (e) {
++      if (e instanceof DotenvException) {
++        if (this.#throwIfMissing) throw e;
++        return [];
++      }
++      if (e instanceof IoFailure) throw new DotenvException(e);
++      throw e;
++    }
++  }
++}
++
++function matchEntry(regex, text) {
++  const matcher = regex.exec(text);
++  if (matcher === null || matcher.length - 1 < 3) return null;
++
++  // ECMAScript leaves an optional group unset when its body matches the empty
++  // string (the RepeatMatcher empty-match rule), so `KEY=` reports group 3 as
++  // undefined. Java captures "" there; normalize so both agree.
++  return new DotenvEntry(matcher[1], matcher[3] ?? "");
++}
+diff --git a/src/internal/dotenvReader.js b/src/internal/dotenvReader.js
+new file mode 100644
+index 0000000..b9f3fe0
+--- /dev/null
++++ b/src/internal/dotenvReader.js
+@@ -0,0 +1,96 @@
++/**
++ * dotenv-js
++ * license - Apache 2.0
++ */
++import fs from "node:fs";
++import path from "node:path";
++import { DotenvException } from "../dotenvException.js";
++import { loadFileFromClasspath } from "./classpathHelper.js";
++import { IoFailure, readFailure } from "./ioFailure.js";
++import { decodeUtf8 } from "./jdk/utf8.js";
++import { normalizePath } from "./jdk/unixPath.js";
++import { pathFromUri, RawPath } from "./jdk/uri.js";
++import { splitLines } from "./strings.js";
++
++// `$` of a Java regex without MULTILINE: the end of the input, or just before one final line terminator.
++const AT_END = "(?=(?:\\r\\n|(?<!\\r)\\n|[\\r\\u0085\\u2028\\u2029])?$)";
++const ENV_SUFFIX = new RegExp(`\\.env${AT_END}`);
++const TRAILING_SLASH = new RegExp(`/${AT_END}`);
++
++const exists = (file) => {
++  try {
++    fs.statSync(file);
++    return true;
++  } catch {
++    return false;
++  }
++};
++
++function readStrict(file, text) {
++  let bytes;
++  try {
++    bytes = fs.readFileSync(file);
++  } catch (e) {
++    throw readFailure(e, text);
++  }
++  try {
++    return decodeUtf8(bytes, true);
++  } catch (e) {
++    if (e && typeof e.malformedInputLength === "number") {
++      throw new IoFailure("java.nio.charset.MalformedInputException", `Input length = ${e.malformedInputLength}`);
++    }
++    throw e;
++  }
++}
++
++/**
++ * (Internal) Reads a .env file
++ */
++export class DotenvReader {
++  #directory;
++  #filename;
++
++  /**
++   * Creates a dotenv reader
++   * @param {string} directory the directory containing the .env file
++   * @param {string} filename the file name of the .env file e.g. .env
++   */
++  constructor(directory, filename) {
++    this.#directory = directory;
++    this.#filename = filename;
++  }
++
++  /**
++   * (Internal) Reads the .env file
++   * @returns {string[]} the contents of each line in the .env file
++   * @throws {DotenvException} when the .env file cannot be found
++   * @throws {IoFailure} when the file exists on the file system but cannot be read or decoded
++   */
++  read() {
++    const dir = this.#directory.replace(/\\/g, "/").replace(ENV_SUFFIX, "").replace(TRAILING_SLASH, "");
++
++    const location = `${dir}/${this.#filename}`;
++    const lowerLocation = location.toLowerCase();
++    const resolved =
++      lowerLocation.startsWith("file:") ||
++      lowerLocation.startsWith("android.resource:") ||
++      lowerLocation.startsWith("jimfs:")
++        ? pathFromUri(location)
++        : normalizePath(location);
++    const filePath = String(resolved);
++    const fsPath = resolved instanceof RawPath ? resolved.bytes : filePath;
++
++    if (exists(fsPath)) {
++      return splitLines(readStrict(fsPath, filePath));
++    }
++
++    try {
++      return loadFileFromClasspath(location.replace(/^\.\//, "/"));
++    } catch (e) {
++      const cwd = path.resolve(".");
++      const cwdMessage = !filePath.startsWith("/") ? `(working directory: ${cwd})` : "";
++      e.addSuppressed(new DotenvException(`Could not find ${filePath} on the file system ${cwdMessage}`));
++      throw e;
++    }
++  }
++}
+diff --git a/src/internal/ioFailure.js b/src/internal/ioFailure.js
+new file mode 100644
+index 0000000..06db261
+--- /dev/null
++++ b/src/internal/ioFailure.js
+@@ -0,0 +1,40 @@
++/**
++ * dotenv-js
++ * license - Apache 2.0
++ *
++ * (Internal) A failure to read a file that exists on the file system. Its `name` is the JDK class the original
++ * reports for the same failure, so `String(failure)` is the JDK's `toString()` text, which becomes the message of
++ * the DotenvException that wraps it.
++ */
++export class IoFailure extends Error {
++  constructor(javaClassName, message) {
++    super(message);
++    this.name = javaClassName;
++  }
++}
++
++const REASONS = {
++  ELOOP: "Too many levels of symbolic links",
++  ENOTDIR: "Not a directory",
++  EIO: "Input/output error",
++};
++
++/**
++ * Maps a Node file system error to the JDK failure for the same condition.
++ * @param {NodeJS.ErrnoException} error the Node error
++ * @param {string} file the path text
++ * @returns {IoFailure}
++ */
++export function readFailure(error, file) {
++  switch (error.code) {
++    case "EISDIR":
++      return new IoFailure("java.io.IOException", "Is a directory");
++    case "EACCES":
++    case "EPERM":
++      return new IoFailure("java.nio.file.AccessDeniedException", file);
++    case "ENOENT":
++      return new IoFailure("java.nio.file.NoSuchFileException", file);
++    default:
++      return new IoFailure("java.nio.file.FileSystemException", `${file}: ${REASONS[error.code] ?? error.code}`);
++  }
++}
+diff --git a/src/internal/jdk/errors.js b/src/internal/jdk/errors.js
+new file mode 100644
+index 0000000..6a5a099
+--- /dev/null
++++ b/src/internal/jdk/errors.js
+@@ -0,0 +1,22 @@
++/**
++ * dotenv-js
++ * license - Apache 2.0
++ *
++ * (Internal) Errors that stand for the JDK exceptions the original implementation lets escape unchanged. Each
++ * carries the simple class name of its JDK counterpart as `name`.
++ */
++function javaException(name) {
++  const Type = class extends Error {
++    constructor(message) {
++      super(message);
++      this.name = name;
++    }
++  };
++  Object.defineProperty(Type, "name", { value: name });
++  return Type;
++}
++
++export const IllegalArgumentException = javaException("IllegalArgumentException");
++export const InvalidPathException = javaException("InvalidPathException");
++export const FileSystemNotFoundException = javaException("FileSystemNotFoundException");
++export const StringIndexOutOfBoundsException = javaException("StringIndexOutOfBoundsException");
+diff --git a/src/internal/jdk/unixPath.js b/src/internal/jdk/unixPath.js
+new file mode 100644
+index 0000000..ac5656e
+--- /dev/null
++++ b/src/internal/jdk/unixPath.js
+@@ -0,0 +1,49 @@
++/**
++ * dotenv-js
++ * license - Apache 2.0
++ *
++ * (Internal) The text of a path as the JDK's default (Unix) file system builds it from a string: repeated and
++ * trailing slashes removed, NUL and unencodable characters rejected.
++ */
++import { InvalidPathException } from "./errors.js";
++
++function invalid(input, reason) {
++  return new InvalidPathException(`${reason}: ${input}`);
++}
++
++function hasLoneSurrogate(s) {
++  for (let i = 0; i < s.length; i++) {
++    const c = s.charCodeAt(i);
++    if (c >= 0xd800 && c <= 0xdbff) {
++      const next = s.charCodeAt(i + 1);
++      if (next >= 0xdc00 && next <= 0xdfff) {
++        i++;
++        continue;
++      }
++      return true;
++    }
++    if (c >= 0xdc00 && c <= 0xdfff) return true;
++  }
++  return false;
++}
++
++/**
++ * Normalizes a path string and rejects what the JDK rejects.
++ * @param {string} input the path string
++ * @param {boolean} [checkNul] reject NUL characters (true for path strings)
++ * @returns {string} the path text
++ * @throws {InvalidPathException}
++ */
++export function normalizePath(input, checkNul = true) {
++  let out = "";
++  let prev = "";
++  for (const c of input) {
++    if (checkNul && c === "\u0000") throw invalid(input, "Nul character not allowed");
++    if (c === "/" && prev === "/") continue;
++    out += c;
++    prev = c;
++  }
++  if (out.length > 1 && out.endsWith("/")) out = out.slice(0, -1);
++  if (hasLoneSurrogate(out)) throw invalid(out, "Malformed input or input contains unmappable characters");
++  return out;
++}
+diff --git a/src/internal/jdk/uri.js b/src/internal/jdk/uri.js
+new file mode 100644
+index 0000000..7661054
+--- /dev/null
++++ b/src/internal/jdk/uri.js
+@@ -0,0 +1,469 @@
++/**
++ * dotenv-js
++ * license - Apache 2.0
++ *
++ * (Internal) `file:` style locations as the JDK resolves them: the location is parsed with java.net.URI's
++ * RFC 2396 grammar and turned into a file system path with the JDK's rules for file URIs. Schemes without an
++ * installed file system provider fail as they fail on the JDK.
++ */
++import { decodeUtf8 } from "./utf8.js";
++import { normalizePath } from "./unixPath.js";
++import { FileSystemNotFoundException, IllegalArgumentException } from "./errors.js";
++
++const DIGIT = "0123456789";
++const ALPHA = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
++const HEX = DIGIT + "abcdefABCDEF";
++const MARK = "-_.!~*'()";
++const UNRESERVED = ALPHA + DIGIT + MARK;
++const RESERVED = ";/?:@&=+$,[]";
++const ESC = "%";
++
++// Character classes; a class holding ESC also accepts escaped octets and visible non-ASCII characters.
++const URIC = RESERVED + UNRESERVED + ESC;
++const PCHAR = UNRESERVED + ESC + ":@&=+$,";
++const PATH = PCHAR + ";/";
++const USERINFO = UNRESERVED + ESC + ";:&=+$,";
++const REG_NAME = UNRESERVED + ESC + "$,;:@&=+";
++const SERVER = USERINFO + ALPHA + DIGIT + "-.:@[]";
++const LITERAL_PERCENT = "\u00a7";
++const SERVER_PERCENT = SERVER + LITERAL_PERCENT;
++const SCHEME = ALPHA + DIGIT + "+-.";
++
++class UriSyntaxError {
++  constructor(input, reason, index) {
++    this.message = `${reason} at index ${index}: ${input}`;
++  }
++}
++
++const isSpaceChar = (c) => /[\p{Zs}\p{Zl}\p{Zp}]/u.test(c);
++const isIsoControl = (code) => code <= 0x1f || (code >= 0x7f && code <= 0x9f);
++
++class Parser {
++  constructor(input) {
++    this.input = input;
++    this.scheme = null;
++    this.ssp = null;
++    this.authority = null;
++    this.path = null;
++    this.query = null;
++    this.fragment = null;
++  }
++
++  fail(reason, p) {
++    throw new UriSyntaxError(this.input, reason, p);
++  }
++
++  at(p, n, c) {
++    return p < n && this.input[p] === c;
++  }
++
++  atPair(p, n, s) {
++    return p + 1 < n && this.input.startsWith(s, p);
++  }
++
++  // Index of the first stop character, or -1 when an error character comes first.
++  scanStop(start, end, err, stop) {
++    let p = start;
++    while (p < end) {
++      const c = this.input[p];
++      if (err.includes(c)) return -1;
++      if (stop.includes(c)) break;
++      p++;
++    }
++    return p;
++  }
++
++  scanEscape(p, n, c) {
++    if (c === "%") {
++      if (p + 3 <= n && HEX.includes(this.input[p + 1]) && HEX.includes(this.input[p + 2])) return p + 3;
++      this.fail("Malformed escape pair", p);
++    } else {
++      const code = c.charCodeAt(0);
++      if (code > 128 && !isSpaceChar(c) && !isIsoControl(code)) return p + 1;
++    }
++    return p;
++  }
++
++  scanClass(start, n, cls) {
++    let p = start;
++    while (p < n) {
++      const c = this.input[p];
++      if (c === "%" && cls.includes(LITERAL_PERCENT)) {
++        p++;
++        continue;
++      }
++      if (c !== "%" && c !== "\u0000" && c.charCodeAt(0) < 128 && cls.includes(c)) {
++        p++;
++        continue;
++      }
++      if (cls.includes(ESC)) {
++        const q = this.scanEscape(p, n, c);
++        if (q > p) {
++          p = q;
++          continue;
++        }
++      }
++      break;
++    }
++    return p;
++  }
++
++  checkChars(start, end, cls, what) {
++    const p = this.scanClass(start, end, cls);
++    if (p < end) this.fail(`Illegal character in ${what}`, p);
++  }
++
++  parse() {
++    const n = this.input.length;
++    let p = this.scanStop(0, n, "/?#", ":");
++    if (p >= 0 && this.at(p, n, ":")) {
++      if (p === 0) this.fail("Expected scheme name", 0);
++      this.checkChars(0, 1, ALPHA, "scheme name");
++      this.checkChars(1, p, SCHEME, "scheme name");
++      this.scheme = this.input.slice(0, p);
++      p++;
++      if (this.at(p, n, "/")) {
++        p = this.parseHierarchical(p, n);
++      } else {
++        const q = this.scanStop(p, n, "", "#");
++        if (q <= p) this.fail("Expected scheme-specific part", p);
++        this.checkChars(p, q, URIC, "opaque part");
++        this.ssp = this.input.slice(p, q);
++        p = q;
++      }
++    } else {
++      p = this.parseHierarchical(0, n);
++    }
++    let q = p;
++    if (this.at(p, n, "#")) {
++      this.checkChars(p + 1, n, URIC, "fragment");
++      this.fragment = this.input.slice(p + 1, n);
++      q = n;
++    }
++    if (q < n) this.fail("Expected end of URI", q);
++    return this;
++  }
++
++  parseHierarchical(start, n) {
++    let p = start;
++    if (this.at(p, n, "/") && this.at(p + 1, n, "/")) {
++      p += 2;
++      const q = this.scanStop(p, n, "", "/?#");
++      if (q > p) p = this.parseAuthority(p, q);
++      else if (q >= n) this.fail("Expected authority", p);
++    }
++    let q = this.scanStop(p, n, "", "?#");
++    this.checkChars(p, q, PATH, "path");
++    this.path = this.input.slice(p, q);
++    p = q;
++    if (this.at(p, n, "?")) {
++      p++;
++      q = this.scanStop(p, n, "", "#");
++      this.checkChars(p, q, URIC, "query");
++      this.query = this.input.slice(p, q);
++      p = q;
++    }
++    return p;
++  }
++
++  parseAuthority(start, n) {
++    const p = start;
++    const serverChars =
++      this.scanStop(p, n, "", "]") > p
++        ? this.scanClass(p, n, SERVER_PERCENT) === n
++        : this.scanClass(p, n, SERVER) === n;
++    const regChars = this.scanClass(p, n, REG_NAME) === n;
++    if (regChars && !serverChars) {
++      this.authority = this.input.slice(p, n);
++      return n;
++    }
++    let q = p;
++    let error = null;
++    if (serverChars) {
++      try {
++        q = this.parseServer(p, n);
++        if (q < n) this.fail("Expected end of authority", q);
++        this.authority = this.input.slice(p, n);
++      } catch (e) {
++        if (!(e instanceof UriSyntaxError)) throw e;
++        error = e;
++        q = p;
++      }
++    }
++    if (q < n) {
++      if (regChars) this.authority = this.input.slice(p, n);
++      else if (error) throw error;
++      else this.fail("Illegal character in authority", q);
++    }
++    return n;
++  }
++
++  parseServer(start, n) {
++    let p = start;
++    let q = this.scanStop(p, n, "/?#", "@");
++    if (q >= p && this.at(q, n, "@")) {
++      this.checkChars(p, q, USERINFO, "user info");
++      p = q + 1;
++    }
++    if (this.at(p, n, "[")) {
++      p++;
++      q = this.scanStop(p, n, "/?#", "]");
++      if (q > p && this.at(q, n, "]")) {
++        const r = this.scanStop(p, q, "", "%");
++        if (r > p) {
++          this.parseIPv6Reference(p, r);
++          if (r + 1 === q) this.fail("scope id expected", r);
++          this.checkChars(r + 1, q, ALPHA + DIGIT + "-._~" + "%", "scope id");
++        } else {
++          this.parseIPv6Reference(p, q);
++        }
++        p = q + 1;
++      } else {
++        this.fail("Expected closing bracket for IPv6 address", q);
++      }
++    } else {
++      const q4 = this.parseIPv4Address(p, n);
++      p = q4 <= p ? this.parseHostname(p, n) : q4;
++    }
++    if (this.at(p, n, ":")) {
++      p++;
++      q = this.scanClass(p, n, DIGIT);
++      if (q > p) {
++        const port = Number(this.input.slice(p, q));
++        if (!Number.isSafeInteger(port) || port > 2147483647) this.fail("Malformed port number", p);
++        p = q;
++      }
++    }
++    if (p < n) this.fail("Expected port number", p);
++    return p;
++  }
++
++  scanByte(start, n) {
++    const q = this.scanClass(start, n, DIGIT);
++    if (q <= start) return q;
++    if (Number(this.input.slice(start, q)) > 255) return start;
++    return q;
++  }
++
++  scanIPv4Address(start, n, strict) {
++    let p = start;
++    const m = this.scanClass(start, n, DIGIT + ".");
++    if (m <= p || (strict && m !== n)) return -1;
++    for (let part = 0; part < 4; part++) {
++      if (part > 0) {
++        if (!this.at(p, m, ".")) return -1;
++        p++;
++      }
++      const q = this.scanByte(p, m);
++      if (q <= p) return -1;
++      if (q - p > 3) return -1;
++      p = q;
++    }
++    if (p < m) return -1;
++    return p;
++  }
++
++  parseIPv4Address(start, n) {
++    const p = this.scanIPv4Address(start, n, false);
++    if (p <= start) return -1;
++    if (p < n && this.input[p] !== ":") return -1;
++    return p;
++  }
++
++  parseHostname(start, n) {
++    let p = start;
++    let l = -1;
++    do {
++      let q = this.scanClass(p, n, ALPHA + DIGIT);
++      if (q <= p) break;
++      l = p;
++      if (q > p) {
++        p = q;
++        q = this.scanClass(p, n, ALPHA + DIGIT + "-");
++        if (q > p) {
++          if (this.input[q - 1] === "-") this.fail("Illegal character in hostname", q - 1);
++          p = q;
++        }
++      }
++      q = p < n && this.input[p] === "." ? p + 1 : p;
++      if (q <= p) break;
++      p = q;
++    } while (p < n);
++    if (p < n && !this.at(p, n, ":")) this.fail("Illegal character in hostname", p);
++    if (l < 0) this.fail("Expected hostname", start);
++    if (l > start && !ALPHA.includes(this.input[l])) this.fail("Illegal character in hostname", l);
++    return p;
++  }
++
++  // The strict IPv4 scan of an IPv6 reference, which fails where a dotted quad breaks off.
++  scanStrictIPv4Address(start, n) {
++    const m = this.scanClass(start, n, DIGIT + ".");
++    if (m <= start || m !== n) return -1;
++    let p = start;
++    let q = p;
++    for (let part = 0; ; part++) {
++      q = this.scanByte(p, m);
++      if (q <= p || q - p > 3) break;
++      p = q;
++      if (part === 3) {
++        if (q < m) break;
++        return q;
++      }
++      q = this.at(p, m, ".") ? p + 1 : p;
++      if (q <= p) break;
++      p = q;
++    }
++    this.fail("Malformed IPv4 address", q);
++  }
++
++  takeIPv4Address(start, n, expected) {
++    const p = this.scanStrictIPv4Address(start, n);
++    if (p <= start) this.fail(`Expected ${expected}`, start);
++    this.ipv6ByteCount += 4;
++    return p;
++  }
++
++  scanHexSeq(start, n) {
++    const HEX = DIGIT + "abcdefABCDEF";
++    let q = this.scanClass(start, n, HEX);
++    if (q <= start || this.at(q, n, ".")) return -1;
++    if (q > start + 4) this.fail("IPv6 hexadecimal digit sequence too long", start);
++    this.ipv6ByteCount += 2;
++    let p = q;
++    while (p < n && this.at(p, n, ":") && !this.at(p + 1, n, ":")) {
++      p++;
++      q = this.scanClass(p, n, HEX);
++      if (q <= p) this.fail("Expected digits for an IPv6 address", p);
++      if (this.at(q, n, ".")) {
++        p--;
++        break;
++      }
++      if (q > p + 4) this.fail("IPv6 hexadecimal digit sequence too long", p);
++      this.ipv6ByteCount += 2;
++      p = q;
++    }
++    return p;
++  }
++
++  scanHexPost(start, n) {
++    if (start === n) return start;
++    const q = this.scanHexSeq(start, n);
++    if (q > start) return this.at(q, n, ":") ? this.takeIPv4Address(q + 1, n, "hex digits or IPv4 address") : q;
++    return this.takeIPv4Address(start, n, "hex digits or IPv4 address");
++  }
++
++  parseIPv6Reference(start, n) {
++    this.ipv6ByteCount = 0;
++    let p = start;
++    let compressedZeros = false;
++    const q = this.scanHexSeq(p, n);
++    if (q > p) {
++      p = q;
++      if (this.atPair(p, n, "::")) {
++        compressedZeros = true;
++        p = this.scanHexPost(p + 2, n);
++      } else if (this.at(p, n, ":")) {
++        p = this.takeIPv4Address(p + 1, n, "IPv4 address");
++      }
++    } else if (this.atPair(p, n, "::")) {
++      compressedZeros = true;
++      p = this.scanHexPost(p + 2, n);
++    }
++    if (p < n) this.fail("Malformed IPv6 address", start);
++    if (this.ipv6ByteCount > 16) this.fail("IPv6 address too long", start);
++    if (!compressedZeros && this.ipv6ByteCount < 16) this.fail("IPv6 address too short", start);
++    if (compressedZeros && this.ipv6ByteCount === 16) this.fail("Malformed IPv6 address", start);
++    return p;
++  }
++}
++
++/** Decodes %XX escapes as UTF-8 (lenient), except inside square brackets, like URI#getPath. */
++function decodePath(s) {
++  if (!s.includes("%")) return s;
++  let out = "";
++  let brackets = false;
++  for (let i = 0; i < s.length; ) {
++    const c = s[i];
++    if (c === "[") brackets = true;
++    else if (brackets && c === "]") brackets = false;
++    if (c !== "%" || brackets) {
++      out += c;
++      i++;
++      continue;
++    }
++    const bytes = [];
++    while (i < s.length && s[i] === "%") {
++      bytes.push(parseInt(s.slice(i + 1, i + 3), 16));
++      i += 3;
++    }
++    out += decodeUtf8(Uint8Array.from(bytes), false);
++  }
++  return out;
++}
++
++/**
++ * Resolves a location string the original passes through `Paths.get(URI.create(location))`.
++ * @param {string} location the location, e.g. file:///etc/app/.env
++ * @returns {string | RawPath} the file system path text, kept as raw bytes for a file:/// URI
++ * @throws {IllegalArgumentException | FileSystemNotFoundException | import("./errors.js").InvalidPathException}
++ */
++export function pathFromUri(location) {
++  let uri;
++  try {
++    uri = new Parser(location).parse();
++  } catch (e) {
++    if (e instanceof UriSyntaxError) throw new IllegalArgumentException(e.message);
++    throw e;
++  }
++  if (uri.scheme === null) throw new IllegalArgumentException("Missing scheme");
++  if (uri.scheme.toLowerCase() !== "file") {
++    throw new FileSystemNotFoundException(`Provider "${uri.scheme}" not installed`);
++  }
++  const fail = (message) => {
++    throw new IllegalArgumentException(message);
++  };
++  if (uri.path === null) fail("URI is not hierarchical");
++  if (uri.authority !== null) fail("URI has an authority component");
++  if (uri.fragment !== null) fail("URI has a fragment component");
++  if (uri.query !== null) fail("URI has a query component");
++
++  if (!location.startsWith("file:///")) {
++    let p = decodePath(uri.path);
++    if (p === "") fail("URI path component is empty");
++    if (p.endsWith("/") && p.length > 1) p = p.slice(0, -1);
++    return normalizePath(normalizePath(p, false));
++  }
++
++  let raw = uri.path;
++  if (raw.length === 0) fail("URI path component is empty");
++  if (raw.endsWith("/") && raw.length > 1) raw = raw.slice(0, -1);
++  const bytes = [];
++  for (let i = 0; i < raw.length; ) {
++    const c = raw.charCodeAt(i);
++    if (c === 0x25) {
++      const b = parseInt(raw.slice(i + 1, i + 3), 16);
++      if (b === 0) fail("Nul character not allowed");
++      bytes.push(b);
++      i += 3;
++    } else {
++      if (c === 0 || c >= 0x80) fail("Bad escape");
++      bytes.push(c);
++      i++;
++    }
++  }
++  const normalized = bytes.filter((b, i) => !(b === 0x2f && bytes[i - 1] === 0x2f));
++  if (normalized.length > 1 && normalized[normalized.length - 1] === 0x2f) normalized.pop();
++  return new RawPath(Buffer.from(normalized));
++}
++
++/** A path kept as the bytes a file URI's escapes spell, which may not be valid UTF-8. */
++export class RawPath {
++  constructor(bytes) {
++    this.bytes = bytes;
++    this.text = decodeUtf8(Uint8Array.from(bytes), false);
++  }
++
++  toString() {
++    return this.text;
++  }
++}
+diff --git a/src/internal/jdk/utf8.js b/src/internal/jdk/utf8.js
+new file mode 100644
+index 0000000..226a121
+--- /dev/null
++++ b/src/internal/jdk/utf8.js
+@@ -0,0 +1,79 @@
++/**
++ * dotenv-js
++ * license - Apache 2.0
++ *
++ * (Internal) UTF-8 decoding with the JDK's rules for malformed input: which byte runs form one malformed sequence,
++ * and therefore how many U+FFFD replace them (lenient readers) or the reported input length (strict readers).
++ */
++
++const isCont = (b) => (b & 0xc0) === 0x80;
++
++/** Length of the malformed run at `i` as the JDK decoder reports it, or 0 when the bytes there are well formed. */
++function malformedLength(bytes, i, end) {
++  const b1 = bytes[i];
++  const left = end - i;
++  if (b1 < 0x80) return 0;
++  if (b1 >= 0xc2 && b1 <= 0xdf) {
++    if (left < 2) return left;
++    return isCont(bytes[i + 1]) ? 0 : 1;
++  }
++  if ((b1 & 0xf0) === 0xe0) {
++    const bad2 = (b2) => (b1 === 0xe0 && (b2 & 0xe0) === 0x80) || !isCont(b2);
++    if (left < 3) return left > 1 && bad2(bytes[i + 1]) ? 1 : left;
++    const b2 = bytes[i + 1];
++    if (bad2(b2)) return 1;
++    if (!isCont(bytes[i + 2])) return 2;
++    const c = ((b1 & 0x0f) << 12) | ((b2 & 0x3f) << 6) | (bytes[i + 2] & 0x3f);
++    return c >= 0xd800 && c <= 0xdfff ? 3 : 0;
++  }
++  if ((b1 & 0xf8) === 0xf0) {
++    const bad2 = (b2) =>
++      b1 > 0xf4 || (b1 === 0xf0 && (b2 < 0x90 || b2 > 0xbf)) || (b1 === 0xf4 && (b2 & 0xf0) !== 0x80) || !isCont(b2);
++    if (left < 4) {
++      if (b1 > 0xf4 || (left > 1 && bad2(bytes[i + 1]))) return 1;
++      if (left > 2 && !isCont(bytes[i + 2])) return 2;
++      return left;
++    }
++    const [b2, b3, b4] = [bytes[i + 1], bytes[i + 2], bytes[i + 3]];
++    const cp = ((b1 & 0x07) << 18) | ((b2 & 0x3f) << 12) | ((b3 & 0x3f) << 6) | (b4 & 0x3f);
++    if (!isCont(b2) || !isCont(b3) || !isCont(b4) || cp < 0x10000 || cp > 0x10ffff) {
++      if (bad2(b2)) return 1;
++      return isCont(b3) ? 3 : 2;
++    }
++    return 0;
++  }
++  return 1;
++}
++
++function sequenceLength(b1) {
++  if (b1 < 0x80) return 1;
++  if (b1 < 0xe0) return 2;
++  if (b1 < 0xf0) return 3;
++  return 4;
++}
++
++/**
++ * Decodes UTF-8 bytes.
++ * @param {Uint8Array} bytes the input
++ * @param {boolean} strict throw on malformed input instead of replacing it
++ * @returns {string}
++ * @throws {{ malformedInputLength: number }} in strict mode, for the first malformed run
++ */
++export function decodeUtf8(bytes, strict) {
++  let out = "";
++  let start = 0;
++  let i = 0;
++  const end = bytes.length;
++  while (i < end) {
++    const bad = malformedLength(bytes, i, end);
++    if (bad === 0) {
++      i += sequenceLength(bytes[i]);
++      continue;
++    }
++    if (strict) throw { malformedInputLength: bad };
++    out += Buffer.from(bytes.subarray(start, i)).toString("utf8") + "\uFFFD";
++    i += bad;
++    start = i;
++  }
++  return out + Buffer.from(bytes.subarray(start, end)).toString("utf8");
++}
+diff --git a/src/internal/strings.js b/src/internal/strings.js
+new file mode 100644
+index 0000000..3991b60
+--- /dev/null
++++ b/src/internal/strings.js
+@@ -0,0 +1,72 @@
++/**
++ * dotenv-js
++ * license - Apache 2.0
++ *
++ * (Internal) String helpers that reproduce the exact semantics of the Java
++ * methods used by the original implementation.
++ */
++import { StringIndexOutOfBoundsException } from "./jdk/errors.js";
++
++/**
++ * `java.lang.String#trim` - strips characters with a code point <= U+0020.
++ * @param {string} s the string to trim
++ * @returns {string} the trimmed string
++ */
++export function javaTrim(s) {
++  let start = 0;
++  let end = s.length;
++  while (start < end && s.charCodeAt(start) <= 0x20) start++;
++  while (end > start && s.charCodeAt(end - 1) <= 0x20) end--;
++  return s.slice(start, end);
++}
++
++/**
++ * `java.lang.String#substring` - out of range indices raise instead of being clamped.
++ * @param {string} s the string
++ * @param {number} beginIndex inclusive start index
++ * @param {number} endIndex exclusive end index
++ * @returns {string} the substring
++ */
++export function javaSubstring(s, beginIndex, endIndex) {
++  if (beginIndex < 0 || endIndex > s.length || beginIndex > endIndex) {
++    throw new StringIndexOutOfBoundsException(`begin ${beginIndex}, end ${endIndex}, length ${s.length}`);
++  }
++  return s.slice(beginIndex, endIndex);
++}
++
++/**
++ * Lines of a file read from the file system: split on CRLF, LF and CR, with no trailing empty line for a file that
++ * ends with a line terminator.
++ * @param {string} content the decoded file contents
++ * @returns {string[]} the lines
++ */
++export function splitLines(content) {
++  const lines = content.split(/\r\n|\n|\r/);
++  if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
++  return lines;
++}
++
++const SCANNER_LINE = /\r\n|[\n\r\u2028\u2029\u0085]/g;
++const NOT_JAVA_WHITESPACE = /[^\t\n\u000B\f\r\u001C-\u001F \u1680\u2000-\u2006\u2008-\u200A\u2028\u2029\u205F\u3000]/;
++
++/**
++ * Lines of a resource read line by line while any non-whitespace character remains: split on CRLF, LF, CR, U+2028,
++ * U+2029 and U+0085, and a remainder holding only whitespace is not read.
++ * @param {string} content the decoded resource contents
++ * @returns {string[]} the lines
++ */
++export function resourceLines(content) {
++  const lines = [];
++  let pos = 0;
++  while (NOT_JAVA_WHITESPACE.test(content.slice(pos))) {
++    SCANNER_LINE.lastIndex = pos;
++    const match = SCANNER_LINE.exec(content);
++    if (match === null) {
++      lines.push(content.slice(pos));
++      break;
++    }
++    lines.push(content.slice(pos, match.index));
++    pos = match.index + match[0].length;
++  }
++  return lines;
++}
+diff --git a/src/main/java/io/github/cdimascio/dotenv/Dotenv.java b/src/main/java/io/github/cdimascio/dotenv/Dotenv.java
+deleted file mode 100644
+index 43cda2e..0000000
+--- a/src/main/java/io/github/cdimascio/dotenv/Dotenv.java
++++ /dev/null
+@@ -1,69 +0,0 @@
+-/**
+- * dotenv-java
+- * copyright 2021 - Carmine DiMascio
+- * license - Apache 2.0
+- */
+-package io.github.cdimascio.dotenv;
+-
+-import java.util.Set;
+-
+-/**
+- * Creates and configures a new Dotenv instance
+- */
+-public interface Dotenv {
+-
+-    /**
+-     * A dotenv entry filter
+-     */
+-    enum Filter {
+-        /**
+-         * Filter matching only environment variables declared in the .env file
+-         */
+-        DECLARED_IN_ENV_FILE
+-    }
+-
+-    /**
+-     * Configures a new {@link Dotenv} instance
+-     * @return a new {@link Dotenv} instance
+-     */
+-    static DotenvBuilder configure() {
+-        return new DotenvBuilder();
+-    }
+-
+-    /**
+-     * Creates and loads a {@link Dotenv} instance with default options
+-     * @return a new {@link Dotenv} instance
+-     */
+-    static Dotenv load() {
+-        return new DotenvBuilder().load();
+-    }
+-
+-    /**
+-     * Returns the set of environment variables with values
+-     * @return the set of {@link DotenvEntry}s for all environment variables
+-     */
+-    Set<DotenvEntry> entries();
+-
+-    /**
+-     * Returns the set of {@link DotenvEntry}s matching the filter
+-     * @param filter the filter e.g. {@link Dotenv.Filter}
+-     * @return the set of {@link DotenvEntry}s for environment variables matching the {@link Dotenv.Filter}
+-     */
+-    Set<DotenvEntry> entries(Filter filter);
+-
+-    /**
+-     * Retrieves the value of the environment variable specified by key
+-     * @param key the environment variable
+-     * @return the value of the environment variable
+-     */
+-    String get(String key);
+-
+-    /**
+-     * Retrieves the value of the environment variable specified by key.
+-     * If the key does not exist, then the default value is returned
+-     * @param key the environment variable
+-     * @param defaultValue the default value to return
+-     * @return the value of the environment variable or default value
+-     */
+-    String get(String key, String defaultValue);
+-}
+diff --git a/src/main/java/io/github/cdimascio/dotenv/DotenvBuilder.java b/src/main/java/io/github/cdimascio/dotenv/DotenvBuilder.java
+deleted file mode 100644
+index c7b025c..0000000
+--- a/src/main/java/io/github/cdimascio/dotenv/DotenvBuilder.java
++++ /dev/null
+@@ -1,132 +0,0 @@
+-package io.github.cdimascio.dotenv;
+-
+-import io.github.cdimascio.dotenv.internal.DotenvParser;
+-import io.github.cdimascio.dotenv.internal.DotenvReader;
+-
+-import java.util.*;
+-
+-import static java.util.stream.Collectors.*;
+-
+-/**
+- * Builds and loads and {@link Dotenv} instance.
+- * @see Dotenv#configure()
+- */
+-public class DotenvBuilder {
+-    private String filename = ".env";
+-    private String directoryPath = "./";
+-    private boolean systemProperties = false;
+-    private boolean throwIfMissing = true;
+-    private boolean throwIfMalformed = true;
+-
+-    /**
+-     * Sets the directory containing the .env file.
+-     * @param path the directory containing the .env file
+-     * @return this {@link DotenvBuilder}
+-     */
+-    public DotenvBuilder directory(final String path) {
+-        this.directoryPath = path;
+-        return this;
+-    }
+-    /**
+-     * Sets the name of the .env file. The default is .env.
+-     * @param name the filename
+-     * @return this {@link DotenvBuilder}
+-     */
+-    public DotenvBuilder filename(final String name) {
+-        filename = name;
+-        return this;
+-    }
+-
+-    /**
+-     * Does not throw an exception when .env is missing.
+-     * @return this {@link DotenvBuilder}
+-     */
+-    public DotenvBuilder ignoreIfMissing() {
+-        throwIfMissing = false;
+-        return this;
+-    }
+-
+-    /**
+-     * Does not throw an exception when .env is malformed.
+-     * @return this {@link DotenvBuilder}
+-     */
+-    public DotenvBuilder ignoreIfMalformed() {
+-        throwIfMalformed = false;
+-        return this;
+-    }
+-
+-    /**
+-     * Sets each environment variable as system properties.
+-     * @return this {@link DotenvBuilder}
+-     */
+-    public DotenvBuilder systemProperties() {
+-        systemProperties = true;
+-        return this;
+-    }
+-
+-    /**
+-     * Load the contents of .env into the virtual environment.
+-     * @return a new {@link Dotenv} instance
+-     * @throws DotenvException when an error occurs
+-     */
+-    public Dotenv load() throws DotenvException {
+-        final var reader = new DotenvParser(
+-                                new DotenvReader(directoryPath, filename),
+-                                throwIfMissing, throwIfMalformed);
+-        final List<DotenvEntry> env = reader.parse();
+-        if (systemProperties) {
+-            env.forEach(it -> System.setProperty(it.getKey(), it.getValue()));
+-        }
+-
+-        return new DotenvImpl(env);
+-    }
+-
+-    static class DotenvImpl implements Dotenv {
+-        private final Map<String, String> envVars;
+-        private final Set<DotenvEntry> set;
+-        private final Set<DotenvEntry> setInFile;
+-        public DotenvImpl(final List<DotenvEntry> envVars) {
+-            final Map<String, String> envVarsInFile =
+-                envVars.stream()
+-                       .collect(toMap(DotenvEntry::getKey, DotenvEntry::getValue, (a, b) -> b));
+-
+-            this.envVars = new HashMap<>(envVarsInFile);
+-            this.envVars.putAll(System.getenv());
+-
+-            this.set =
+-                this.envVars.entrySet()
+-                            .stream()
+-                            .map(it -> new DotenvEntry(it.getKey(), it.getValue()))
+-                            .collect(collectingAndThen(toSet(), Collections::unmodifiableSet));
+-
+-            this.setInFile =
+-                envVarsInFile.entrySet()
+-                             .stream()
+-                             .map(it -> new DotenvEntry(it.getKey(), it.getValue()))
+-                             .collect(collectingAndThen(toSet(), Collections::unmodifiableSet));
+-        }
+-
+-        @Override
+-        public Set<DotenvEntry> entries() {
+-            return set;
+-        }
+-
+-        @Override
+-        public Set<DotenvEntry> entries(final Dotenv.Filter filter) {
+-            return filter == null ? entries() : setInFile;
+-
+-        }
+-
+-        @Override
+-        public String get(final String key) {
+-            final String value = System.getenv(key);
+-            return value == null ? envVars.get(key) : value;
+-        }
+-
+-        @Override
+-        public String get(String key, String defaultValue) {
+-            final String value = this.get(key);
+-            return value == null ? defaultValue : value;
+-        }
+-    }
+-}
+diff --git a/src/main/java/io/github/cdimascio/dotenv/DotenvEntry.java b/src/main/java/io/github/cdimascio/dotenv/DotenvEntry.java
+deleted file mode 100644
+index 98583d7..0000000
+--- a/src/main/java/io/github/cdimascio/dotenv/DotenvEntry.java
++++ /dev/null
+@@ -1,42 +0,0 @@
+-package io.github.cdimascio.dotenv;
+-
+-/**
+- * A key value pair representing an environment variable and its value
+- */
+-public class DotenvEntry {
+-
+-    private final String key;
+-    private final String value;
+-
+-    /**
+-     * Creates a new dotenv entry using the provided key and value
+-     * @param key the dotenv entry name
+-     * @param value the dotenv entry value
+-     */
+-    public DotenvEntry(String key, String value) {
+-        this.key = key;
+-        this.value = value;
+-    }
+-
+-    /**
+-     * Returns the key for the {@link DotenvEntry}
+-     * @return the key for the {@link DotenvEntry}
+-     */
+-    public String getKey() {
+-        return key;
+-    }
+-
+-    /**
+-     * Returns the value for the {@link DotenvEntry}
+-     * @return the value for the {@link DotenvEntry}
+-     */
+-    public String getValue() {
+-        return value;
+-    }
+-
+-    @Override
+-    public String toString() {
+-        return key+"="+value;
+-    }
+-}
+-
+diff --git a/src/main/java/io/github/cdimascio/dotenv/DotenvException.java b/src/main/java/io/github/cdimascio/dotenv/DotenvException.java
+deleted file mode 100644
+index 2470019..0000000
+--- a/src/main/java/io/github/cdimascio/dotenv/DotenvException.java
++++ /dev/null
+@@ -1,22 +0,0 @@
+-package io.github.cdimascio.dotenv;
+-
+-/**
+- * Signals that dotenv exception of some sort has occurred.
+- */
+-public class DotenvException extends RuntimeException {
+-    /**
+-     * Create a dotenv runtime exception with the specified detail message
+-     * @param message the detail message
+-     */
+-    public DotenvException(String message) {
+-        super(message);
+-    }
+-
+-    /**
+-     * Creates a dotenv runtime exception
+-     * @param cause the cause
+-     */
+-    public DotenvException(Throwable cause) {
+-        super(cause);
+-    }
+-}
+diff --git a/src/main/java/io/github/cdimascio/dotenv/internal/ClasspathHelper.java b/src/main/java/io/github/cdimascio/dotenv/internal/ClasspathHelper.java
+deleted file mode 100644
+index 8bd2fb5..0000000
+--- a/src/main/java/io/github/cdimascio/dotenv/internal/ClasspathHelper.java
++++ /dev/null
+@@ -1,36 +0,0 @@
+-package io.github.cdimascio.dotenv.internal;
+-
+-import io.github.cdimascio.dotenv.DotenvException;
+-
+-import java.nio.charset.StandardCharsets;
+-import java.util.ArrayList;
+-import java.util.Scanner;
+-import java.util.stream.Stream;
+-
+-/**
+- * Classpath helper
+- */
+-public class ClasspathHelper {
+-    static Stream<String> loadFileFromClasspath(String location) {
+-        final var loader = ClasspathHelper.class;
+-        var inputStream = loader.getResourceAsStream(location);
+-        if (inputStream == null) {
+-            inputStream = loader.getResourceAsStream(location);
+-        }
+-        if (inputStream == null) {
+-            inputStream = ClassLoader.getSystemResourceAsStream(location);
+-        }
+-
+-        if (inputStream == null) {
+-            throw new DotenvException("Could not find "+location+" on the classpath");
+-        }
+-
+-        final var scanner = new Scanner(inputStream, "utf-8");
+-        final var lines = new ArrayList<String>();
+-        while (scanner.hasNext()) {
+-            lines.add(scanner.nextLine());
+-        }
+-        scanner.close();
+-        return lines.stream();
+-    }
+-}
+diff --git a/src/main/java/io/github/cdimascio/dotenv/internal/DotenvParser.java b/src/main/java/io/github/cdimascio/dotenv/internal/DotenvParser.java
+deleted file mode 100644
+index c244a7b..0000000
+--- a/src/main/java/io/github/cdimascio/dotenv/internal/DotenvParser.java
++++ /dev/null
+@@ -1,178 +0,0 @@
+-package io.github.cdimascio.dotenv.internal;
+-
+-import io.github.cdimascio.dotenv.DotenvEntry;
+-import io.github.cdimascio.dotenv.DotenvException;
+-
+-import java.io.IOException;
+-import java.util.ArrayList;
+-import java.util.List;
+-import java.util.function.Function;
+-import java.util.function.Predicate;
+-import java.util.regex.Pattern;
+-
+-import static java.util.Collections.emptyList;
+-
+-/**
+- * (Internal) Parses .env file
+- */
+-public class DotenvParser {
+-
+-    private static final Pattern WHITE_SPACE_REGEX = Pattern.compile("^\\s*$"); // ^\s*${'$'}
+-
+-    // The follow regex matches key values.
+-    // It supports quoted values surrounded by single or double quotes
+-    // -  Single quotes: ['][^']*[']
+-    //    The above regex snippet matches a value wrapped in single quotes.
+-    //    The regex snippet does not match internal single quotes. This is present to allow the trailing comment to include single quotes
+-    // -  Double quotes: same logic as single quotes
+-    // It ignore trailing comments
+-    // - Trailing comment: \s*(#.*)?$
+-    //   The above snippet ignore spaces, the captures the # and the trailing comment
+-    private static final Pattern DOTENV_ENTRY_REGEX = Pattern.compile("^\\s*([\\w.\\-]+)\\s*(=)\\s*(['][^']*[']|[\"][^\"]*[\"]|[^#]*)?\\s*(#.*)?$"); //"^\\s*([\\w.\\-]+)\\s*(=)\\s*([^#]*)?\\s*(#.*)?$"); // ^\s*([\w.\-]+)\s*(=)\s*([^#]*)?\s*(#.*)?$
+-
+-    private final DotenvReader reader;
+-    private final boolean throwIfMissing;
+-    private final boolean throwIfMalformed;
+-
+-    private static final Predicate<String> isWhiteSpace = s -> matches(WHITE_SPACE_REGEX, s);
+-    private static final Predicate<String> isComment = s -> s.startsWith("#") || s.startsWith("////");
+-    private static final Predicate<String> isQuoted = s -> s.length() > 1 && s.startsWith("\"") && s.endsWith("\"");
+-    private final Function<String, DotenvEntry> parseLine = s -> matchEntry(DOTENV_ENTRY_REGEX, s);
+-
+-    /**
+-     * Creates a dotenv parser
+-     *
+-     * @param reader           the dotenv reader
+-     * @param throwIfMissing   if true, throws when the .env file is missing
+-     * @param throwIfMalformed if true, throws when the .env file is malformed
+-     */
+-    public DotenvParser(final DotenvReader reader, final boolean throwIfMissing, final boolean throwIfMalformed) {
+-        this.reader = reader;
+-        this.throwIfMissing = throwIfMissing;
+-        this.throwIfMalformed = throwIfMalformed;
+-    }
+-
+-    /**
+-     * (Internal) parse the .env file
+-     *
+-     * @return a list of DotenvEntries
+-     * @throws DotenvException if an error is encountered during the parse
+-     */
+-    public List<DotenvEntry> parse() throws DotenvException {
+-        final var lines = lines();
+-        final var entries = new ArrayList<DotenvEntry>();
+-  
+-        var currentEntry = "";
+-        for (final var line : lines) {
+-            if (currentEntry.equals("") && (isWhiteSpace.test(line) || isComment.test(line) || isBlank(line)))
+-                continue;
+-
+-            currentEntry += line;
+-
+-            final var entry = parseLine.apply(currentEntry);
+-            if (entry == null) {
+-                if (throwIfMalformed)
+-                    throw new DotenvException("Malformed entry " + currentEntry);
+-                currentEntry = "";
+-                continue;
+-            }
+-
+-            var value = entry.getValue();
+-            if (QuotedStringValidator.startsWithQuote(value) && !QuotedStringValidator.endsWithQuote(value)) {
+-                currentEntry += "\n";
+-                continue;
+-            }
+-            if (!QuotedStringValidator.isValid(entry.getValue())) {
+-                if (throwIfMalformed)
+-                    throw new DotenvException("Malformed entry, unmatched quotes " + line);
+-                currentEntry = "";
+-                continue;
+-            }
+-            final var key = entry.getKey();
+-            value = QuotedStringValidator.stripQuotes(entry.getValue());
+-            entries.add(new DotenvEntry(key, value));
+-            currentEntry = "";
+-        }
+-
+-        return entries;
+-    }
+-
+-    private List<String> lines() throws DotenvException {
+-        try {
+-            return reader.read();
+-        } catch (DotenvException e) {
+-            if (throwIfMissing)
+-                throw e;
+-            return emptyList();
+-        } catch (IOException e) {
+-            throw new DotenvException(e);
+-        }
+-    }
+-
+-    private static boolean matches(final Pattern regex, final String text) {
+-        return regex.matcher(text).matches();
+-    }
+-
+-    private static DotenvEntry matchEntry(final Pattern regex, final String text) {
+-        final var matcher = regex.matcher(text);
+-        if (!matcher.matches() || matcher.groupCount() < 3)
+-            return null;
+-
+-        return new DotenvEntry(matcher.group(1), matcher.group(3));
+-    }
+-
+-    private static boolean isBlank(String s) {
+-        return s == null || s.trim().isEmpty();
+-    }
+-
+-    /**
+-     * Internal: Validates quoted strings
+-     */
+-    private static class QuotedStringValidator {
+-        private static boolean isValid(String input) {
+-            final var s = input.trim();
+-            if (isNotQuoted(s)) {
+-                return true;
+-            }
+-            if (doesNotStartAndEndWithQuote(s)) {
+-                return false;
+-            }
+-
+-            return !hasUnescapedQuote(s); // No unescaped quotes found
+-        }
+-        private static boolean hasUnescapedQuote(final String s) {
+-            boolean hasUnescapedQuote = false;
+-            // remove start end quote
+-            var content = s.substring(1, s.length() - 1);
+-            var quotePattern = Pattern.compile("\"");
+-            var matcher = quotePattern.matcher(content);
+-
+-            // Check for unescaped quotes
+-            while (matcher.find()) {
+-                int quoteIndex = matcher.start();
+-                // Check if the quote is escaped
+-                if (quoteIndex == 0 || content.charAt(quoteIndex - 1) != '\\') {
+-                    hasUnescapedQuote = true; // unescaped quote found
+-                }
+-            }
+-            return hasUnescapedQuote;
+-        }
+-        private static boolean doesNotStartAndEndWithQuote(final String s) {
+-            return s.length() == 1 || !(startsWithQuote(s) && endsWithQuote(s));
+-        }
+-        private static boolean endsWithQuote(final String s) {
+-            return s.endsWith("\"");
+-        }
+-        private static boolean startsWithQuote(final String s) {
+-            return s.startsWith("\"");
+-        }
+-        private static boolean isNotQuoted(final String s) {
+-            return !startsWithQuote(s) && !endsWithQuote(s);
+-        }
+-        private static String stripQuotes(String input) {
+-            var tr = input.trim();
+-            return isQuoted.test(tr) ? tr.substring(1, input.length() - 1) : tr;
+-        }
+-    }
+-}
+-
+diff --git a/src/main/java/io/github/cdimascio/dotenv/internal/DotenvReader.java b/src/main/java/io/github/cdimascio/dotenv/internal/DotenvReader.java
+deleted file mode 100644
+index 016a91c..0000000
+--- a/src/main/java/io/github/cdimascio/dotenv/internal/DotenvReader.java
++++ /dev/null
+@@ -1,66 +0,0 @@
+-package io.github.cdimascio.dotenv.internal;
+-
+-import io.github.cdimascio.dotenv.DotenvException;
+-
+-import java.io.IOException;
+-import java.net.URI;
+-import java.nio.file.FileSystems;
+-import java.nio.file.Files;
+-import java.nio.file.Path;
+-import java.nio.file.Paths;
+-import java.util.List;
+-import java.util.stream.Collectors;
+-
+-/**
+- * (Internal) Reads a .env file
+- */
+-public class DotenvReader {
+-    private final String directory;
+-    private final String filename;
+-
+-    /**
+-     * Creates a dotenv reader
+-     * @param directory the directory containing the .env file
+-     * @param filename the file name of the .env file e.g. .env
+-     */
+-    public DotenvReader(String directory, String filename) {
+-        this.directory = directory;
+-        this.filename = filename;
+-    }
+-
+-    /**
+-     * (Internal) Reads the .env file
+-     * @return a list containing the contents of each line in the .env file
+-     * @throws DotenvException if a dotenv error occurs
+-     * @throws IOException if an I/O error occurs
+-     */
+-    public List<String> read() throws DotenvException, IOException {
+-        String dir = directory
+-            .replaceAll("\\\\", "/")
+-            .replaceFirst("\\.env$", "")
+-            .replaceFirst("/$", "");
+-
+-        String location = dir + "/" + filename;
+-        String lowerLocation = location.toLowerCase();
+-        Path path = (
+-            lowerLocation.startsWith("file:")
+-                || lowerLocation.startsWith("android.resource:")
+-                || lowerLocation.startsWith("jimfs:")
+-        ) ? Paths.get(URI.create(location)) : Paths.get(location);
+-
+-        if (Files.exists(path)) {
+-            return Files.readAllLines(path);
+-        }
+-
+-        try {
+-            return ClasspathHelper
+-                .loadFileFromClasspath(location.replaceFirst("^\\./", "/"))
+-                .collect(Collectors.toList());
+-        } catch (DotenvException e) {
+-            Path cwd = FileSystems.getDefault().getPath(".").toAbsolutePath().normalize();
+-            String cwdMessage = !path.isAbsolute() ? "(working directory: " + cwd + ")" : "";
+-            e.addSuppressed(new DotenvException("Could not find " + path + " on the file system " + cwdMessage));
+-            throw e;
+-        }
+-    }
+-}
+diff --git a/src/main/java/io/github/cdimascio/dotenv/internal/package-info.java b/src/main/java/io/github/cdimascio/dotenv/internal/package-info.java
+deleted file mode 100644
+index ed2329d..0000000
+--- a/src/main/java/io/github/cdimascio/dotenv/internal/package-info.java
++++ /dev/null
+@@ -1,4 +0,0 @@
+-/**
+- * Provides a set of internal helpers for dotenv (not for external use).
+- */
+-package io.github.cdimascio.dotenv.internal;
+diff --git a/src/main/java/io/github/cdimascio/dotenv/package-info.java b/src/main/java/io/github/cdimascio/dotenv/package-info.java
+deleted file mode 100644
+index 515ab95..0000000
+--- a/src/main/java/io/github/cdimascio/dotenv/package-info.java
++++ /dev/null
+@@ -1,4 +0,0 @@
+-/**
+- * Provides a system to manage environment variables using a .env file.
+- */
+-package io.github.cdimascio.dotenv;
+diff --git a/src/systemProperties.js b/src/systemProperties.js
+new file mode 100644
+index 0000000..c7c787a
+--- /dev/null
++++ b/src/systemProperties.js
+@@ -0,0 +1,54 @@
++/**
++ * dotenv-js
++ * license - Apache 2.0
++ */
++
++/**
++ * The JavaScript analogue of the JVM's system properties table.
++ *
++ * Node has no equivalent of `System.setProperty`, and `process.env` is *not*
++ * an equivalent: on the JVM, system properties are a separate table from the
++ * host environment, and `Dotenv.configure().systemProperties()` writes only to
++ * that table. This module provides that separate table.
++ */
++const properties = new Map();
++
++/**
++ * Sets a system property
++ * @param {string} key the property name
++ * @param {string} value the property value
++ * @returns {string | null} the previous value, or null
++ */
++export function setProperty(key, value) {
++  const previous = properties.has(key) ? properties.get(key) : null;
++  properties.set(key, value);
++  return previous;
++}
++
++/**
++ * Returns a system property
++ * @param {string} key the property name
++ * @returns {string | null} the value, or null when not set
++ */
++export function getProperty(key) {
++  return properties.has(key) ? properties.get(key) : null;
++}
++
++/**
++ * Removes a system property
++ * @param {string} key the property name
++ * @returns {string | null} the previous value, or null
++ */
++export function clearProperty(key) {
++  const previous = properties.has(key) ? properties.get(key) : null;
++  properties.delete(key);
++  return previous;
++}
++
++/**
++ * Returns a snapshot of every system property
++ * @returns {Map<string, string>}
++ */
++export function systemProperties() {
++  return new Map(properties);
++}
+diff --git a/src/test/java/tests/BasicTests.java b/src/test/java/tests/BasicTests.java
+deleted file mode 100644
+index c56786b..0000000
+--- a/src/test/java/tests/BasicTests.java
++++ /dev/null
+@@ -1,193 +0,0 @@
+-package tests;
+-
+-import io.github.cdimascio.dotenv.Dotenv;
+-import io.github.cdimascio.dotenv.DotenvException;
+-import org.junit.jupiter.api.Test;
+-
+-import java.util.HashMap;
+-import java.util.Map;
+-
+-import static org.junit.jupiter.api.Assertions.*;
+-
+-class BasicTests {
+-    private final Map<String, String> envVars = new HashMap<>() {{
+-        put("MY_TEST_EV1", "my test ev 1");
+-        put("MY_TEST_EV2", "my test ev 2");
+-        put("WITHOUT_VALUE", "");
+-        put("MULTI_LINE", "hello\nworld\n# not a comment\nmulti");
+-        put("TWO_LINE", "hello\nworld");
+-        put("TRAILING_COMMENT", "value");
+-        put("QUOTED_VALUE", "iH4>hb_d0#_GN8d]6");
+-        put("MY_TEST_EV4", "my test ev 4");
+-        put("MULTI_LINE_WITH_SHARP", "hello\n#world");
+-        put("UTF8_STRING", "äöüßé😀");
+-    }};
+-
+-    @Test
+-    void dotenvMalformed() {
+-        assertThrows(DotenvException.class, () -> Dotenv.configure().directory("./src/test/resources").load());
+-    }
+-
+-    @Test
+-    void dotenvIgnoreMalformed() {
+-        final var dotenv = Dotenv.configure()
+-            .directory("./src/test/resources")
+-            .ignoreIfMalformed()
+-            .load();
+-
+-        envVars.forEach((key, expected) -> assertEquals(expected, dotenv.get(key)));
+-        assertHostEnvVar(dotenv);
+-    }
+-
+-    @Test
+-    void dotenvDuplicateVariable() {
+-        final var dotenv = Dotenv.configure()
+-            .directory("./duplicateVariable")
+-            .load();
+-
+-        assertEquals("Overridden Again Variable", dotenv.get("MY_TEST_EV1"));
+-        assertEquals("Variable 2", dotenv.get("MY_TEST_EV2"));
+-    }
+-
+-    @Test
+-    void dotenvFilename() {
+-        final var dotenv = Dotenv.configure()
+-            .directory("./src/test/resources")
+-            .filename("env")
+-            .ignoreIfMalformed()
+-            .load();
+-
+-        envVars.forEach((key, expected) -> assertEquals(expected, dotenv.get(key)));
+-        assertHostEnvVar(dotenv);
+-    }
+-
+-    @Test
+-    void resourceRelative() {
+-        final var dotenv = Dotenv.configure()
+-            .directory("./")
+-            .ignoreIfMalformed()
+-            .load();
+-
+-        assertEquals("my test ev 1", dotenv.get("MY_TEST_EV1"));
+-        assertHostEnvVar(dotenv);
+-    }
+-
+-    @Test
+-    void resourceAbsoluteDir() {
+-        assertDirectory("/envdir","Simple Subdirectory");
+-    }
+-
+-    @Test
+-    void resourceRelativeDir() {
+-        assertDirectory("./envdir", "Simple Subdirectory");
+-    }
+-
+-    @Test
+-    void resourceUnanchoredDir() {
+-        assertDirectory("envdir", "Simple Subdirectory");
+-    }
+-
+-    @Test
+-    void resourceAbsoluteTrailingDotDir() {
+-        assertDirectory("/trailingdot./envdir", "Trailing Dot Directory With Subdirectory");
+-    }
+-
+-    @Test
+-    void resourceRelativeTrailingDotDir() {
+-        assertDirectory("./trailingdot./envdir", "Trailing Dot Directory With Subdirectory");
+-    }
+-
+-    @Test
+-    void resourceUnanchoredTrailingDotDir() {
+-        assertDirectory("trailingdot./envdir", "Trailing Dot Directory With Subdirectory");
+-    }
+-
+-    @Test
+-    void resourceCurrent() {
+-        final var dotenv = Dotenv.configure()
+-            .ignoreIfMalformed()
+-            .load();
+-
+-        assertEquals("my test ev 1", dotenv.get("MY_TEST_EV1"));
+-        assertHostEnvVar(dotenv);
+-    }
+-
+-    @Test
+-    void systemProperties() {
+-        final var dotenv = Dotenv.configure()
+-            .ignoreIfMalformed()
+-            .systemProperties()
+-            .load();
+-
+-        assertHostEnvVar(dotenv);
+-        assertEquals("my test ev 1", dotenv.get("MY_TEST_EV1"));
+-        assertEquals("my test ev 1", System.getProperty("MY_TEST_EV1"));
+-        dotenv.entries().forEach(entry -> System.clearProperty(entry.getKey()));
+-    }
+-
+-    @Test
+-    void noSystemProperties() {
+-        final var dotenv = Dotenv.configure()
+-            .ignoreIfMalformed()
+-            .load();
+-
+-        assertHostEnvVar(dotenv);
+-        assertEquals("my test ev 1", dotenv.get("MY_TEST_EV1"));
+-        assertNull(System.getProperty("MY_TEST_EV1"));
+-    }
+-
+-    @Test
+-    void iterateOverDotenv() {
+-        final var dotenv = Dotenv.configure()
+-            .ignoreIfMalformed()
+-            .load();
+-
+-        for (final var e : dotenv.entries()) {
+-            assertEquals(dotenv.get(e.getKey()), e.getValue());
+-        }
+-    }
+-    
+-    @Test
+-    void iterateOverEnvVar() {
+-        final var dotenv = Dotenv.configure()
+-            .ignoreIfMalformed()
+-            .load();
+-
+-        envVars.forEach((key, expected) -> assertEquals(expected, dotenv.get(key)));
+-    }
+-
+-    @Test
+-    void dotenvMissing() {
+-         assertThrows(DotenvException.class, () -> Dotenv.configure().directory("/missing/.env").load());
+-    }
+-
+-    @Test
+-    void dotenvIgnoreMissing() {
+-        final var dotenv = Dotenv.configure()
+-            .directory("/missing/.env")
+-            .ignoreIfMissing()
+-            .load();
+-
+-        assertHostEnvVar(dotenv);
+-        assertNull(dotenv.get("MY_TEST_EV1"));
+-    }
+-
+-    private void assertDirectory(final String directory, final String expected) {
+-        final var dotenv = Dotenv.configure()
+-            .directory(directory)
+-            .load();
+-
+-        assertEquals(expected, dotenv.get("MY_TEST_EV1"));
+-    }
+-
+-    private void assertHostEnvVar(final Dotenv env) {
+-        final var isWindows = System.getProperty("os.name").toLowerCase().contains("win");
+-        if (isWindows)
+-            assertNotNull(env.get("PATH"));
+-        else {
+-            final var expectedHome = System.getProperty("user.home");
+-            final var actualHome = env.get("HOME");
+-            assertEquals(expectedHome, actualHome);
+-        }
+-    }
+-}
+diff --git a/src/test/java/tests/DotenvTests.java b/src/test/java/tests/DotenvTests.java
+deleted file mode 100644
+index a8e5b30..0000000
+--- a/src/test/java/tests/DotenvTests.java
++++ /dev/null
+@@ -1,115 +0,0 @@
+-package tests;
+-
+-import io.github.cdimascio.dotenv.Dotenv;
+-import io.github.cdimascio.dotenv.DotenvEntry;
+-import io.github.cdimascio.dotenv.DotenvException;
+-import org.junit.jupiter.api.BeforeEach;
+-import org.junit.jupiter.api.Test;
+-
+-import java.util.HashMap;
+-import java.util.Map;
+-
+-import static org.junit.jupiter.api.Assertions.*;
+-
+-class DotenvTests {
+-    private Map<String, String> envVars;
+-
+-    @BeforeEach
+-    void setUp() {
+-        envVars = new HashMap<>();
+-        envVars.put("MY_TEST_EV1", "my test ev 1");
+-        envVars.put("MY_TEST_EV2", "my test ev 2");
+-        envVars.put("WITHOUT_VALUE", "");
+-    }
+-
+-    @Test
+-    void throwIfMalconfigured() {
+-        assertThrows(DotenvException.class, () -> Dotenv.configure().load());
+-    }
+-
+-    @Test
+-    void load() {
+-        assertThrows(DotenvException.class, () -> {
+-            final var dotenv = Dotenv.load();
+-            envVars.keySet().forEach(envName -> assertEquals(envVars.get(envName), dotenv.get(envName)));
+-        });
+-    }
+-
+-    @Test
+-    void iteratorOverDotenv() {
+-        final var dotenv = Dotenv.configure().ignoreIfMalformed().load();
+-
+-        dotenv
+-            .entries()
+-            .forEach(e -> assertEquals(dotenv.get(e.getKey()), e.getValue()));
+-
+-        for (final var e : dotenv.entries()) {
+-            assertEquals(dotenv.get(e.getKey()), e.getValue());
+-        }
+-    }
+-
+-    @Test
+-    void iteratorOverDotenvWithFilter() {
+-        final var dotenv = Dotenv.configure().ignoreIfMalformed().load();
+-
+-        final var entriesInFile = dotenv.entries(Dotenv.Filter.DECLARED_IN_ENV_FILE);
+-        final var entriesAll = dotenv.entries();
+-        assertTrue(entriesInFile.size() < entriesAll.size());
+-
+-        for (final var e: envVars.entrySet()) {
+-            assertEquals(dotenv.get(e.getKey()), e.getValue());
+-        }
+-    }
+-
+-    @Test
+-    void failToRemoveFromDotenv() {
+-        final var dotenv = Dotenv.configure().ignoreIfMalformed().load();
+-        assertThrows(UnsupportedOperationException.class, () -> iterateEntries(dotenv));
+-    }
+-
+-    private static void iterateEntries(final Dotenv dotenv) {
+-        final var iter = dotenv.entries().iterator();
+-
+-        while (iter.hasNext()) {
+-            iter.next();
+-            iter.remove();
+-        }
+-    }
+-
+-    @Test
+-    void failToAddToDotenv() {
+-        final var dotenv = Dotenv.configure().ignoreIfMalformed().load();
+-        final var entries = dotenv.entries();
+-        assertThrows(UnsupportedOperationException.class, () -> entries.add(new DotenvEntry("new", "value")));
+-    }
+-
+-    @Test
+-    void configureWithIgnoreMalformed() {
+-        final var dotenv = Dotenv.configure().ignoreIfMalformed().load();
+-        for (final var envName : envVars.keySet()) {
+-            assertEquals(envVars.get(envName), dotenv.get(envName));
+-        }
+-    }
+-
+-    @Test
+-    void configureWithIgnoreMissingAndMalformed() {
+-        final var dotenv = Dotenv.configure()
+-            .directory("/missing/dir")
+-            .ignoreIfMalformed()
+-            .ignoreIfMissing()
+-            .load();
+-
+-        assertNotNull(dotenv.get("PATH"));
+-    }
+-
+-        @Test
+-    void malformedWithUncloseQuote() {
+-        final var dotenv = Dotenv.configure()
+-            .directory("/unclosed.quote")
+-            .ignoreIfMalformed()
+-            .load();
+-
+-        assertNull(dotenv.get("FOO"));
+-        assertNull(dotenv.get("BAZ"), "baz");
+-    }
+-}
+diff --git a/src/unmodifiableSet.js b/src/unmodifiableSet.js
+new file mode 100644
+index 0000000..e78fe17
+--- /dev/null
++++ b/src/unmodifiableSet.js
+@@ -0,0 +1,48 @@
++/**
++ * dotenv-js
++ * license - Apache 2.0
++ */
++
++/**
++ * Thrown when a mutating operation is attempted on an unmodifiable collection.
++ * The JavaScript analogue of `java.lang.UnsupportedOperationException`.
++ */
++export class UnsupportedOperationException extends Error {
++  constructor(message = "unsupported operation") {
++    super(message);
++    this.name = "UnsupportedOperationException";
++  }
++}
++
++// `Set` invokes `this.add` from its own constructor, so sealing cannot rely on
++// a class field (they are initialized only after `super()` returns).
++const sealed = new WeakSet();
++
++/**
++ * A `Set` that rejects every mutation, the analogue of
++ * `Collections.unmodifiableSet`.
++ * @template T
++ * @extends {Set<T>}
++ */
++export class UnmodifiableSet extends Set {
++  /** @param {Iterable<T>} [iterable] the contents of the set */
++  constructor(iterable) {
++    super(iterable);
++    sealed.add(this);
++  }
++
++  add(value) {
++    if (sealed.has(this)) throw new UnsupportedOperationException("add");
++    return super.add(value);
++  }
++
++  delete(value) {
++    if (sealed.has(this)) throw new UnsupportedOperationException("delete");
++    return super.delete(value);
++  }
++
++  clear() {
++    if (sealed.has(this)) throw new UnsupportedOperationException("clear");
++    return super.clear();
++  }
++}
+diff --git a/test/api.test.js b/test/api.test.js
+new file mode 100644
+index 0000000..2cffe5c
+--- /dev/null
++++ b/test/api.test.js
+@@ -0,0 +1,79 @@
++/**
++ * The port's own public surface: the JVM members the ported suite never calls,
++ * and the accessors that replace a JVM concept with no Node counterpart.
++ * Expectations with a JVM counterpart were read off the original.
++ */
++import { resourcesDir } from "./helpers.js";
++import assert from "node:assert/strict";
++import test from "node:test";
++import {
++  Dotenv,
++  DotenvEntry,
++  DotenvException,
++  UnmodifiableSet,
++  UnsupportedOperationException,
++  classpathRoots,
++  clearClasspathRoots,
++  clearProperty,
++  setClasspathRoots,
++  systemProperties,
++} from "../src/index.js";
++
++test("an entry renders as key=value and exposes both as properties", () => {
++  const entry = new DotenvEntry("K", "v");
++
++  assert.strictEqual(String(entry), "K=v");
++  assert.strictEqual(String(new DotenvEntry("K", "")), "K=");
++  assert.strictEqual(entry.key, entry.getKey());
++  assert.strictEqual(entry.value, entry.getValue());
++});
++
++test("a missing file reports the file system attempt as a suppressed error", () => {
++  let error = null;
++  try {
++    Dotenv.configure().directory("/missing/dir").load();
++    assert.fail("expected a DotenvException");
++  } catch (e) {
++    error = e;
++  }
++  assert.ok(error instanceof DotenvException);
++
++  const suppressed = error.getSuppressed();
++  assert.strictEqual(suppressed.length, 1);
++  assert.ok(suppressed[0] instanceof DotenvException);
++  assert.match(suppressed[0].message, /^Could not find \/missing\/dir\/\.env /);
++});
++
++test("the system property table is readable as a snapshot", () => {
++  const dotenv = Dotenv.configure().ignoreIfMalformed().systemProperties().load();
++
++  const snapshot = systemProperties();
++  assert.strictEqual(snapshot.get("MY_TEST_EV1"), dotenv.get("MY_TEST_EV1"));
++
++  snapshot.delete("MY_TEST_EV1");
++  assert.notStrictEqual(systemProperties().get("MY_TEST_EV1"), undefined);
++
++  for (const entry of dotenv.entries()) clearProperty(entry.getKey());
++});
++
++test("an unmodifiable set rejects clear as well as add and delete", () => {
++  const set = new UnmodifiableSet([new DotenvEntry("K", "v")]);
++
++  assert.throws(() => set.clear(), UnsupportedOperationException);
++  assert.strictEqual(set.size, 1);
++});
++
++test("clearing the resource roots leaves only those named by DOTENV_CLASSPATH", () => {
++  try {
++    clearClasspathRoots();
++    assert.deepStrictEqual(classpathRoots(), []);
++    assert.throws(
++      () => Dotenv.configure().directory("/envdir").load(),
++      DotenvException
++    );
++  } finally {
++    setClasspathRoots([resourcesDir]);
++  }
++
++  assert.ok(classpathRoots().includes(resourcesDir));
++});
+diff --git a/test/basic.test.js b/test/basic.test.js
+new file mode 100644
+index 0000000..1fb2218
+--- /dev/null
++++ b/test/basic.test.js
+@@ -0,0 +1,180 @@
++/**
++ * Port of src/test/java/tests/BasicTests.java
++ */
++import "./helpers.js";
++import assert from "node:assert/strict";
++import os from "node:os";
++import test from "node:test";
++import {
++  Dotenv,
++  DotenvException,
++  clearProperty,
++  getProperty,
++} from "../src/index.js";
++
++const envVars = new Map([
++  ["MY_TEST_EV1", "my test ev 1"],
++  ["MY_TEST_EV2", "my test ev 2"],
++  ["WITHOUT_VALUE", ""],
++  ["MULTI_LINE", "hello\nworld\n# not a comment\nmulti"],
++  ["TWO_LINE", "hello\nworld"],
++  ["TRAILING_COMMENT", "value"],
++  ["QUOTED_VALUE", "iH4>hb_d0#_GN8d]6"],
++  ["MY_TEST_EV4", "my test ev 4"],
++  ["MULTI_LINE_WITH_SHARP", "hello\n#world"],
++  ["UTF8_STRING", "äöüßé😀"],
++]);
++
++function assertHostEnvVar(env) {
++  const isWindows = process.platform === "win32";
++  if (isWindows) {
++    assert.notStrictEqual(env.get("PATH"), null);
++  } else {
++    assert.strictEqual(env.get("HOME"), os.homedir());
++  }
++}
++
++function assertDirectory(directory, expected) {
++  const dotenv = Dotenv.configure().directory(directory).load();
++
++  assert.strictEqual(dotenv.get("MY_TEST_EV1"), expected);
++}
++
++test("dotenvMalformed", () => {
++  assert.throws(
++    () => Dotenv.configure().directory("./src/test/resources").load(),
++    DotenvException
++  );
++});
++
++test("dotenvIgnoreMalformed", () => {
++  const dotenv = Dotenv.configure()
++    .directory("./src/test/resources")
++    .ignoreIfMalformed()
++    .load();
++
++  envVars.forEach((expected, key) =>
++    assert.strictEqual(dotenv.get(key), expected)
++  );
++  assertHostEnvVar(dotenv);
++});
++
++test("dotenvDuplicateVariable", () => {
++  const dotenv = Dotenv.configure().directory("./duplicateVariable").load();
++
++  assert.strictEqual(dotenv.get("MY_TEST_EV1"), "Overridden Again Variable");
++  assert.strictEqual(dotenv.get("MY_TEST_EV2"), "Variable 2");
++});
++
++test("dotenvFilename", () => {
++  const dotenv = Dotenv.configure()
++    .directory("./src/test/resources")
++    .filename("env")
++    .ignoreIfMalformed()
++    .load();
++
++  envVars.forEach((expected, key) =>
++    assert.strictEqual(dotenv.get(key), expected)
++  );
++  assertHostEnvVar(dotenv);
++});
++
++test("resourceRelative", () => {
++  const dotenv = Dotenv.configure().directory("./").ignoreIfMalformed().load();
++
++  assert.strictEqual(dotenv.get("MY_TEST_EV1"), "my test ev 1");
++  assertHostEnvVar(dotenv);
++});
++
++test("resourceAbsoluteDir", () => {
++  assertDirectory("/envdir", "Simple Subdirectory");
++});
++
++test("resourceRelativeDir", () => {
++  assertDirectory("./envdir", "Simple Subdirectory");
++});
++
++test("resourceUnanchoredDir", () => {
++  assertDirectory("envdir", "Simple Subdirectory");
++});
++
++test("resourceAbsoluteTrailingDotDir", () => {
++  assertDirectory(
++    "/trailingdot./envdir",
++    "Trailing Dot Directory With Subdirectory"
++  );
++});
++
++test("resourceRelativeTrailingDotDir", () => {
++  assertDirectory(
++    "./trailingdot./envdir",
++    "Trailing Dot Directory With Subdirectory"
++  );
++});
++
++test("resourceUnanchoredTrailingDotDir", () => {
++  assertDirectory(
++    "trailingdot./envdir",
++    "Trailing Dot Directory With Subdirectory"
++  );
++});
++
++test("resourceCurrent", () => {
++  const dotenv = Dotenv.configure().ignoreIfMalformed().load();
++
++  assert.strictEqual(dotenv.get("MY_TEST_EV1"), "my test ev 1");
++  assertHostEnvVar(dotenv);
++});
++
++test("systemProperties", () => {
++  const dotenv = Dotenv.configure()
++    .ignoreIfMalformed()
++    .systemProperties()
++    .load();
++
++  assertHostEnvVar(dotenv);
++  assert.strictEqual(dotenv.get("MY_TEST_EV1"), "my test ev 1");
++  assert.strictEqual(getProperty("MY_TEST_EV1"), "my test ev 1");
++  dotenv.entries().forEach((entry) => clearProperty(entry.getKey()));
++});
++
++test("noSystemProperties", () => {
++  const dotenv = Dotenv.configure().ignoreIfMalformed().load();
++
++  assertHostEnvVar(dotenv);
++  assert.strictEqual(dotenv.get("MY_TEST_EV1"), "my test ev 1");
++  assert.strictEqual(getProperty("MY_TEST_EV1"), null);
++});
++
++test("iterateOverDotenv", () => {
++  const dotenv = Dotenv.configure().ignoreIfMalformed().load();
++
++  for (const e of dotenv.entries()) {
++    assert.strictEqual(e.getValue(), dotenv.get(e.getKey()));
++  }
++});
++
++test("iterateOverEnvVar", () => {
++  const dotenv = Dotenv.configure().ignoreIfMalformed().load();
++
++  envVars.forEach((expected, key) =>
++    assert.strictEqual(dotenv.get(key), expected)
++  );
++});
++
++test("dotenvMissing", () => {
++  assert.throws(
++    () => Dotenv.configure().directory("/missing/.env").load(),
++    DotenvException
++  );
++});
++
++test("dotenvIgnoreMissing", () => {
++  const dotenv = Dotenv.configure()
++    .directory("/missing/.env")
++    .ignoreIfMissing()
++    .load();
++
++  assertHostEnvVar(dotenv);
++  assert.strictEqual(dotenv.get("MY_TEST_EV1"), null);
++});
+diff --git a/test/dotenv.test.js b/test/dotenv.test.js
+new file mode 100644
+index 0000000..9eecedd
+--- /dev/null
++++ b/test/dotenv.test.js
+@@ -0,0 +1,105 @@
++/**
++ * Port of src/test/java/tests/DotenvTests.java
++ */
++import "./helpers.js";
++import assert from "node:assert/strict";
++import test, { beforeEach } from "node:test";
++import {
++  Dotenv,
++  DotenvEntry,
++  DotenvException,
++  UnsupportedOperationException,
++} from "../src/index.js";
++
++/** @type {Map<string, string>} */
++let envVars;
++
++beforeEach(() => {
++  envVars = new Map([
++    ["MY_TEST_EV1", "my test ev 1"],
++    ["MY_TEST_EV2", "my test ev 2"],
++    ["WITHOUT_VALUE", ""],
++  ]);
++});
++
++test("throwIfMalconfigured", () => {
++  assert.throws(() => Dotenv.configure().load(), DotenvException);
++});
++
++test("load", () => {
++  assert.throws(() => {
++    const dotenv = Dotenv.load();
++    envVars.forEach((expected, key) =>
++      assert.strictEqual(dotenv.get(key), expected)
++    );
++  }, DotenvException);
++});
++
++test("iteratorOverDotenv", () => {
++  const dotenv = Dotenv.configure().ignoreIfMalformed().load();
++
++  dotenv
++    .entries()
++    .forEach((e) => assert.strictEqual(e.getValue(), dotenv.get(e.getKey())));
++
++  for (const e of dotenv.entries()) {
++    assert.strictEqual(e.getValue(), dotenv.get(e.getKey()));
++  }
++});
++
++test("iteratorOverDotenvWithFilter", () => {
++  const dotenv = Dotenv.configure().ignoreIfMalformed().load();
++
++  const entriesInFile = dotenv.entries(Dotenv.Filter.DECLARED_IN_ENV_FILE);
++  const entriesAll = dotenv.entries();
++  assert.ok(entriesInFile.size < entriesAll.size);
++
++  for (const [key, value] of envVars) {
++    assert.strictEqual(value, dotenv.get(key));
++  }
++});
++
++test("failToRemoveFromDotenv", () => {
++  const dotenv = Dotenv.configure().ignoreIfMalformed().load();
++  const entries = dotenv.entries();
++  // The JVM test removes through the iterator; a JS Set is mutated directly.
++  assert.throws(() => {
++    for (const e of entries) entries.delete(e);
++  }, UnsupportedOperationException);
++});
++
++test("failToAddToDotenv", () => {
++  const dotenv = Dotenv.configure().ignoreIfMalformed().load();
++  const entries = dotenv.entries();
++  assert.throws(
++    () => entries.add(new DotenvEntry("new", "value")),
++    UnsupportedOperationException
++  );
++});
++
++test("configureWithIgnoreMalformed", () => {
++  const dotenv = Dotenv.configure().ignoreIfMalformed().load();
++  for (const [key, expected] of envVars) {
++    assert.strictEqual(dotenv.get(key), expected);
++  }
++});
++
++test("configureWithIgnoreMissingAndMalformed", () => {
++  const dotenv = Dotenv.configure()
++    .directory("/missing/dir")
++    .ignoreIfMalformed()
++    .ignoreIfMissing()
++    .load();
++
++  assert.notStrictEqual(dotenv.get("PATH"), null);
++});
++
++test("malformedWithUncloseQuote", () => {
++  const dotenv = Dotenv.configure()
++    .directory("/unclosed.quote")
++    .ignoreIfMalformed()
++    .load();
++
++  assert.strictEqual(dotenv.get("FOO"), null);
++  assert.strictEqual(dotenv.get("BAZ"), null);
++});
+diff --git a/test/helpers.js b/test/helpers.js
+new file mode 100644
+index 0000000..f5bad13
+--- /dev/null
++++ b/test/helpers.js
+@@ -0,0 +1,21 @@
++/**
++ * dotenv-js
++ * license - Apache 2.0
++ *
++ * The JVM test suite resolves .env files through the classpath, where
++ * `src/test/resources` is a classpath root and the working directory is the
++ * project root. This module reproduces that environment for the JS port.
++ */
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { setClasspathRoots } from "../src/index.js";
++
++export const projectRoot = path.resolve(
++  path.dirname(fileURLToPath(import.meta.url)),
++  ".."
++);
++
++export const resourcesDir = path.join(projectRoot, "src", "test", "resources");
++
++process.chdir(projectRoot);
++setClasspathRoots([resourcesDir]);

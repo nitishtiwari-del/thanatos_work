@@ -1,0 +1,63 @@
+schema_version = "1.4"
+
+[task]
+name = "traccar/traccar-jersey-to-helidon-se"
+version = "3.0.0"
+description = "Rewrite the whole traccar web layer from Jersey 4.0.2 on an embedded Jetty 12 ee10 servlet container onto the Helidon SE 4 WebServer with no JAX-RS, Jersey, HK2, Jetty or guice-servlet left in any Gradle configuration, source or packaged jar, keeping the REST API, the /api/socket WebSocket, the static web app with override files, /api/media, the OpenID Connect provider and /.well-known documents, the H2 console, the MCP endpoint, the client proxy, the request log and persisted sessions equal to the base service on generated replays, with the original test suite kept under its names and Checkstyle clean."
+authors = [{ name = "Priyanshu Shroti", email = "priyanshu.shroti@ethara.ai" }]
+keywords = ["code-migration", "framework-rewrite", "java", "jersey", "jax-rs", "helidon-se", "gradle", "rest-api"]
+
+[metadata]
+uuid_v5 = "37faf6d7-89a2-52cb-bf1f-7a6be1a23cb9"
+category = "framework"
+repo = "https://github.com/traccar/traccar"
+base_commit = "bfd4552ddbdefe031ace312c8345e00dfb1e64c7"
+reference_commit = "d5368465e761fb3a9cdc1a9f12a565820e35d7c3"
+evaluation_version = "traccar-jersey-to-helidon-se-rewardkit-2026-10-22"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 14400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+# Prebuilt task image; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:2bf06082a89e288b28e034c7f2090680e238d00f7d5b1fa9b7460775037bb30a"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code and its logs/trajectory (for the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = ["build", "target", ".gradle"]
+
+[[artifacts]]
+source = "/logs/agent"

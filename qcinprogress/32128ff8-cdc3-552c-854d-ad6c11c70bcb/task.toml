@@ -1,0 +1,72 @@
+schema_version = "1.4"
+
+[task]
+name = "zahgon/jinja-python-to-go"
+version = "1.0.0"
+description = "Rewrite Jinja, the Python template engine, as a Go library whose rendering, errors, filters, tests, inheritance, macros, imports, autoescaping, sandbox, native types and extensions match the original exactly, including the CPython 3.12 and MarkupSafe semantics it inherits: Python values and their repr, integer and float arithmetic, % and str.format formatting, str methods and the exact exception messages."
+authors = [{ name = "Arnav Goyal", email = "arnav.goyal@ethara.ai" }, { name = "Nitish Tiwari", email = "nitish.tiwari@ethara.ai" }]
+keywords = ["python", "go", "language-migration", "library", "jinja", "template-engine", "markupsafe", "sandbox", "i18n"]
+
+[metadata]
+uuid_v5 = "32128ff8-cdc3-552c-854d-ad6c11c70bcb"
+category = "language"
+repo = "https://github.com/pallets/jinja"
+fork = "https://github.com/Zahgon/jinja."
+base_commit = "5ef70112a1ff19c05324ff889dd30405b1002044"
+reference_commit = "06b92c1e1b7f447100eca010d818fba20b595338"
+evaluation_version = "jinja-python-to-go-rewardkit-2"
+harbor_version = "0.24.0"
+ahead_commits = ["06b92c1e1b7f447100eca010d818fba20b595338"]
+
+# templates/common/reward.toml names the blended reward "reward", so the grader
+# writes {"reward": x} to /logs/verifier/reward.json. thanatos-eval reads the key
+# "score" unless a bundle declares another one here (score.py: GRADED_KEY), and
+# without this it aborts with "primary reward JSON has no 'score' key".
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 7200
+# Harbor 0.24 ignores this key entirely; thanatos-eval reads it HERE only
+# (bundle.py: verifier.get("repository_test_policy", "frozen")), and the
+# "frozen" fallback makes enforce_pristine_tests refuse any delivery that
+# adds a file under the test surface - which a language migration always does.
+repository_test_policy = "migratable"
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# PLACEHOLDER: judge credentials; set OPENAI_API_KEY on the host running harbor.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# Built from tests/Dockerfile (bundles the hidden tests, uv and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 86400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile (base commit + offline dependency cache).
+[environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:36db33fd726ae3b2a44ef1ef388b5aed774bbf9f9e7513b6a8de04eaf1cdaf7a"
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["bin", "obj", "TestResults", "__pycache__", ".venv", "node_modules"]
+
+[[artifacts]]
+source = "/logs/agent"

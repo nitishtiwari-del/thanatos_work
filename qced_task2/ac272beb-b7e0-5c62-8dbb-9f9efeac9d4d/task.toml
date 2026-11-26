@@ -1,0 +1,64 @@
+schema_version = "1.4"
+
+[task]
+name = "uksfta/modpack-manager-python-to-rust"
+version = "2.0.0"
+description = "Port the UKSFTA-Tools Python 3 DevOps toolbox (the Arma 3 mod manager, release staging, stringtable, SQF and config linters, asset and integrity audits, workspace scanners, source rewriters, reporters, scaffolding writers, notifiers and the remote and workspace managers) to one Rust binary, uksft-tools, in which every tool keeps its command line and behaves exactly like the original script: standard output, standard error, exit status and every file it writes, including the Python runtime semantics the output depends on, with the Python sources removed and the build, CI and tests moved to cargo."
+authors = [{ name = "Siddhant Dwivedi", email = "siddhant.dwivedi@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "python", "rust", "cli", "arma3", "devops-toolbox"]
+
+[metadata]
+uuid_v5 = "ac272beb-b7e0-5c62-8dbb-9f9efeac9d4d"
+category = "language-rewrite"
+repo = "https://github.com/UKSFTA/UKSFTA-Tools"
+base_commit = "dfe6541674042c91ffb40a5ea513167a27d57218"
+reference_commit = "0000000000000000000000000000000000000000"
+evaluation_version = "uksfta-tools-python-to-rust-rewardkit-2026-10-30"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 7200
+cpus = 4
+memory_mb = 8192
+storage_mb = 30720
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Prebuilt task image (environment/Dockerfile for linux/amd64 and linux/arm64), pinned by digest; harbor run
+# --force-build builds environment/Dockerfile instead.
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:bda0f9cd8a096730ee49adca465838e86b03587e7ac669d233b967ce60b93505"
+build_timeout_sec = 7200
+cpus = 4
+memory_mb = 8192
+storage_mb = 30720
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code and its logs/trajectory (for the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = ["target"]
+
+[[artifacts]]
+source = "/logs/agent"

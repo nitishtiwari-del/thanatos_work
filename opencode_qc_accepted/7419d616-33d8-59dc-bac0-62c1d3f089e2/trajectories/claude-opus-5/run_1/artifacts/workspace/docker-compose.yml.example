@@ -1,0 +1,55 @@
+services:
+    app:
+        build:
+            context: .
+            args:
+                - DEV=true
+        ports:
+            - "8000:8000"
+        volumes:
+            - ./:/app
+        command: >
+            sh -c "python -m core.management.commands.wait_for_db &&
+                   alembic upgrade head &&
+                   gunicorn --workers 4
+                     --worker-class uvicorn.workers.UvicornWorker
+                     --bind 0.0.0.0:8000 app.main:app"
+            #opsiyonel
+            #./scripts/wait-for-db.sh db &&
+        environment:
+            - ALLOW_HOST=0.0.0.0,localhost,127.0.0.1
+            - DB_HOST=db
+            - DB_PORT=5432
+            - DB_NAME=app
+            - DB_USER=postgres
+            - DB_PASS=supersecretpassword
+            - DB_ENGINE=postgresql+psycopg2
+            - DEBUG=True
+            - EMAIL_BACKEND=app.mail.backends.console.EmailBackend
+            - EMAIL_HOST=smtp.example.com
+            - EMAIL_PORT=587
+            - EMAIL_USE_TLS=True
+            - EMAIL_HOST_USER=your-email@example.com
+            - EMAIL_HOST_PASSWORD=your-app-password
+            - DEFAULT_FROM_EMAIL=your-email@example.com
+            - SITE_URL=http://localhost:8000
+            - RECAPTCHA_SITE_KEY=your_site_key
+            - RECAPTCHA_SECRET_KEY=your_api_secret_key
+        depends_on:
+            - db
+        networks:
+            - api-network
+
+    db:
+        image: postgres:13-alpine
+        volumes:
+            - ./data/:/var/lib/postgresql/data
+        environment:
+            - POSTGRES_DB=app
+            - POSTGRES_USER=postgres
+            - POSTGRES_PASSWORD=supersecretpassword
+        networks:
+            - api-network
+networks:
+    api-network:
+        driver: bridge

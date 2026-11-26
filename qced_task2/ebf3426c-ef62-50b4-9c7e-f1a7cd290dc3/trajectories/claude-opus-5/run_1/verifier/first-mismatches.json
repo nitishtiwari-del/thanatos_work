@@ -1,0 +1,691 @@
+{
+ "cli_usage": {
+  "case": "cli_usage/0070",
+  "argv": [
+   [
+    "query",
+    "sub",
+    "select 1"
+   ]
+  ],
+  "expected": {
+   "dbs": {},
+   "steps": [
+    {
+     "code": 2,
+     "err": "Usage: sqlite-utils query [OPTIONS] PATH SQL\nTry 'sqlite-utils query --help' for help.\n\nError: Invalid value for 'PATH': File 'sub' is a directory.\n",
+     "out": ""
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "",
+     "err": "Error: unable to open database file: sub\n",
+     "code": 1
+    }
+   ],
+   "dbs": {}
+  }
+ },
+ "query_json": {
+  "case": "query_json/0196",
+  "argv": [
+   [
+    "data.db",
+    "select :a, :b",
+    "-p",
+    "a",
+    "1",
+    "-p",
+    "b",
+    "2",
+    "-p",
+    "a",
+    "3"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 'dogs', 'dogs', 'CREATE TABLE [dogs] ([id] INTEGER PRIMARY KEY, [name] TEXT, [age] INTEGER, [weight] FLOAT)')\ntable dogs: ['id', 'name', 'age', 'weight']\n  (1, 1, 'Cleo', 5, 25.5)\n  (2, 2, 'Pancakes', 4, 3.75)\n  (3, 3, 'Toby', None, 12.0)\n  (4, 4, 'Café Dog', 11, None)\n  (5, 5, 'Rex', 3, 30.25)"
+   },
+   "steps": [
+    {
+     "code": 0,
+     "err": "",
+     "out": "[{\":a\": \"3\", \":b\": \"2\"}]\n"
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "[{\":a\": \"1\", \":b\": \"2\"}]\n",
+     "err": "",
+     "code": 0
+    }
+   ],
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 'dogs', 'dogs', 'CREATE TABLE [dogs] ([id] INTEGER PRIMARY KEY, [name] TEXT, [age] INTEGER, [weight] FLOAT)')\ntable dogs: ['id', 'name', 'age', 'weight']\n  (1, 1, 'Cleo', 5, 25.5)\n  (2, 2, 'Pancakes', 4, 3.75)\n  (3, 3, 'Toby', None, 12.0)\n  (4, 4, 'Café Dog', 11, None)\n  (5, 5, 'Rex', 3, 30.25)"
+   }
+  }
+ },
+ "query_csv": {
+  "case": "query_csv/0001",
+  "argv": [
+   [
+    "data.db",
+    "select 1e16, 1e-5, 0.1 + 0.2, 2.0, -0.0, 1e300 * 1e10, -1e300 * 1e10",
+    "--csv"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 'dogs', 'dogs', 'CREATE TABLE [dogs] ([id] INTEGER PRIMARY KEY, [name] TEXT, [age] INTEGER, [weight] FLOAT)')\ntable dogs: ['id', 'name', 'age', 'weight']\n  (1, 1, 'Cleo', 5, 25.5)\n  (2, 2, 'Pancakes', 4, 3.75)\n  (3, 3, 'Toby', None, 12.0)\n  (4, 4, 'Café Dog', 11, None)\n  (5, 5, 'Rex', 3, 30.25)"
+   },
+   "steps": [
+    {
+     "code": 0,
+     "err": "",
+     "out": "1e16,1e-5,0.1 + 0.2,2.0,-0.0,1e300 * 1e10,-1e300 * 1e10\r\n1e+16,1e-05,0.30000000000000004,2.0,-0.0,inf,-inf\r\n"
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "1e16,1e-5,0.1 + 0.2,2.0,-0.0,1e300 * 1e10,-1e300 * 1e10\r\n1e+16,1e-05,0.30000000000000004,2.0,-0.0,Infinity,-Infinity\r\n",
+     "err": "",
+     "code": 0
+    }
+   ],
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 'dogs', 'dogs', 'CREATE TABLE [dogs] ([id] INTEGER PRIMARY KEY, [name] TEXT, [age] INTEGER, [weight] FLOAT)')\ntable dogs: ['id', 'name', 'age', 'weight']\n  (1, 1, 'Cleo', 5, 25.5)\n  (2, 2, 'Pancakes', 4, 3.75)\n  (3, 3, 'Toby', None, 12.0)\n  (4, 4, 'Café Dog', 11, None)\n  (5, 5, 'Rex', 3, 30.25)"
+   }
+  }
+ },
+ "tabulate_plain": {
+  "case": "tabulate_plain/0003",
+  "argv": [
+   [
+    "rows",
+    "data.db",
+    "t",
+    "--fmt",
+    "simple"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE [t] ([mixed])')\ntable t: ['mixed']\n  (1, 1)\n  (2, 'two')\n  (3, 3.5)\n  (4, None)\n  (5, b'\\x00')"
+   },
+   "steps": [
+    {
+     "code": 0,
+     "err": "",
+     "out": "mixed\n-------\n1\ntwo\n3.5\n\nb'\\x00'\n"
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "mixed\n-------\n1\ntwo\n3.5\n\n\u0000\n",
+     "err": "",
+     "code": 0
+    }
+   ],
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE [t] ([mixed])')\ntable t: ['mixed']\n  (1, 1)\n  (2, 'two')\n  (3, 3.5)\n  (4, None)\n  (5, b'\\x00')"
+   }
+  }
+ },
+ "tabulate_grid": {
+  "case": "tabulate_grid/0003",
+  "argv": [
+   [
+    "rows",
+    "data.db",
+    "t",
+    "--fmt",
+    "grid"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE [t] ([mixed])')\ntable t: ['mixed']\n  (1, 1)\n  (2, 'two')\n  (3, 3.5)\n  (4, None)\n  (5, b'\\x00')"
+   },
+   "steps": [
+    {
+     "code": 0,
+     "err": "",
+     "out": "+---------+\n| mixed   |\n+=========+\n| 1       |\n+---------+\n| two     |\n+---------+\n| 3.5     |\n+---------+\n|         |\n+---------+\n| b'\\x00' |\n+---------+\n"
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "+---------+\n| mixed   |\n+=========+\n| 1       |\n+---------+\n| two     |\n+---------+\n| 3.5     |\n+---------+\n|         |\n+---------+\n| \u0000       |\n+---------+\n",
+     "err": "",
+     "code": 0
+    }
+   ],
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE [t] ([mixed])')\ntable t: ['mixed']\n  (1, 1)\n  (2, 'two')\n  (3, 3.5)\n  (4, None)\n  (5, b'\\x00')"
+   }
+  }
+ },
+ "tabulate_markup": {
+  "case": "tabulate_markup/0003",
+  "argv": [
+   [
+    "rows",
+    "data.db",
+    "t",
+    "--fmt",
+    "html"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE [t] ([mixed])')\ntable t: ['mixed']\n  (1, 1)\n  (2, 'two')\n  (3, 3.5)\n  (4, None)\n  (5, b'\\x00')"
+   },
+   "steps": [
+    {
+     "code": 0,
+     "err": "",
+     "out": "<table>\n<thead>\n<tr><th>mixed  </th></tr>\n</thead>\n<tbody>\n<tr><td>1      </td></tr>\n<tr><td>two    </td></tr>\n<tr><td>3.5    </td></tr>\n<tr><td>       </td></tr>\n<tr><td>b&#x27;\\x00&#x27;</td></tr>\n</tbody>\n</table>\n"
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "<table>\n<thead>\n<tr><th>mixed  </th></tr>\n</thead>\n<tbody>\n<tr><td>1      </td></tr>\n<tr><td>two    </td></tr>\n<tr><td>3.5    </td></tr>\n<tr><td>       </td></tr>\n<tr><td>\u0000      </td></tr>\n</tbody>\n</table>\n",
+     "err": "",
+     "code": 0
+    }
+   ],
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE [t] ([mixed])')\ntable t: ['mixed']\n  (1, 1)\n  (2, 'two')\n  (3, 3.5)\n  (4, None)\n  (5, b'\\x00')"
+   }
+  }
+ },
+ "insert_json": {
+  "case": "insert_json/0132",
+  "argv": [
+   [
+    "insert",
+    "data.db",
+    "t",
+    "-",
+    "--pk",
+    "id"
+   ],
+   [
+    "upsert",
+    "data.db",
+    "t",
+    "-",
+    "--pk",
+    "id"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE [t] (\\n   [id] INTEGER PRIMARY KEY,\\n   [name] TEXT,\\n   [score] FLOAT\\n)')\ntable t: ['id', 'name', 'score']\n  (1, 1, 'n1', 0.5)\n  (2, 2, 'n2', 1234567.891)\n  (3, 3, 'n3', 3.14159265358979)\n  (4, 4, 'n4', -1.25)"
+   },
+   "steps": [
+    {
+     "code": 0,
+     "err": "",
+     "out": ""
+    },
+    {
+     "code": 1,
+     "err": "Error: no such column: extra\n\nsql = UPDATE [t] SET [extra] = ?, [name] = ? WHERE [id] = ?\nparameters = [1, 'naïve résumé', 5]\n",
+     "out": ""
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "",
+     "err": "",
+     "code": 0
+    },
+    {
+     "out": "",
+     "err": "Error: no such column: extra\n\nsql = UPDATE [t] SET [extra] = ?, [name] = ? WHERE [id] = ?\nparameters = [1, 'naïve résumé', 5]\n",
+     "code": 1
+    }
+   ],
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE [t] (\\n   [id] INTEGER PRIMARY KEY,\\n   [name] TEXT,\\n   [score] FLOAT\\n)')\ntable t: ['id', 'name', 'score']\n  (1, 1, 'n1', 0.5)\n  (2, 2, 'n2', 1234567.891)\n  (3, 3, 'n3', 3.14159265358979)\n  (4, 4, 'n4', -1.25)\n  (5, 5, None, None)"
+   }
+  }
+ },
+ "insert_errors": {
+  "case": "insert_errors/0012",
+  "argv": [
+   [
+    "insert",
+    "data.db",
+    "t",
+    "-"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-zero\njournal_mode: delete"
+   },
+   "steps": [
+    {
+     "code": 1,
+     "err": "Error: Invalid JSON - use --csv for CSV or --tsv for TSV files\n\nJSON error: Invalid control character at: line 1 column 6 (char 5)\n",
+     "out": ""
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "",
+     "err": "Error: Invalid JSON - use --csv for CSV or --tsv for TSV files\n\nJSON error: Invalid control character '\\t' at: line 1 column 6 (char 5)\n",
+     "code": 1
+    }
+   ],
+   "dbs": {
+    "data.db": "size-zero\njournal_mode: delete"
+   }
+  }
+ },
+ "insert_csv": {
+  "case": "insert_csv/0004",
+  "argv": [
+   [
+    "insert",
+    "data.db",
+    "t",
+    "-",
+    "--csv",
+    "--alter"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE [t] (\\n   [café] TEXT,\\n   [name] TEXT,\\n   [id] TEXT,\\n   [value] TEXT\\n)')\ntable t: ['café', 'name', 'id', 'value']\n  (1, 'café', 'multi\\nline', 'multi\\nline', '2.5')\n  (2, '\\t', 'with, comma', '日本', 'plain')\n  (3, '日本', '2.5', 'plain', 'cr\\ninside')"
+   },
+   "steps": [
+    {
+     "code": 0,
+     "err": "",
+     "out": ""
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "",
+     "err": "",
+     "code": 0
+    }
+   ],
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE [t] (\\n   [café] TEXT,\\n   [name] TEXT,\\n   [id] TEXT,\\n   [value] TEXT\\n)')\ntable t: ['café', 'name', 'id', 'value']\n  (1, 'café', 'multi\\nline', 'multi\\nline', '2.5')\n  (2, '\\t', 'with, comma', '日本', 'plain')\n  (3, '日本', '2.5', 'plain', 'cr\\rinside')"
+   }
+  }
+ },
+ "csv_sniff": {
+  "case": "csv_sniff/0004",
+  "argv": [
+   [
+    "insert",
+    "data.db",
+    "t",
+    "-",
+    "--sniff"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE [t] (\\n   [c0] TEXT,\\n   [c1] TEXT\\n)')\ntable t: ['c0', 'c1']\n  (1, '-7', '1')\n  (2, '1', '1')"
+   },
+   "steps": [
+    {
+     "code": 0,
+     "err": "",
+     "out": ""
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "",
+     "err": "",
+     "code": 0
+    }
+   ],
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE [t] (\\n   [c0] TEXT,\\n   [ c1] TEXT\\n)')\ntable t: ['c0', ' c1']\n  (1, '-7', ' \"1\"')\n  (2, '1', ' \"1\"')"
+   }
+  }
+ },
+ "detect_types": {
+  "case": "detect_types/0022",
+  "argv": [
+   [
+    "insert",
+    "data.db",
+    "t",
+    "-",
+    "--csv",
+    "--detect-types",
+    "--pk",
+    "c0"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE \"t\" (\\n   [c0] FLOAT PRIMARY KEY,\\n   [c1] TEXT,\\n   [c2] FLOAT,\\n   [c3] TEXT\\n)')\nmaster: ('index', 'sqlite_autoindex_t_1', 't', None)\ntable t: ['c0', 'c1', 'c2', 'c3']\n  (1, 1.0, '-1E-3', 'inf', 'inf')\n  (2, 0.0, '0x10', '١٢', '\\u2003')\n  (3, 'inf', '+3', '١٢', '-Infinity')"
+   },
+   "steps": [
+    {
+     "code": 0,
+     "err": "",
+     "out": ""
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "",
+     "err": "",
+     "code": 0
+    }
+   ],
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE \"t\" (\\n   [c0] FLOAT PRIMARY KEY,\\n   [c1] TEXT,\\n   [c2] TEXT,\\n   [c3] TEXT\\n)')\nmaster: ('index', 'sqlite_autoindex_t_1', 't', None)\ntable t: ['c0', 'c1', 'c2', 'c3']\n  (1, 1.0, '-1E-3', 'inf', 'inf')\n  (2, 0.0, '0x10', '١٢', '\\u2003')\n  (3, 'inf', '+3', '١٢', '-Infinity')"
+   }
+  }
+ },
+ "transform": {
+  "case": "transform/0012",
+  "argv": [
+   [
+    "transform",
+    "data.db",
+    "t",
+    "--not-null",
+    "notes",
+    "--not-null-false",
+    "notes",
+    "--sql"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', \"CREATE TABLE t (id INTEGER PRIMARY KEY, name VARCHAR(20) NOT NULL DEFAULT 'x', age NUMERIC, born DATETIME, data BLOB, notes, score REAL DEFAULT 0, flag BOOLEAN DEFAULT (1 = 1))\")\nmaster: ('index', 'idx_t_name', 't', 'CREATE INDEX idx_t_name ON t (name)')\nmaster: ('index', 'idx_t_age_desc', 't', 'CREATE UNIQUE INDEX idx_t_age_desc ON t (age DESC)')\ntable t: ['id', 'name', 'age', 'born', 'data', 'notes', 'score', 'flag']\n  (1, 1, 'a', 3, '2020-01-01', b'\\x00', 'n', 1.5, 1)\n  (2, 2, 'b', None, None, None, None, 2.0, 0)"
+   },
+   "steps": [
+    {
+     "code": 0,
+     "err": "",
+     "out": "CREATE TABLE [t_new_RANDOM] (\n   [id] INTEGER PRIMARY KEY,\n   [name] TEXT NOT NULL DEFAULT 'x',\n   [age] FLOAT,\n   [born] FLOAT,\n   [data] BLOB,\n   [notes] TEXT NOT NULL,\n   [score] FLOAT DEFAULT '0',\n   [flag] FLOAT DEFAULT '1 = 1'\n);\nINSERT INTO [t_new_RANDOM] ([rowid], [id], [name], [age], [born], [data], [notes], [score], [flag])\n   SELECT [rowid], [id], [name], [age], [born], [data], [notes], [score], [flag] FROM [t];\nDROP TABLE [t];\nALTER TABLE [t_new_RANDOM] RENAME TO [t];\nCREATE UNIQUE INDEX idx_t_age_desc ON t (age DESC)\nCREATE INDEX idx_t_name ON t (name)\n"
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "CREATE TABLE [t_new_RANDOM] (\n   [id] INTEGER PRIMARY KEY,\n   [name] TEXT NOT NULL DEFAULT 'x',\n   [age] FLOAT,\n   [born] FLOAT,\n   [data] BLOB,\n   [notes] TEXT,\n   [score] FLOAT DEFAULT '0',\n   [flag] FLOAT DEFAULT '1 = 1'\n);\nINSERT INTO [t_new_RANDOM] ([rowid], [id], [name], [age], [born], [data], [notes], [score], [flag])\n   SELECT [rowid], [id], [name], [age], [born], [data], [notes], [score], [flag] FROM [t];\nDROP TABLE [t];\nALTER TABLE [t_new_RANDOM] RENAME TO [t];\nCREATE UNIQUE INDEX idx_t_age_desc ON t (age DESC)\nCREATE INDEX idx_t_name ON t (name)\n",
+     "err": "",
+     "code": 0
+    }
+   ],
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', \"CREATE TABLE t (id INTEGER PRIMARY KEY, name VARCHAR(20) NOT NULL DEFAULT 'x', age NUMERIC, born DATETIME, data BLOB, notes, score REAL DEFAULT 0, flag BOOLEAN DEFAULT (1 = 1))\")\nmaster: ('index', 'idx_t_name', 't', 'CREATE INDEX idx_t_name ON t (name)')\nmaster: ('index', 'idx_t_age_desc', 't', 'CREATE UNIQUE INDEX idx_t_age_desc ON t (age DESC)')\ntable t: ['id', 'name', 'age', 'born', 'data', 'notes', 'score', 'flag']\n  (1, 1, 'a', 3, '2020-01-01', b'\\x00', 'n', 1.5, 1)\n  (2, 2, 'b', None, None, None, None, 2.0, 0)"
+   }
+  }
+ },
+ "schema_ops": {
+  "case": "schema_ops/0029",
+  "argv": [
+   [
+    "add-column",
+    "data.db",
+    "books",
+    "ref",
+    "--fk",
+    "authors",
+    "--fk-col",
+    "name"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 'authors', 'authors', 'CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT, country_id INTEGER)')\nmaster: ('table', 'countries', 'countries', 'CREATE TABLE countries (id INTEGER PRIMARY KEY, name TEXT)')\nmaster: ('table', 'books', 'books', 'CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT, author_id INTEGER, country TEXT, price FLOAT, [ref] TEXT)')\nmaster: ('table', 'books_new_RANDOM', 'books_new_RANDOM', 'CREATE TABLE [books_new_RANDOM] (\\n   [id] INTEGER PRIMARY KEY,\\n   [title] TEXT,\\n   [author_id] INTEGER,\\n   [country] TEXT,\\n   [price] FLOAT,\\n   [ref] TEXT REFERENCES [authors]([name])\\n)')\ntable authors: ['id', 'name', 'country_id']\n  (1, 1, 'Ann', 1)\n  (2, 2, 'Bob', 2)\n  (3, 3, 'Cy', None)\ntable countries: ['id', 'name']\n  (1, 1, 'UK')\n  (2, 2, 'France')\ntable books: ['id', 'title', 'author_id', 'country', 'price', 'ref']\n  (1, 1, 'One', 1, 'UK', 9.99, None)\n  (2, 2, 'Two', 2, 'France', 12.5, None)\n  (3, 3, 'Three', 1, 'UK', None, None)\n  (4, 4, 'Four', None, None, 3.0, None)\ntable books_new_RANDOM: ['id', 'title', 'author_id', 'country', 'price', 'ref']"
+   },
+   "steps": [
+    {
+     "code": 1,
+     "err": "Error: foreign key mismatch - \"books\" referencing \"authors\"\n",
+     "out": ""
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "",
+     "err": "Error: foreign key mismatch - \"books\" referencing \"authors\"\n",
+     "code": 1
+    }
+   ],
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 'authors', 'authors', 'CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT, country_id INTEGER)')\nmaster: ('table', 'countries', 'countries', 'CREATE TABLE countries (id INTEGER PRIMARY KEY, name TEXT)')\nmaster: ('table', 'books', 'books', 'CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT, author_id INTEGER, country TEXT, price FLOAT, [ref] TEXT)')\ntable authors: ['id', 'name', 'country_id']\n  (1, 1, 'Ann', 1)\n  (2, 2, 'Bob', 2)\n  (3, 3, 'Cy', None)\ntable countries: ['id', 'name']\n  (1, 1, 'UK')\n  (2, 2, 'France')\ntable books: ['id', 'title', 'author_id', 'country', 'price', 'ref']\n  (1, 1, 'One', 1, 'UK', 9.99, None)\n  (2, 2, 'Two', 2, 'France', 12.5, None)\n  (3, 3, 'Three', 1, 'UK', None, None)\n  (4, 4, 'Four', None, None, 3.0, None)"
+   }
+  }
+ },
+ "fts": {
+  "case": "fts/0081",
+  "argv": [
+   [
+    "enable-fts",
+    "data.db",
+    "docs",
+    "title",
+    "body",
+    "--fts4"
+   ],
+   [
+    "search",
+    "data.db",
+    "docs",
+    "-dog"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 'docs', 'docs', 'CREATE TABLE docs (id INTEGER PRIMARY KEY, title TEXT, body TEXT, rank_hint INTEGER)')\nmaster: ('table', 'docs_fts', 'docs_fts', 'CREATE VIRTUAL TABLE [docs_fts] USING FTS4 (\\n    [title], [body],\\n    content=[docs]\\n)')\nmaster: ('table', 'docs_fts_segments', 'docs_fts_segments', \"CREATE TABLE 'docs_fts_segments'(blockid INTEGER PRIMARY KEY, block BLOB)\")\nmaster: ('table', 'docs_fts_segdir', 'docs_fts_segdir', \"CREATE TABLE 'docs_fts_segdir'(level INTEGER,idx INTEGER,start_block INTEGER,leaves_end_block INTEGER,end_block INTEGER,root BLOB,PRIMARY KEY(level, idx))\")\nmaster: ('index', 'sqlite_autoindex_docs_fts_segdir_1', 'docs_fts_segdir', None)\nmaster: ('table', 'docs_fts_docsize', 'docs_fts_docsize', \"CREATE TABLE 'docs_fts_docsize'(docid INTEGER PRIMARY KEY, size BLOB)\")\nmaster: ('table', 'docs_fts_stat', 'docs_fts_stat', \"CREATE TABLE 'docs_fts_stat'(id INTEGER PRIMARY KEY, value BLOB)\")\ntable docs: ['id', 'title', 'body', 'rank_hint']\n  (1, 1, 'Dogs and cats', 'The quick brown fox jumps over the lazy dog', 3)\n  (2, 2, 'Cats', 'Cats are not dogs; cats purr', 1)\n  (3, 3, 'Running', 'Runners run and ran running races', 2)\n  (4, 4, 'Café society', 'Résumé of a café owner', 5)\n  (5, 5, 'Empty', '', 0)\n  (6, 6, 'Quotes', 'He said \"hello world\" twice: hello hello', 4)\n  (7, 7, None, 'null title dog', 9)\ntable docs_fts_docsize: ['docid', 'size']\n  (1, 1, b'\\x03\\t')\n  (2, 2, b'\\x01\\x06')\n  (3, 3, b'\\x01\\x06')\n  (4, 4, b'\\x02\\x05')\n  (5, 5, b'\\x01\\x00')\n  (6, 6, b'\\x01\\x07')\n  (7, 7, b'\\x00\\x03')\ntable docs_fts_stat: ['id', 'value']\n  (0, 0, b'\\x07\\t$\\xe7\\x01')\nindex docs_fts:\n  ('a', '*', 1, 1)\n  ('a', 1, 1, 1)\n  ('and', '*', 2, 2)\n  ('and', 0, 1, 1)\n  ('and', 1, 1, 1)\n  ('are', '*', 1, 1)\n  ('are', 1, 1, 1)\n  ('brown', '*', 1, 1)\n  ('brown', 1, 1, 1)\n  ('café', '*', 1, 2)\n  ('café', 0, 1, 1)\n  ('café', 1, 1, 1)\n  ('cats', '*', 2, 4)\n  ('cats', 0, 2, 2)\n  ('cats', 1, 1, 2)\n  ('dog', '*', 2, 2)\n  ('dog', 1, 2, 2)\n  ('dogs', '*', 2, 2)\n  ('dogs', 0, 1, 1)\n  ('dogs', 1, 1, 1)\n  ('empty', '*', 1, 1)\n  ('empty', 0, 1, 1)\n  ('fox', '*', 1, 1)\n  ('fox', 1, 1, 1)\n  ('he', '*', 1, 1)\n  ('he', 1, 1, 1)\n  ('hello', '*', 1, 3)\n  ('hello', 1, 1, 3)\n  ('jumps', '*', 1, 1)\n  ('jumps', 1, 1, 1)\n  ('lazy', '*', 1, 1)\n  ('lazy', 1, 1, 1)\n  ('not', '*', 1, 1)\n  ('not', 1, 1, 1)\n  ('null', '*', 1, 1)\n  ('null', 1, 1, 1)\n  ('of', '*', 1, 1)\n  ('of', 1, 1, 1)\n  ('over', '*', 1, 1)\n  ('over', 1, 1, 1)\n  ('owner', '*', 1, 1)\n  ('owner', 1, 1, 1)\n  ('purr', '*', 1, 1)\n  ('purr', 1, 1, 1)\n  ('quick', '*', 1, 1)\n  ('quick', 1, 1, 1)\n  ('quotes', '*', 1, 1)\n  ('quotes', 0, 1, 1)\n  ('races', '*', 1, 1)\n  ('races', 1, 1, 1)\n  ('ran', '*', 1, 1)\n  ('ran', 1, 1, 1)\n  ('run', '*', 1, 1)\n  ('run', 1, 1, 1)\n  ('runners', '*', 1, 1)\n  ('runners', 1, 1, 1)\n  ('running', '*', 1, 2)\n  ('running', 0, 1, 1)\n  ('running', 1, 1, 1)\n  ('résumé', '*', 1, 1)\n  ('résumé', 1, 1, 1)\n  ('said', '*', 1, 1)\n  ('said', 1, 1, 1)\n  ('society', '*', 1, 1)\n  ('society', 0, 1, 1)\n  ('the', '*', 1, 2)\n  ('the', 1, 1, 2)\n  ('title', '*', 1, 1)\n  ('title', 1, 1, 1)\n  ('twice', '*', 1, 1)\n  ('twice', 1, 1, 1)\n  ('world', '*', 1, 1)\n  ('world', 1, 1, 1)"
+   },
+   "steps": [
+    {
+     "code": 0,
+     "err": "",
+     "out": ""
+    },
+    {
+     "code": 2,
+     "err": "Usage: sqlite-utils search [OPTIONS] PATH DBTABLE Q\nTry 'sqlite-utils search --help' for help.\n\nError: No such option '-d'.\n",
+     "out": ""
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "",
+     "err": "",
+     "code": 0
+    },
+    {
+     "out": "",
+     "err": "Usage: sqlite-utils search [OPTIONS] PATH DBTABLE Q\nTry 'sqlite-utils search --help' for help.\n\nError: No such option: -d\n",
+     "code": 2
+    }
+   ],
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 'docs', 'docs', 'CREATE TABLE docs (id INTEGER PRIMARY KEY, title TEXT, body TEXT, rank_hint INTEGER)')\nmaster: ('table', 'docs_fts', 'docs_fts', 'CREATE VIRTUAL TABLE [docs_fts] USING FTS4 (\\n    [title], [body],\\n    content=[docs]\\n)')\nmaster: ('table', 'docs_fts_segments', 'docs_fts_segments', \"CREATE TABLE 'docs_fts_segments'(blockid INTEGER PRIMARY KEY, block BLOB)\")\nmaster: ('table', 'docs_fts_segdir', 'docs_fts_segdir', \"CREATE TABLE 'docs_fts_segdir'(level INTEGER,idx INTEGER,start_block INTEGER,leaves_end_block INTEGER,end_block INTEGER,root BLOB,PRIMARY KEY(level, idx))\")\nmaster: ('index', 'sqlite_autoindex_docs_fts_segdir_1', 'docs_fts_segdir', None)\nmaster: ('table', 'docs_fts_docsize', 'docs_fts_docsize', \"CREATE TABLE 'docs_fts_docsize'(docid INTEGER PRIMARY KEY, size BLOB)\")\nmaster: ('table', 'docs_fts_stat', 'docs_fts_stat', \"CREATE TABLE 'docs_fts_stat'(id INTEGER PRIMARY KEY, value BLOB)\")\ntable docs: ['id', 'title', 'body', 'rank_hint']\n  (1, 1, 'Dogs and cats', 'The quick brown fox jumps over the lazy dog', 3)\n  (2, 2, 'Cats', 'Cats are not dogs; cats purr', 1)\n  (3, 3, 'Running', 'Runners run and ran running races', 2)\n  (4, 4, 'Café society', 'Résumé of a café owner', 5)\n  (5, 5, 'Empty', '', 0)\n  (6, 6, 'Quotes', 'He said \"hello world\" twice: hello hello', 4)\n  (7, 7, None, 'null title dog', 9)\ntable docs_fts_docsize: ['docid', 'size']\n  (1, 1, b'\\x03\\t')\n  (2, 2, b'\\x01\\x06')\n  (3, 3, b'\\x01\\x06')\n  (4, 4, b'\\x02\\x05')\n  (5, 5, b'\\x01\\x00')\n  (6, 6, b'\\x01\\x07')\n  (7, 7, b'\\x00\\x03')\ntable docs_fts_stat: ['id', 'value']\n  (0, 0, b'\\x07\\t$\\xe7\\x01')\nindex docs_fts:\n  ('a', '*', 1, 1)\n  ('a', 1, 1, 1)\n  ('and', '*', 2, 2)\n  ('and', 0, 1, 1)\n  ('and', 1, 1, 1)\n  ('are', '*', 1, 1)\n  ('are', 1, 1, 1)\n  ('brown', '*', 1, 1)\n  ('brown', 1, 1, 1)\n  ('café', '*', 1, 2)\n  ('café', 0, 1, 1)\n  ('café', 1, 1, 1)\n  ('cats', '*', 2, 4)\n  ('cats', 0, 2, 2)\n  ('cats', 1, 1, 2)\n  ('dog', '*', 2, 2)\n  ('dog', 1, 2, 2)\n  ('dogs', '*', 2, 2)\n  ('dogs', 0, 1, 1)\n  ('dogs', 1, 1, 1)\n  ('empty', '*', 1, 1)\n  ('empty', 0, 1, 1)\n  ('fox', '*', 1, 1)\n  ('fox', 1, 1, 1)\n  ('he', '*', 1, 1)\n  ('he', 1, 1, 1)\n  ('hello', '*', 1, 3)\n  ('hello', 1, 1, 3)\n  ('jumps', '*', 1, 1)\n  ('jumps', 1, 1, 1)\n  ('lazy', '*', 1, 1)\n  ('lazy', 1, 1, 1)\n  ('not', '*', 1, 1)\n  ('not', 1, 1, 1)\n  ('null', '*', 1, 1)\n  ('null', 1, 1, 1)\n  ('of', '*', 1, 1)\n  ('of', 1, 1, 1)\n  ('over', '*', 1, 1)\n  ('over', 1, 1, 1)\n  ('owner', '*', 1, 1)\n  ('owner', 1, 1, 1)\n  ('purr', '*', 1, 1)\n  ('purr', 1, 1, 1)\n  ('quick', '*', 1, 1)\n  ('quick', 1, 1, 1)\n  ('quotes', '*', 1, 1)\n  ('quotes', 0, 1, 1)\n  ('races', '*', 1, 1)\n  ('races', 1, 1, 1)\n  ('ran', '*', 1, 1)\n  ('ran', 1, 1, 1)\n  ('run', '*', 1, 1)\n  ('run', 1, 1, 1)\n  ('runners', '*', 1, 1)\n  ('runners', 1, 1, 1)\n  ('running', '*', 1, 2)\n  ('running', 0, 1, 1)\n  ('running', 1, 1, 1)\n  ('résumé', '*', 1, 1)\n  ('résumé', 1, 1, 1)\n  ('said', '*', 1, 1)\n  ('said', 1, 1, 1)\n  ('society', '*', 1, 1)\n  ('society', 0, 1, 1)\n  ('the', '*', 1, 2)\n  ('the', 1, 1, 2)\n  ('title', '*', 1, 1)\n  ('title', 1, 1, 1)\n  ('twice', '*', 1, 1)\n  ('twice', 1, 1, 1)\n  ('world', '*', 1, 1)\n  ('world', 1, 1, 1)"
+   }
+  }
+ },
+ "introspection": {
+  "case": "introspection/0065",
+  "argv": [
+   [
+    "tables",
+    "data.db",
+    "--columns",
+    "--tsv"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 'authors', 'authors', 'CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT, country_id INTEGER)')\nmaster: ('table', 'countries', 'countries', 'CREATE TABLE countries (id INTEGER PRIMARY KEY, name TEXT)')\nmaster: ('table', 'books', 'books', 'CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT, author_id INTEGER, country TEXT, price FLOAT)')\nmaster: ('view', 'cheap', 'cheap', 'CREATE VIEW cheap AS SELECT * FROM books WHERE price < 10')\nmaster: ('view', 'odd view', 'odd view', 'CREATE VIEW [odd view] AS SELECT 1 AS one')\nmaster: ('index', 'idx_books_title', 'books', 'CREATE INDEX idx_books_title ON books (title)')\nmaster: ('index', 'idx_books_ta', 'books', 'CREATE UNIQUE INDEX idx_books_ta ON books (title, author_id DESC)')\nmaster: ('trigger', 'books_ins', 'books', 'CREATE TRIGGER books_ins AFTER INSERT ON books BEGIN UPDATE authors SET name = name WHERE id = new.author_id; END')\nmaster: ('table', 'seq', 'seq', 'CREATE TABLE seq (id INTEGER PRIMARY KEY AUTOINCREMENT, v TEXT)')\nmaster: ('table', 'sqlite_sequence', 'sqlite_sequence', 'CREATE TABLE sqlite_sequence(name,seq)')\nmaster: ('table', \"weird ''name\", \"weird ''name\", 'CREATE TABLE [weird \\'\\'name] ([a b] TEXT, [c\"d] INTEGER)')\nmaster: ('table', 'blobs', 'blobs', 'CREATE TABLE blobs (b BLOB, f FLOAT)')\ntable authors: ['id', 'name', 'country_id']\n  (1, 1, 'Ann', 1)\n  (2, 2, 'Bob', 2)\n  (3, 3, 'Cy', None)\ntable countries: ['id', 'name']\n  (1, 1, 'UK')\n  (2, 2, 'France')\ntable books: ['id', 'title', 'author_id', 'country', 'price']\n  (1, 1, 'One', 1, 'UK', 9.99)\n  (2, 2, 'Two', 2, 'France', 12.5)\n  (3, 3, 'Three', 1, 'UK', None)\n  (4, 4, 'Four', None, None, 3.0)\ntable seq: ['id', 'v']\n  (1, 1, 'a')\n  (2, 2, 'b')\ntable sqlite_sequence: ['name', 'seq']\n  (1, 'seq', 2)\ntable weird ''name: ['a b', 'c\"d']\n  (1, 'x', 1)\ntable blobs: ['b', 'f']\n  (1, b'\\x00\\xff', 1e+16)\n  (2, None, 0.1)\n  (3, \"t'x\", 0.0)"
+   },
+   "steps": [
+    {
+     "code": 0,
+     "err": "",
+     "out": "table\tcolumns\r\nauthors\t['id', 'name', 'country_id']\r\ncountries\t['id', 'name']\r\nbooks\t['id', 'title', 'author_id', 'country', 'price']\r\nseq\t['id', 'v']\r\nsqlite_sequence\t['name', 'seq']\r\nweird ''name\t\"['a b', 'c\"\"d']\"\r\nblobs\t['b', 'f']\r\n"
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "table\tcolumns\r\nauthors\t\"id\nname\ncountry_id\"\r\ncountries\t\"id\nname\"\r\nbooks\t\"id\ntitle\nauthor_id\ncountry\nprice\"\r\nseq\t\"id\nv\"\r\nsqlite_sequence\t\"name\nseq\"\r\nweird ''name\t\"a b\nc\"\"d\"\r\nblobs\t\"b\nf\"\r\n",
+     "err": "",
+     "code": 0
+    }
+   ],
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 'authors', 'authors', 'CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT, country_id INTEGER)')\nmaster: ('table', 'countries', 'countries', 'CREATE TABLE countries (id INTEGER PRIMARY KEY, name TEXT)')\nmaster: ('table', 'books', 'books', 'CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT, author_id INTEGER, country TEXT, price FLOAT)')\nmaster: ('view', 'cheap', 'cheap', 'CREATE VIEW cheap AS SELECT * FROM books WHERE price < 10')\nmaster: ('view', 'odd view', 'odd view', 'CREATE VIEW [odd view] AS SELECT 1 AS one')\nmaster: ('index', 'idx_books_title', 'books', 'CREATE INDEX idx_books_title ON books (title)')\nmaster: ('index', 'idx_books_ta', 'books', 'CREATE UNIQUE INDEX idx_books_ta ON books (title, author_id DESC)')\nmaster: ('trigger', 'books_ins', 'books', 'CREATE TRIGGER books_ins AFTER INSERT ON books BEGIN UPDATE authors SET name = name WHERE id = new.author_id; END')\nmaster: ('table', 'seq', 'seq', 'CREATE TABLE seq (id INTEGER PRIMARY KEY AUTOINCREMENT, v TEXT)')\nmaster: ('table', 'sqlite_sequence', 'sqlite_sequence', 'CREATE TABLE sqlite_sequence(name,seq)')\nmaster: ('table', \"weird ''name\", \"weird ''name\", 'CREATE TABLE [weird \\'\\'name] ([a b] TEXT, [c\"d] INTEGER)')\nmaster: ('table', 'blobs', 'blobs', 'CREATE TABLE blobs (b BLOB, f FLOAT)')\ntable authors: ['id', 'name', 'country_id']\n  (1, 1, 'Ann', 1)\n  (2, 2, 'Bob', 2)\n  (3, 3, 'Cy', None)\ntable countries: ['id', 'name']\n  (1, 1, 'UK')\n  (2, 2, 'France')\ntable books: ['id', 'title', 'author_id', 'country', 'price']\n  (1, 1, 'One', 1, 'UK', 9.99)\n  (2, 2, 'Two', 2, 'France', 12.5)\n  (3, 3, 'Three', 1, 'UK', None)\n  (4, 4, 'Four', None, None, 3.0)\ntable seq: ['id', 'v']\n  (1, 1, 'a')\n  (2, 2, 'b')\ntable sqlite_sequence: ['name', 'seq']\n  (1, 'seq', 2)\ntable weird ''name: ['a b', 'c\"d']\n  (1, 'x', 1)\ntable blobs: ['b', 'f']\n  (1, b'\\x00\\xff', 1e+16)\n  (2, None, 0.1)\n  (3, \"t'x\", 0.0)"
+   }
+  }
+ },
+ "analyze_tables": {
+  "case": "analyze_tables/0012",
+  "argv": [
+   [
+    "analyze-tables",
+    "data.db",
+    "-c",
+    "nope",
+    "-c",
+    "zz",
+    "-c",
+    "nope"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE [t] ([id] INTEGER PRIMARY KEY, [v], [w])')\ntable t: ['id', 'v', 'w']\n  (0, 0, 2, 1)\n  (1, 1, 3, None)\n  (2, 2, 3, 2)\n  (3, 3, 1, 1)\n  (4, 4, 3, 2)\n  (5, 5, 1, 2)\n  (6, 6, 3, 1)\n  (7, 7, 2, None)\n  (8, 8, None, None)\n  (9, 9, 3, None)\n  (10, 10, None, 2)\n  (11, 11, 3, 2)\n  (12, 12, 2, 3)"
+   },
+   "steps": [
+    {
+     "code": 1,
+     "err": "Error: These columns were not found: nope, zz\n",
+     "out": ""
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "",
+     "err": "Error: These columns were not found: nope, nope, zz\n",
+     "code": 1
+    }
+   ],
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE [t] ([id] INTEGER PRIMARY KEY, [v], [w])')\ntable t: ['id', 'v', 'w']\n  (0, 0, 2, 1)\n  (1, 1, 3, None)\n  (2, 2, 3, 2)\n  (3, 3, 1, 1)\n  (4, 4, 3, 2)\n  (5, 5, 1, 2)\n  (6, 6, 3, 1)\n  (7, 7, 2, None)\n  (8, 8, None, None)\n  (9, 9, 3, None)\n  (10, 10, None, 2)\n  (11, 11, 3, 2)\n  (12, 12, 2, 3)"
+   }
+  }
+ },
+ "memory": {
+  "case": "memory/0105",
+  "argv": [
+   [
+    "memory",
+    "Data Set.dat",
+    "select * from [Data Set]",
+    "--arrays"
+   ]
+  ],
+  "expected": {
+   "dbs": {},
+   "steps": [
+    {
+     "code": 0,
+     "err": "",
+     "out": "[[\"\", \"1\", \"1__0\"],\n [\"with, comma\", \"12\\u001c\", \"1e5\"],\n [\"12\\u001c\", \"1e400\", \"cr\\ninside\"]]\n"
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "[[\"\", \"1\", \"1__0\"],\n [\"with, comma\", \"12\\u001c\", \"1e5\"],\n [\"12\\u001c\", \"1e400\", \"cr\\rinside\"]]\n",
+     "err": "",
+     "code": 0
+    }
+   ],
+   "dbs": {}
+  }
+ },
+ "bulk_files": {
+  "case": "bulk_files/0058",
+  "argv": [
+   [
+    "bulk",
+    "data.db",
+    "insert into t (id, name, score) values (:id, :name, :score)",
+    "-",
+    "--batch-size",
+    "2"
+   ]
+  ],
+  "expected": {
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT, score FLOAT)')\ntable t: ['id', 'name', 'score']\n  (1, 1, 'a', 1.0)\n  (2, 2, 'b', None)"
+   },
+   "steps": [
+    {
+     "code": 1,
+     "err": "Error: UNIQUE constraint failed: t.id\n",
+     "out": ""
+    }
+   ]
+  },
+  "actual": {
+   "steps": [
+    {
+     "out": "",
+     "err": "Error: UNIQUE constraint failed: t.id\n",
+     "code": 1
+    }
+   ],
+   "dbs": {
+    "data.db": "size-nonzero\njournal_mode: delete\nmaster: ('table', 't', 't', 'CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT, score FLOAT)')\ntable t: ['id', 'name', 'score']\n  (1, 1, 'a', 1.0)\n  (2, 2, 'b', None)\n  (7, 7, 'nan', 1234567.891)"
+   }
+  }
+ }
+}

@@ -1,0 +1,71 @@
+schema_version = "1.4"
+
+[task]
+name = "sharkdp/fd-clap3-to-clap4"
+version = "1.0.0"
+description = "Migrate the fd command-line parser from clap 3 (builder API) to clap 4 (derive API) while keeping fd's command-line behaviour identical"
+authors = [{ name = "Nitish Tiwari", email = "nitish.tiwari@ethara.ai" }]
+keywords = ["rust", "clap", "version-migration", "cli", "fd"]
+
+[metadata]
+uuid_v5 = "bc638524-e312-5c6f-830c-cef926f3a92f"
+category = "framework"
+repo = "https://github.com/sharkdp/fd"
+base_commit = "c6f9595a02750c4015df1781d313c80630608cfb"
+reference_commit = "13a47c3a2cc3742f0e3ebea4ea9212a1c6b6aa90"
+evaluation_version = "fd-clap3-to-clap4-rewardkit-1"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.anthropic.com", "api.openai.com"]
+# Read here, not from [metadata]: bundle.py takes it from the [verifier] table and
+# otherwise defaults to "frozen", which refuses a delivery that adds any file under
+# a test/ or tests/ directory - including cargo build output from vendored C deps
+# such as jemalloc-sys, whose tarball carries its own test/ tree.
+repository_test_policy = "migratable"
+
+[verifier.env]
+# PLACEHOLDER: judge credentials; set ANTHROPIC_API_KEY on the host running harbor.
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY}"
+# The rubric judge is an OpenAI-wire model (see tests/judge.toml). Declaring this
+# name is what makes the harness hand the grader a key for that wire; the value
+# here is never used - the judge relay's own key replaces it.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# Built from tests/Dockerfile (bundles the hidden tests, uv and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 6144
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.anthropic.com", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile (base commit + offline dependency cache).
+[environment]
+# Prebuilt task image, pinned by digest; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:e2263c511dc59e9729720ce80ada2cf9469c65344eb1c7ef80cd97bbe69dcce1"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 6144
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["target", "__pycache__", ".venv"]
+
+[[artifacts]]
+source = "/logs/agent"

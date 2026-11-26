@@ -1,0 +1,737 @@
+...........FF..........................................F................ [ 17%]
+...........F....FF....F..............................................F.. [ 35%]
+F............................................................F.......... [ 52%]
+..........F....................F..............................F......... [ 70%]
+........FFFF....F.F..................................................... [ 87%]
+.....................F............................                       [100%]
+=================================== FAILURES ===================================
+__________ test_another_scheme_is_not_a_credential_at_all[token abc] ___________
+
+client = <starlette.testclient.TestClient object at 0xffff92a42ba0>
+header = 'token abc'
+
+    @pytest.mark.parametrize('header', ['Bearer abc', 'Basic abc', 'token abc'])
+    def test_another_scheme_is_not_a_credential_at_all(client, header):
+        response = client.get('/api/user/me/', headers={'Authorization': header})
+        assert response.status_code == 401
+>       assert response.json() == {'detail': 'Giriş bilgileri verilmedi.'}
+E       AssertionError: assert {'detail': 'Geçersiz token.'} == {'detail': 'G...i verilmedi.'}
+E         
+E         Differing items:
+E         {'detail': 'Geçersiz token.'} != {'detail': 'Giriş bilgileri verilmedi.'}
+E         Use -v to get more diff
+
+core/tests/test_authentication.py:76: AssertionError
+_______________ test_the_session_cookie_never_identifies_anybody _______________
+
+client = <starlette.testclient.TestClient object at 0xffff920f3710>
+db = <sqlite3.Connection object at 0xffff92a5b4c0>
+
+    def test_the_session_cookie_never_identifies_anybody(client, db):
+        user = make_user(db, 'ali@example.com', 'ali')
+        make_token(db, user, TOKEN)
+        cookie = urllib.parse.quote(json.dumps({'token': TOKEN}))
+        response = client.get('/api/user/me/', cookies={'session': cookie})
+        assert response.status_code == 401
+>       assert response.json() == {'detail': 'Giriş bilgileri verilmedi.'}
+E       AssertionError: assert {'detail': 'Geçersiz token.'} == {'detail': 'G...i verilmedi.'}
+E         
+E         Differing items:
+E         {'detail': 'Geçersiz token.'} != {'detail': 'Giriş bilgileri verilmedi.'}
+E         Use -v to get more diff
+
+core/tests/test_authentication.py:85: AssertionError
+____________ test_an_accept_header_that_admits_json_selects_json[] _____________
+
+client = <starlette.testclient.TestClient object at 0xffff92049070>, accept = ''
+
+    @pytest.mark.parametrize('accept', ['*/*', 'application/json', '', 'application/*'])
+    def test_an_accept_header_that_admits_json_selects_json(client, accept):
+        response = client.get('/api/recipe/categories/1/', headers={'accept': accept})
+>       assert response.status_code == 200
+E       assert 406 == 200
+E        +  where 406 = <Response [406 Not Acceptable]>.status_code
+
+core/tests/test_negotiation.py:71: AssertionError
+_____________ test_an_empty_json_body_decodes_to_an_empty_mapping ______________
+
+client = <starlette.testclient.TestClient object at 0xffff92066fc0>
+
+    def test_an_empty_json_body_decodes_to_an_empty_mapping(client):
+        response = client.post('/api/user/create/', content=b'',
+                               headers={'content-type': 'application/json'})
+        assert response.status_code == 400
+>       assert response.json() == {'email': ['Bu alan zorunlu.'],
+                                   'password': ['Bu alan zorunlu.'],
+                                   'username': ['Bu alan zorunlu.']}
+E       AssertionError: assert {'email': ['B...an zorunlu.']} == {'email': ['B...an zorunlu.']}
+E         
+E         Omitting 2 identical items, use -vv to show
+E         Right contains 1 more item:
+E         {'username': ['Bu alan zorunlu.']}
+E         Use -v to get more diff
+
+core/tests/test_parsing.py:32: AssertionError
+____________ test_a_json_null_document_decodes_to_an_empty_mapping _____________
+
+client = <starlette.testclient.TestClient object at 0xffff920a0a10>
+
+    def test_a_json_null_document_decodes_to_an_empty_mapping(client):
+        response = client.post('/api/user/create/', content=b'null',
+                               headers={'content-type': 'application/json'})
+        assert response.status_code == 400
+>       assert list(response.json()) == ['email', 'password', 'username']
+E       AssertionError: assert ['email', 'password'] == ['email', 'pa...', 'username']
+E         
+E         Right contains one more item: 'username'
+E         Use -v to get more diff
+
+core/tests/test_parsing.py:51: AssertionError
+_______________ test_field_errors_keep_the_declared_field_order ________________
+
+client = <starlette.testclient.TestClient object at 0xffff920a3710>
+
+    def test_field_errors_keep_the_declared_field_order(client):
+        response = client.post('/api/user/create/', json={'name': 'Ali'})
+        assert response.status_code == 400
+>       assert list(response.json()) == ['email', 'password', 'username']
+E       AssertionError: assert ['email', 'password'] == ['email', 'pa...', 'username']
+E         
+E         Right contains one more item: 'username'
+E         Use -v to get more diff
+
+core/tests/test_parsing.py:57: AssertionError
+_______________ test_a_repeated_form_field_collapses_into_a_list _______________
+
+client = <starlette.testclient.TestClient object at 0xffff92194800>
+db = <sqlite3.Connection object at 0xffff92a5bb50>
+
+    def test_a_repeated_form_field_collapses_into_a_list(client, db):
+        response = client.post(
+            '/api/user/create/',
+            content=b'email=x%40example.com&email=y%40example.com&username=x'
+                    b'&password=secret123&confirm_password=secret123',
+            headers={'content-type': 'application/x-www-form-urlencoded'})
+>       assert response.status_code == 400
+E       assert 201 == 400
+E        +  where 201 = <Response [201 Created]>.status_code
+
+core/tests/test_parsing.py:98: AssertionError
+______________ test_an_absent_username_is_taken_from_the_address _______________
+
+client = <starlette.testclient.TestClient object at 0xffff9208caa0>
+db = <sqlite3.Connection object at 0xffff9211fd30>
+
+    def test_an_absent_username_is_taken_from_the_address(client, db):
+        response = client.post('/api/user/create/', json={
+            'email': 'posta@example.com', 'username': '', 'password': 'secret123',
+            'confirm_password': 'secret123'})
+>       assert response.status_code == 201
+E       assert 400 == 201
+E        +  where 400 = <Response [400 Bad Request]>.status_code
+
+core/tests/test_slug.py:42: AssertionError
+________________ test_an_absent_heading_falls_back_to_the_title ________________
+
+client = <starlette.testclient.TestClient object at 0xffff92156360>
+db = <sqlite3.Connection object at 0xffff92a59d50>
+
+    def test_an_absent_heading_falls_back_to_the_title(client, db):
+        owner = make_user(db, 'ali@example.com', 'ali')
+        key = make_token(db, owner, TOKEN)
+        response = client.post('/api/recipe/articles/', json={
+            'title': 'Yalin Baslik', 'categories': [5]}, headers=auth(key))
+>       assert response.status_code == 201
+E       assert 400 == 201
+E        +  where 400 = <Response [400 Bad Request]>.status_code
+
+core/tests/test_slug.py:75: AssertionError
+__________________ test_a_mapping_detail_renders_as_it_stands __________________
+
+client = <starlette.testclient.TestClient object at 0xffff920f3ce0>
+
+    def test_a_mapping_detail_renders_as_it_stands(client):
+        response = client.post('/api/user/create/', json={})
+        assert response.status_code == 400
+>       assert list(response.json()) == ['email', 'password', 'username']
+E       AssertionError: assert ['email', 'password'] == ['email', 'pa...', 'username']
+E         
+E         Right contains one more item: 'username'
+E         Use -v to get more diff
+
+core/tests/test_wire.py:113: AssertionError
+________ test_a_new_article_is_owned_by_the_caller_and_starts_inactive _________
+
+client = <starlette.testclient.TestClient object at 0xffff92108950>
+db = <sqlite3.Connection object at 0xffff9211da80>
+
+    def test_a_new_article_is_owned_by_the_caller_and_starts_inactive(client, db):
+        _owner(db)
+        response = client.post('/api/recipe/articles/',
+                               json={'title': 'Yeni', 'categories': [5]},
+                               headers=auth(TOKEN))
+>       assert response.status_code == 201
+E       assert 400 == 201
+E        +  where 400 = <Response [400 Bad Request]>.status_code
+
+recipe/tests/test_articles_api.py:119: AssertionError
+_______________________ test_staff_may_create_a_category _______________________
+
+client = <starlette.testclient.TestClient object at 0xffff91f1b5f0>
+db = <sqlite3.Connection object at 0xffff933a15d0>
+
+    def test_staff_may_create_a_category(client, db):
+        staff = make_user(db, 'staff@example.com', 'staff', is_staff=True)
+        key = make_token(db, staff, STAFF)
+        response = client.post('/api/recipe/categories/',
+                               json={'name': 'Yeni', 'title': 'Yeni Baslik',
+                                     'short_name': 'yeni'}, headers=auth(key))
+>       assert response.status_code == 201
+E       assert 400 == 201
+E        +  where 400 = <Response [400 Bad Request]>.status_code
+
+recipe/tests/test_category_api.py:96: AssertionError
+___________________ test_a_new_message_is_sent_by_the_caller ___________________
+
+client = <starlette.testclient.TestClient object at 0xffff91fa1f10>
+db = <sqlite3.Connection object at 0xffff933a23e0>
+
+    def test_a_new_message_is_sent_by_the_caller(client, db):
+        ali, bob = _two(db)
+        response = client.post('/api/recipe/messages/', json={
+            'subject': 'selam', 'content': 'govde', 'ip': '1.1.1.1', 'user': bob},
+            headers=auth(ALI))
+        assert response.status_code == 201
+>       assert response.json()['sender'] == ali
+E       assert None == 1
+
+recipe/tests/test_message_api.py:114: AssertionError
+_________________ test_a_valid_code_activates_the_account_once _________________
+
+client = <starlette.testclient.TestClient object at 0xffff920f3890>
+db = <sqlite3.Connection object at 0xffff920475b0>
+
+    def test_a_valid_code_activates_the_account_once(client, db):
+        user = make_user(db, 'bekleyen@example.com', 'bekleyen', is_active=False)
+        make_activation(db, user, CODE)
+        response = client.get('/api/user/activate/%s/' % CODE)
+>       assert response.status_code == 200
+E       assert 404 == 200
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+user/tests/test_activation_api.py:15: AssertionError
+___________________ test_the_same_code_cannot_be_used_twice ____________________
+
+client = <starlette.testclient.TestClient object at 0xffff91f3c0e0>
+db = <sqlite3.Connection object at 0xffff92aa7f10>
+
+    def test_the_same_code_cannot_be_used_twice(client, db):
+        user = make_user(db, 'bekleyen@example.com', 'bekleyen', is_active=False)
+        make_activation(db, user, CODE)
+>       assert client.get('/api/user/activate/%s/' % CODE).status_code == 200
+E       AssertionError: assert 404 == 200
+E        +  where 404 = <Response [404 Not Found]>.status_code
+E        +    where <Response [404 Not Found]> = get(('/api/user/activate/%s/' % '0123456789abcdef0123456789abcdef'))
+E        +      where get = <starlette.testclient.TestClient object at 0xffff91f3c0e0>.get
+
+user/tests/test_activation_api.py:25: AssertionError
+_________________ test_a_code_that_was_never_issued_is_refused _________________
+
+client = <starlette.testclient.TestClient object at 0xffff91f9a240>
+db = <sqlite3.Connection object at 0xffff9211c4f0>
+
+    def test_a_code_that_was_never_issued_is_refused(client, db):
+        response = client.get('/api/user/activate/%s/' % OTHER_CODE)
+>       assert response.status_code == 400
+E       assert 404 == 400
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+user/tests/test_activation_api.py:33: AssertionError
+_________ test_an_expired_code_is_refused_without_touching_the_account _________
+
+client = <starlette.testclient.TestClient object at 0xffff91e3d910>
+db = <sqlite3.Connection object at 0xffff9211fb50>
+
+    def test_an_expired_code_is_refused_without_touching_the_account(client, db):
+        user = make_user(db, 'suresi@example.com', 'suresi', is_active=False)
+        make_activation(db, user, CODE, expires_at='2020-01-01 00:00:00')
+        response = client.get('/api/user/activate/%s/' % CODE)
+>       assert response.status_code == 400
+E       assert 404 == 400
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+user/tests/test_activation_api.py:41: AssertionError
+_______________ test_a_used_code_is_invisible_even_before_expiry _______________
+
+client = <starlette.testclient.TestClient object at 0xffff91e4de80>
+db = <sqlite3.Connection object at 0xffff933a15d0>
+
+    def test_a_used_code_is_invisible_even_before_expiry(client, db):
+        user = make_user(db, 'bekleyen@example.com', 'bekleyen', is_active=False)
+        make_activation(db, user, CODE, is_used=True)
+        response = client.get('/api/user/activate/%s/' % CODE)
+>       assert response.status_code == 400
+E       assert 404 == 400
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+user/tests/test_activation_api.py:62: AssertionError
+_________________ test_re_activation_retires_the_previous_code _________________
+
+client = <starlette.testclient.TestClient object at 0xffff91e4cce0>
+db = <sqlite3.Connection object at 0xffff933a16c0>
+
+    def test_re_activation_retires_the_previous_code(client, db):
+        user = make_user(db, 'bekleyen@example.com', 'bekleyen', is_active=False)
+        make_activation(db, user, CODE)
+        client.post('/api/user/resend-activation/',
+                    json={'email': 'bekleyen@example.com'})
+        used = db.execute('SELECT is_used FROM core_activationcode WHERE code = ?',
+                          (CODE,)).fetchone()[0]
+        assert used == 1
+>       assert client.get('/api/user/activate/%s/' % CODE).status_code == 400
+E       AssertionError: assert 404 == 400
+E        +  where 404 = <Response [404 Not Found]>.status_code
+E        +    where <Response [404 Not Found]> = get(('/api/user/activate/%s/' % '0123456789abcdef0123456789abcdef'))
+E        +      where get = <starlette.testclient.TestClient object at 0xffff91e4cce0>.get
+
+user/tests/test_activation_api.py:88: AssertionError
+____________________ test_the_recorder_is_a_post_only_route ____________________
+
+client = <starlette.testclient.TestClient object at 0xffff91e4e060>
+db = <sqlite3.Connection object at 0xffff933a23e0>
+
+    def test_the_recorder_is_a_post_only_route(client, db):
+        response = client.get(TRACK)
+>       assert response.status_code == 405
+E       assert 403 == 405
+E        +  where 403 = <Response [403 Forbidden]>.status_code
+
+user/admin/tests/test_page_visit_api.py:149: AssertionError
+=============================== warnings summary ===============================
+core/tests/test_authentication.py::test_a_token_first_route_answers_401_and_advertises_the_scheme[/api/recipe/messages/]
+  /tmp/migration-verifier-criufi4e/venv/lib/python3.12/site-packages/starlette/testclient.py:51: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+core/tests/test_authentication.py::test_the_session_cookie_never_identifies_anybody
+core/tests/test_authentication.py::test_a_session_cookie_holding_a_non_string_token_is_reported
+core/tests/test_authentication.py::test_an_unreadable_session_cookie_leaves_the_caller_anonymous[not-json]
+core/tests/test_authentication.py::test_an_unreadable_session_cookie_leaves_the_caller_anonymous[%7B%7D]
+core/tests/test_authentication.py::test_an_unreadable_session_cookie_leaves_the_caller_anonymous[%7B%22a%22%3A1%7D]
+core/tests/test_authentication.py::test_the_token_header_wins_over_the_cookie
+  /tmp/migration-verifier-criufi4e/venv/lib/python3.12/site-packages/starlette/testclient.py:451: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.
+    return super().request(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED core/tests/test_authentication.py::test_a_token_first_route_answers_401_and_advertises_the_scheme[/api/recipe/messages/]
+PASSED core/tests/test_authentication.py::test_a_token_first_route_answers_401_and_advertises_the_scheme[/api/user/me/]
+PASSED core/tests/test_authentication.py::test_a_cookie_first_route_answers_403_and_advertises_nothing[/api/user/admin/users/]
+PASSED core/tests/test_authentication.py::test_a_cookie_first_route_answers_403_and_advertises_nothing[/api/user/admin/page-visits/]
+PASSED core/tests/test_authentication.py::test_a_valid_token_identifies_the_caller
+PASSED core/tests/test_authentication.py::test_an_unknown_token_is_refused
+PASSED core/tests/test_authentication.py::test_a_token_belonging_to_an_inactive_account_is_refused
+PASSED core/tests/test_authentication.py::test_a_header_with_no_credential_is_refused
+PASSED core/tests/test_authentication.py::test_a_header_with_a_space_in_the_credential_is_refused
+PASSED core/tests/test_authentication.py::test_another_scheme_is_not_a_credential_at_all[Bearer abc]
+PASSED core/tests/test_authentication.py::test_another_scheme_is_not_a_credential_at_all[Basic abc]
+PASSED core/tests/test_authentication.py::test_a_session_cookie_holding_a_non_string_token_is_reported
+PASSED core/tests/test_authentication.py::test_an_unreadable_session_cookie_leaves_the_caller_anonymous[not-json]
+PASSED core/tests/test_authentication.py::test_an_unreadable_session_cookie_leaves_the_caller_anonymous[%7B%7D]
+PASSED core/tests/test_authentication.py::test_an_unreadable_session_cookie_leaves_the_caller_anonymous[%7B%22a%22%3A1%7D]
+PASSED core/tests/test_authentication.py::test_the_token_header_wins_over_the_cookie
+PASSED core/tests/test_authentication.py::test_an_identified_caller_without_the_staff_flag_is_forbidden
+PASSED core/tests/test_authentication.py::test_an_identified_caller_gets_405_where_anonymous_got_401
+PASSED core/tests/test_middleware.py::test_a_missing_trailing_slash_redirects_permanently[/api/recipe/categories-/api/recipe/categories/]
+PASSED core/tests/test_middleware.py::test_a_missing_trailing_slash_redirects_permanently[/api/recipe/articles-/api/recipe/articles/]
+PASSED core/tests/test_middleware.py::test_a_missing_trailing_slash_redirects_permanently[/api/user/me-/api/user/me/]
+PASSED core/tests/test_middleware.py::test_a_missing_trailing_slash_redirects_permanently[/api/user/admin/users-/api/user/admin/users/]
+PASSED core/tests/test_middleware.py::test_the_redirect_keeps_the_query_string
+PASSED core/tests/test_middleware.py::test_the_redirect_leaves_the_inner_layers_unrun
+PASSED core/tests/test_middleware.py::test_a_host_outside_the_allowed_list_is_refused_as_html
+PASSED core/tests/test_middleware.py::test_an_allowed_host_reaches_the_routes[localhost]
+PASSED core/tests/test_middleware.py::test_an_allowed_host_reaches_the_routes[127.0.0.1]
+PASSED core/tests/test_middleware.py::test_an_allowed_host_reaches_the_routes[testserver]
+PASSED core/tests/test_middleware.py::test_an_allowed_host_reaches_the_routes[testserver:8000]
+PASSED core/tests/test_middleware.py::test_an_unrouted_path_renders_the_technical_not_found_page
+PASSED core/tests/test_middleware.py::test_the_double_slash_root_is_not_found
+PASSED core/tests/test_middleware.py::test_nothing_is_served_under_the_admin_prefix
+PASSED core/tests/test_middleware.py::test_a_route_that_raises_renders_the_500_page_without_allow
+PASSED core/tests/test_middleware.py::test_the_browsable_page_adds_cookie_to_vary_after_the_language
+PASSED core/tests/test_negotiation.py::test_the_default_renderer_is_json
+PASSED core/tests/test_negotiation.py::test_the_browsable_page_is_served_for_the_api_format
+PASSED core/tests/test_negotiation.py::test_an_unknown_format_is_not_found[nope]
+PASSED core/tests/test_negotiation.py::test_an_unknown_format_is_not_found[JSON]
+PASSED core/tests/test_negotiation.py::test_an_unknown_format_is_not_found[API]
+PASSED core/tests/test_negotiation.py::test_an_unknown_format_is_not_found[xml]
+PASSED core/tests/test_negotiation.py::test_an_unknown_format_is_not_found[html]
+PASSED core/tests/test_negotiation.py::test_an_empty_format_value_is_ignored
+PASSED core/tests/test_negotiation.py::test_the_last_repeat_of_the_format_parameter_wins
+PASSED core/tests/test_negotiation.py::test_an_unknown_format_is_answered_before_the_caller_is_identified
+PASSED core/tests/test_negotiation.py::test_a_format_suffix_selects_the_renderer[/api/recipe/categories/1.json-application/json]
+PASSED core/tests/test_negotiation.py::test_a_format_suffix_selects_the_renderer[/api/recipe/categories/1.json/-application/json]
+PASSED core/tests/test_negotiation.py::test_a_format_suffix_selects_the_renderer[/api/recipe/categories/1.api-text/html; charset=utf-8]
+PASSED core/tests/test_negotiation.py::test_a_suffix_that_does_not_split_misses_the_route[/api/recipe/categories/1.JSON/]
+PASSED core/tests/test_negotiation.py::test_a_suffix_that_does_not_split_misses_the_route[/api/recipe/categories/1./]
+PASSED core/tests/test_negotiation.py::test_a_suffix_that_does_not_split_misses_the_route[/api/recipe/categories/1.json.api/]
+PASSED core/tests/test_negotiation.py::test_a_suffix_outranks_the_query_parameter
+PASSED core/tests/test_negotiation.py::test_an_accept_header_that_admits_json_selects_json[*/*]
+PASSED core/tests/test_negotiation.py::test_an_accept_header_that_admits_json_selects_json[application/json]
+PASSED core/tests/test_negotiation.py::test_an_accept_header_that_admits_json_selects_json[application/*]
+PASSED core/tests/test_negotiation.py::test_text_html_in_accept_selects_the_browsable_page
+PASSED core/tests/test_negotiation.py::test_an_accept_header_no_renderer_can_satisfy_is_not_acceptable[application/xml]
+PASSED core/tests/test_negotiation.py::test_an_accept_header_no_renderer_can_satisfy_is_not_acceptable[image/png]
+PASSED core/tests/test_negotiation.py::test_an_accept_header_no_renderer_can_satisfy_is_not_acceptable[application/pdf]
+PASSED core/tests/test_negotiation.py::test_suffixes_exist_only_under_the_two_prefixes
+PASSED core/tests/test_negotiation.py::test_a_collection_also_carries_a_suffix
+PASSED core/tests/test_pagination.py::test_the_envelope_key_order_is_fixed
+PASSED core/tests/test_pagination.py::test_a_single_page_has_no_links
+PASSED core/tests/test_pagination.py::test_the_page_holds_at_most_twenty_seven_rows
+PASSED core/tests/test_pagination.py::test_the_second_page_carries_the_rest
+PASSED core/tests/test_pagination.py::test_the_last_page_is_selectable_by_name
+PASSED core/tests/test_pagination.py::test_an_empty_page_parameter_selects_the_first_page
+PASSED core/tests/test_pagination.py::test_a_page_outside_the_range_is_not_found[0]
+PASSED core/tests/test_pagination.py::test_a_page_outside_the_range_is_not_found[3]
+PASSED core/tests/test_pagination.py::test_a_page_outside_the_range_is_not_found[99]
+PASSED core/tests/test_pagination.py::test_a_page_outside_the_range_is_not_found[abc]
+PASSED core/tests/test_pagination.py::test_a_page_outside_the_range_is_not_found[-1]
+PASSED core/tests/test_pagination.py::test_the_first_page_link_is_the_previous_link_with_the_page_removed
+PASSED core/tests/test_pagination.py::test_the_last_page_link_renumbers_the_next_link
+PASSED core/tests/test_pagination.py::test_another_query_parameter_survives_in_the_links
+PASSED core/tests/test_pagination.py::test_stripping_the_page_parameter_takes_the_question_mark_with_it
+PASSED core/tests/test_pagination.py::test_an_empty_collection_still_reports_one_page
+PASSED core/tests/test_parsing.py::test_an_unsupported_media_type_is_refused_by_naming_it[text/plain]
+PASSED core/tests/test_parsing.py::test_an_unsupported_media_type_is_refused_by_naming_it[application/xml]
+PASSED core/tests/test_parsing.py::test_an_unsupported_media_type_is_refused_by_naming_it[application/octet-stream]
+PASSED core/tests/test_parsing.py::test_malformed_json_carries_the_decoders_own_message
+PASSED core/tests/test_parsing.py::test_a_non_object_document_is_a_non_field_error_naming_its_type[payload0-list]
+PASSED core/tests/test_parsing.py::test_a_non_object_document_is_a_non_field_error_naming_its_type[metin-str]
+PASSED core/tests/test_parsing.py::test_a_non_object_document_is_a_non_field_error_naming_its_type[7-int]
+PASSED core/tests/test_parsing.py::test_a_non_object_document_is_a_non_field_error_naming_its_type[True-bool]
+PASSED core/tests/test_parsing.py::test_an_explicit_null_on_a_field_that_is_not_nullable_is_rejected
+PASSED core/tests/test_parsing.py::test_every_offending_field_is_reported_in_one_pass
+PASSED core/tests/test_parsing.py::test_a_null_write_never_reaches_the_database
+PASSED core/tests/test_parsing.py::test_an_undeclared_body_is_read_as_a_form
+PASSED core/tests/test_parsing.py::test_an_invalid_email_is_reported_with_the_framework_wording
+PASSED core/tests/test_parsing.py::test_a_short_password_names_its_minimum
+PASSED core/tests/test_parsing.py::test_a_unique_violation_has_its_own_body
+PASSED core/tests/test_schema.py::test_every_expected_table_exists
+PASSED core/tests/test_schema.py::test_each_table_has_exactly_the_expected_columns[authtoken_token]
+PASSED core/tests/test_schema.py::test_each_table_has_exactly_the_expected_columns[core_activationcode]
+PASSED core/tests/test_schema.py::test_each_table_has_exactly_the_expected_columns[core_article]
+PASSED core/tests/test_schema.py::test_each_table_has_exactly_the_expected_columns[core_category]
+PASSED core/tests/test_schema.py::test_each_table_has_exactly_the_expected_columns[core_comment]
+PASSED core/tests/test_schema.py::test_each_table_has_exactly_the_expected_columns[core_message]
+PASSED core/tests/test_schema.py::test_each_table_has_exactly_the_expected_columns[core_slider]
+PASSED core/tests/test_schema.py::test_each_table_has_exactly_the_expected_columns[core_user]
+PASSED core/tests/test_schema.py::test_each_table_has_exactly_the_expected_columns[django_content_type]
+PASSED core/tests/test_schema.py::test_the_page_visit_table_has_no_session_id_or_extra_data_column
+PASSED core/tests/test_schema.py::test_the_frozen_content_type_numbering_is_reproduced
+PASSED core/tests/test_schema.py::test_a_comment_points_at_content_type_ten_or_eleven
+PASSED core/tests/test_schema.py::test_the_seventeen_default_categories_are_schema
+PASSED core/tests/test_schema.py::test_the_seeded_categories_have_the_published_names_and_parents
+PASSED core/tests/test_schema.py::test_the_seeded_categories_carry_no_sort_value
+PASSED core/tests/test_schema.py::test_the_foreign_keys_point_where_they_did[core_comment-content_type_id-django_content_type]
+PASSED core/tests/test_schema.py::test_the_foreign_keys_point_where_they_did[core_article-user_id-core_user]
+PASSED core/tests/test_schema.py::test_the_foreign_keys_point_where_they_did[core_article_categories-article_id-core_article]
+PASSED core/tests/test_schema.py::test_the_foreign_keys_point_where_they_did[core_article_categories-category_id-core_category]
+PASSED core/tests/test_schema.py::test_the_foreign_keys_point_where_they_did[authtoken_token-user_id-core_user]
+PASSED core/tests/test_schema.py::test_the_foreign_keys_point_where_they_did[core_activationcode-user_id-core_user]
+PASSED core/tests/test_schema.py::test_the_foreign_keys_point_where_they_did[core_category-parent_category_id-core_category]
+PASSED core/tests/test_schema.py::test_no_table_from_the_retired_framework_survives
+PASSED core/tests/test_security.py::test_a_hash_written_by_the_old_stack_still_authenticates
+PASSED core/tests/test_security.py::test_the_wrong_password_against_a_stored_hash_is_refused
+PASSED core/tests/test_security.py::test_a_hash_at_a_stale_iteration_count_still_authenticates
+PASSED core/tests/test_security.py::test_an_issued_token_is_forty_lower_case_hex_characters
+PASSED core/tests/test_security.py::test_the_same_account_keeps_one_token
+PASSED core/tests/test_security.py::test_an_inactive_account_cannot_obtain_a_token
+PASSED core/tests/test_security.py::test_a_newly_created_account_stores_a_pbkdf2_sha256_hash
+PASSED core/tests/test_security.py::test_a_stored_password_is_never_published
+PASSED core/tests/test_security.py::test_the_account_document_withholds_these_columns[id]
+PASSED core/tests/test_security.py::test_the_account_document_withholds_these_columns[last_login]
+PASSED core/tests/test_security.py::test_the_account_document_withholds_these_columns[created_at]
+PASSED core/tests/test_security.py::test_the_account_document_withholds_these_columns[updated_at]
+PASSED core/tests/test_security.py::test_the_account_document_withholds_these_columns[is_ban]
+PASSED core/tests/test_security.py::test_the_account_document_withholds_these_columns[is_delete]
+PASSED core/tests/test_security.py::test_the_account_document_withholds_these_columns[is_superuser]
+PASSED core/tests/test_security.py::test_the_account_document_publishes_exactly_these_keys_in_order
+PASSED core/tests/test_slug.py::test_a_new_account_takes_the_plain_slug
+PASSED core/tests/test_slug.py::test_writing_an_account_again_moves_its_slug_forward
+PASSED core/tests/test_slug.py::test_the_dotless_turkish_i_is_folded_before_slugging
+PASSED core/tests/test_slug.py::test_writing_an_article_again_moves_its_slug_forward
+PASSED core/tests/test_slug.py::test_a_new_article_slugs_from_its_heading
+PASSED core/tests/test_slug.py::test_writing_a_category_again_moves_its_slug_forward
+PASSED core/tests/test_slug.py::test_the_walk_skips_a_suffix_that_is_already_taken
+PASSED core/tests/test_slug.py::test_the_stored_row_carries_the_walked_slug
+PASSED core/tests/test_validators.py::test_the_minimum_length_validator_accepts_eight_or_more[abcdefgh]
+PASSED core/tests/test_validators.py::test_the_minimum_length_validator_accepts_eight_or_more[uzun-bir-parola]
+PASSED core/tests/test_validators.py::test_the_minimum_length_validator_accepts_eight_or_more[12345678x]
+PASSED core/tests/test_validators.py::test_the_minimum_length_validator_rejects_fewer_than_eight[]
+PASSED core/tests/test_validators.py::test_the_minimum_length_validator_rejects_fewer_than_eight[a]
+PASSED core/tests/test_validators.py::test_the_minimum_length_validator_rejects_fewer_than_eight[abc]
+PASSED core/tests/test_validators.py::test_the_minimum_length_validator_rejects_fewer_than_eight[abcdefg]
+PASSED core/tests/test_validators.py::test_the_minimum_length_default_is_eight
+PASSED core/tests/test_validators.py::test_a_configured_minimum_length_is_honoured
+PASSED core/tests/test_validators.py::test_the_common_password_validator_rejects_a_listed_password[password]
+PASSED core/tests/test_validators.py::test_the_common_password_validator_rejects_a_listed_password[PASSWORD]
+PASSED core/tests/test_validators.py::test_the_common_password_validator_rejects_a_listed_password[123456]
+PASSED core/tests/test_validators.py::test_the_common_password_validator_rejects_a_listed_password[qwerty]
+PASSED core/tests/test_validators.py::test_the_common_password_validator_rejects_a_listed_password[letmein]
+PASSED core/tests/test_validators.py::test_the_common_password_validator_rejects_a_listed_password[iloveyou]
+PASSED core/tests/test_validators.py::test_the_common_password_validator_accepts_an_unlisted_password[xylophone-quartz]
+PASSED core/tests/test_validators.py::test_the_common_password_validator_accepts_an_unlisted_password[bergamot42]
+PASSED core/tests/test_validators.py::test_the_numeric_password_validator_rejects_digits_only[12345678]
+PASSED core/tests/test_validators.py::test_the_numeric_password_validator_rejects_digits_only[0]
+PASSED core/tests/test_validators.py::test_the_numeric_password_validator_rejects_digits_only[99999999999]
+PASSED core/tests/test_validators.py::test_the_numeric_password_validator_accepts_anything_else[1234567a]
+PASSED core/tests/test_validators.py::test_the_numeric_password_validator_accepts_anything_else[a1]
+PASSED core/tests/test_validators.py::test_the_numeric_password_validator_accepts_anything_else[]
+PASSED core/tests/test_validators.py::test_the_similarity_validator_does_nothing_without_an_account
+PASSED core/tests/test_validators.py::test_the_similarity_validator_rejects_a_password_like_the_address
+PASSED core/tests/test_validators.py::test_the_similarity_validator_accepts_an_unrelated_password
+PASSED core/tests/test_validators.py::test_nothing_in_the_request_path_runs_the_validators
+PASSED core/tests/test_wire.py::test_json_bodies_are_compact_without_a_trailing_newline
+PASSED core/tests/test_wire.py::test_non_ascii_is_not_escaped
+PASSED core/tests/test_wire.py::test_the_json_content_type_carries_no_charset
+PASSED core/tests/test_wire.py::test_every_routed_response_carries_the_security_headers[/api/recipe/]
+PASSED core/tests/test_wire.py::test_every_routed_response_carries_the_security_headers[/api/recipe/categories/]
+PASSED core/tests/test_wire.py::test_every_routed_response_carries_the_security_headers[/api/recipe/categories/1/]
+PASSED core/tests/test_wire.py::test_every_routed_response_carries_the_security_headers[/api/user/admin/]
+PASSED core/tests/test_wire.py::test_a_routed_response_varies_on_accept_and_language
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/recipe/-GET, HEAD, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/user/admin/-GET, HEAD, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/recipe/categories/-GET, POST, HEAD, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/recipe/articles/-GET, POST, HEAD, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/recipe/sliders/-GET, POST, HEAD, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/recipe/comments/-GET, POST, HEAD, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/recipe/messages/-GET, POST, HEAD, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/recipe/categories/1/-GET, PUT, PATCH, HEAD, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/user/create/-POST, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/user/token/-POST, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/user/me/-GET, PUT, PATCH, HEAD, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/user/resend-activation/-POST, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/user/reset-password/-POST, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/user/admin/users/-GET]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/user/admin/page-visits/-GET, POST, HEAD, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/user/admin/page-visits/visitor_statistics/-GET, HEAD, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/user/admin/page-visits/referrer_analysis/-GET, HEAD, OPTIONS]
+PASSED core/tests/test_wire.py::test_the_advertised_verb_set_of_each_path[/api/user/admin/page-visits/track_page_visit/-POST, OPTIONS]
+PASSED core/tests/test_wire.py::test_allow_is_stamped_on_a_401
+PASSED core/tests/test_wire.py::test_allow_is_stamped_on_a_403
+PASSED core/tests/test_wire.py::test_allow_is_stamped_on_a_405
+PASSED core/tests/test_wire.py::test_a_scalar_detail_renders_under_the_detail_key
+PASSED core/tests/test_wire.py::test_a_204_has_neither_body_nor_content_type
+PASSED core/tests/test_wire.py::test_head_answers_the_get_status_with_an_empty_body
+PASSED core/tests/test_wire.py::test_credentials_are_resolved_before_the_method[GET-/api/recipe/messages/-401]
+PASSED core/tests/test_wire.py::test_credentials_are_resolved_before_the_method[POST-/api/recipe/articles/-401]
+PASSED core/tests/test_wire.py::test_credentials_are_resolved_before_the_method[OPTIONS-/api/recipe/categories/-401]
+PASSED core/tests/test_wire.py::test_credentials_are_resolved_before_the_method[PUT-/api/recipe/categories/-401]
+PASSED core/tests/test_wire.py::test_no_cross_origin_header_is_emitted
+PASSED core/tests/test_wire.py::test_a_405_body_names_the_method_that_was_refused
+PASSED recipe/tests/test_articles_api.py::test_an_empty_collection_is_a_not_found_carrying_the_bare_key
+PASSED recipe/tests/test_articles_api.py::test_a_collection_with_only_inactive_rows_is_also_a_not_found
+PASSED recipe/tests/test_articles_api.py::test_the_list_document_drops_the_body_and_the_comments
+PASSED recipe/tests/test_articles_api.py::test_the_detail_document_publishes_the_full_key_order
+PASSED recipe/tests/test_articles_api.py::test_the_collection_is_ordered_newest_key_first
+PASSED recipe/tests/test_articles_api.py::test_an_article_is_addressed_by_key_or_by_slug[id]
+PASSED recipe/tests/test_articles_api.py::test_an_article_is_addressed_by_key_or_by_slug[slug]
+PASSED recipe/tests/test_articles_api.py::test_a_missing_article_raises_instead_of_answering_not_found
+PASSED recipe/tests/test_articles_api.py::test_a_caller_who_is_not_the_owner_may_rewrite_an_article
+PASSED recipe/tests/test_articles_api.py::test_a_caller_who_is_not_the_owner_may_delete_an_article
+PASSED recipe/tests/test_articles_api.py::test_a_deleted_article_is_only_marked_and_stays_in_the_collection
+PASSED recipe/tests/test_articles_api.py::test_writing_an_article_needs_an_identity
+PASSED recipe/tests/test_articles_api.py::test_only_staff_may_raise_the_approval_flag
+PASSED recipe/tests/test_articles_api.py::test_approval_records_the_reviewer_and_clearing_it_forgets_them
+PASSED recipe/tests/test_articles_api.py::test_the_category_filter_narrows_the_collection
+PASSED recipe/tests/test_articles_api.py::test_an_anonymous_list_is_forced_to_active_rows
+PASSED recipe/tests/test_articles_api.py::test_the_owner_filter_lifts_the_active_restriction
+PASSED recipe/tests/test_articles_api.py::test_an_empty_owner_filter_keeps_the_active_restriction
+PASSED recipe/tests/test_articles_api.py::test_an_empty_owner_filter_from_an_anonymous_caller_raises
+PASSED recipe/tests/test_category_api.py::test_the_collection_reads_without_credentials
+PASSED recipe/tests/test_category_api.py::test_the_collection_is_ordered_on_the_joined_parent_chain
+PASSED recipe/tests/test_category_api.py::test_a_child_carries_its_parent_in_the_joined_name
+PASSED recipe/tests/test_category_api.py::test_the_document_publishes_the_children_under_categories
+PASSED recipe/tests/test_category_api.py::test_a_child_has_no_children_of_its_own
+PASSED recipe/tests/test_category_api.py::test_a_category_is_addressed_by_key_when_numeric_and_by_slug_otherwise[5]
+PASSED recipe/tests/test_category_api.py::test_a_category_is_addressed_by_key_when_numeric_and_by_slug_otherwise[python]
+PASSED recipe/tests/test_category_api.py::test_an_unknown_slug_raises_instead_of_answering_not_found
+PASSED recipe/tests/test_category_api.py::test_an_unknown_numeric_key_raises_too
+PASSED recipe/tests/test_category_api.py::test_the_search_narrows_on_the_name
+PASSED recipe/tests/test_category_api.py::test_the_search_is_case_insensitive
+PASSED recipe/tests/test_category_api.py::test_an_empty_search_is_an_active_filter_that_matches_everything
+PASSED recipe/tests/test_category_api.py::test_creating_a_category_needs_the_staff_flag
+PASSED recipe/tests/test_category_api.py::test_any_signed_in_caller_may_rewrite_a_category
+PASSED recipe/tests/test_category_api.py::test_an_anonymous_caller_may_not_rewrite_a_category
+PASSED recipe/tests/test_comment_api.py::test_an_empty_collection_is_an_empty_page_not_a_not_found
+PASSED recipe/tests/test_comment_api.py::test_the_document_publishes_the_full_key_order
+PASSED recipe/tests/test_comment_api.py::test_the_default_view_is_comments_on_articles
+PASSED recipe/tests/test_comment_api.py::test_the_comment_view_shows_replies
+PASSED recipe/tests/test_comment_api.py::test_a_parent_narrows_the_reply_view
+PASSED recipe/tests/test_comment_api.py::test_a_comment_carries_its_own_replies_nested
+PASSED recipe/tests/test_comment_api.py::test_a_comment_on_an_inactive_article_is_withheld
+PASSED recipe/tests/test_comment_api.py::test_an_inactive_or_deleted_comment_is_withheld[flags0]
+PASSED recipe/tests/test_comment_api.py::test_an_inactive_or_deleted_comment_is_withheld[flags1]
+PASSED recipe/tests/test_comment_api.py::test_the_collection_is_ordered_newest_key_first
+PASSED recipe/tests/test_comment_api.py::test_the_search_narrows_on_the_commenter_name
+PASSED recipe/tests/test_comment_api.py::test_anybody_may_write_a_comment
+PASSED recipe/tests/test_comment_api.py::test_a_signed_in_commenter_is_recorded
+PASSED recipe/tests/test_comment_api.py::test_reading_one_comment_needs_an_identity
+PASSED recipe/tests/test_comment_api.py::test_a_reply_is_not_reachable_through_the_detail_route
+PASSED recipe/tests/test_comment_api.py::test_only_the_author_may_rewrite_a_comment
+PASSED recipe/tests/test_comment_api.py::test_a_comment_with_no_author_can_never_be_owned
+PASSED recipe/tests/test_message_api.py::test_reading_the_collection_needs_an_identity
+PASSED recipe/tests/test_message_api.py::test_the_document_publishes_the_full_key_order
+PASSED recipe/tests/test_message_api.py::test_a_conversation_is_visible_to_both_parties
+PASSED recipe/tests/test_message_api.py::test_a_stranger_sees_none_of_it
+PASSED recipe/tests/test_message_api.py::test_the_outbox_filter_reports_what_the_caller_sent
+PASSED recipe/tests/test_message_api.py::test_the_inbox_filter_reports_what_the_caller_received
+PASSED recipe/tests/test_message_api.py::test_a_soft_deleted_message_is_invisible_to_everybody
+PASSED recipe/tests/test_message_api.py::test_a_sender_side_deletion_does_not_hide_the_message
+PASSED recipe/tests/test_message_api.py::test_the_collection_is_ordered_newest_key_first
+PASSED recipe/tests/test_message_api.py::test_the_search_narrows_on_the_subject
+PASSED recipe/tests/test_message_api.py::test_writing_a_message_needs_an_identity
+PASSED recipe/tests/test_message_api.py::test_a_message_outside_the_conversation_is_not_found
+PASSED recipe/tests/test_message_api.py::test_a_party_may_read_one_message
+PASSED recipe/tests/test_message_api.py::test_a_message_cannot_be_deleted_over_the_api
+PASSED recipe/tests/test_sliders_api.py::test_an_empty_collection_is_a_not_found_carrying_the_bare_key
+PASSED recipe/tests/test_sliders_api.py::test_the_document_publishes_the_full_key_order
+PASSED recipe/tests/test_sliders_api.py::test_the_collection_reads_without_credentials
+PASSED recipe/tests/test_sliders_api.py::test_the_collection_hides_inactive_and_deleted_rows
+PASSED recipe/tests/test_sliders_api.py::test_the_collection_is_ordered_newest_key_first
+PASSED recipe/tests/test_sliders_api.py::test_the_search_narrows_on_the_title
+PASSED recipe/tests/test_sliders_api.py::test_a_missing_slider_raises_instead_of_answering_not_found
+PASSED recipe/tests/test_sliders_api.py::test_a_slider_is_addressed_by_key_only
+PASSED recipe/tests/test_sliders_api.py::test_writing_a_slider_needs_an_identity
+PASSED recipe/tests/test_sliders_api.py::test_a_new_slider_is_owned_by_the_caller_and_starts_inactive
+PASSED recipe/tests/test_sliders_api.py::test_a_caller_who_is_not_the_owner_may_rewrite_a_slider
+PASSED recipe/tests/test_sliders_api.py::test_the_active_flag_is_not_writable_through_the_api
+PASSED recipe/tests/test_sliders_api.py::test_a_slider_cannot_be_deleted
+PASSED recipe/tests/test_sliders_api.py::test_an_empty_owner_filter_from_an_anonymous_caller_raises
+PASSED user/tests/test_activation_api.py::test_a_segment_that_is_not_a_code_never_reaches_the_route[abc]
+PASSED user/tests/test_activation_api.py::test_a_segment_that_is_not_a_code_never_reaches_the_route[1]
+PASSED user/tests/test_activation_api.py::test_a_segment_that_is_not_a_code_never_reaches_the_route[not-a-uuid]
+PASSED user/tests/test_activation_api.py::test_a_segment_that_is_not_a_code_never_reaches_the_route[]
+PASSED user/tests/test_activation_api.py::test_re_activation_mails_a_fresh_code
+PASSED user/tests/test_activation_api.py::test_re_activation_refuses_an_account_that_is_already_active
+PASSED user/tests/test_activation_api.py::test_re_activation_refuses_an_unknown_address_the_same_way
+PASSED user/tests/test_activation_api.py::test_re_activation_needs_a_well_formed_address
+PASSED user/tests/test_activation_api.py::test_re_activation_is_a_post_only_route
+PASSED user/tests/test_password_reset_api.py::test_a_known_address_is_mailed_and_answered_with_the_untranslated_key
+PASSED user/tests/test_password_reset_api.py::test_an_unknown_address_is_reported_as_a_nested_field_error
+PASSED user/tests/test_password_reset_api.py::test_an_unknown_address_queues_no_mail
+PASSED user/tests/test_password_reset_api.py::test_a_malformed_address_is_reported_by_the_framework
+PASSED user/tests/test_password_reset_api.py::test_a_fresh_link_reports_itself_valid
+PASSED user/tests/test_password_reset_api.py::test_a_tampered_token_reports_itself_invalid
+PASSED user/tests/test_password_reset_api.py::test_an_unreadable_identifier_reports_a_broken_link
+PASSED user/tests/test_password_reset_api.py::test_the_confirmation_replaces_the_password
+PASSED user/tests/test_password_reset_api.py::test_the_link_stops_working_once_the_password_changes
+PASSED user/tests/test_password_reset_api.py::test_a_short_password_is_refused_before_the_token_is_read
+PASSED user/tests/test_password_reset_api.py::test_a_mismatched_confirmation_is_refused_before_the_token_is_read
+PASSED user/tests/test_password_reset_api.py::test_a_broken_identifier_on_the_confirmation_is_a_non_field_error
+PASSED user/tests/test_password_reset_api.py::test_reading_the_confirmation_route_without_its_arguments_raises
+PASSED user/tests/test_user_api.py::test_account_creation_publishes_the_declared_keys_in_order
+PASSED user/tests/test_user_api.py::test_a_new_account_starts_inactive_and_unprivileged
+PASSED user/tests/test_user_api.py::test_a_payload_asking_for_the_staff_flag_is_ignored
+PASSED user/tests/test_user_api.py::test_the_confirmation_must_be_present
+PASSED user/tests/test_user_api.py::test_the_confirmation_must_match
+PASSED user/tests/test_user_api.py::test_a_duplicate_address_is_refused
+PASSED user/tests/test_user_api.py::test_a_duplicate_username_is_refused
+PASSED user/tests/test_user_api.py::test_the_domain_half_of_the_address_is_lower_cased
+PASSED user/tests/test_user_api.py::test_creation_queues_the_welcome_mail_with_the_untranslated_keys
+PASSED user/tests/test_user_api.py::test_creation_records_an_activation_code
+PASSED user/tests/test_user_api.py::test_a_token_is_issued_against_a_stored_credential
+PASSED user/tests/test_user_api.py::test_bad_credentials_report_the_untranslated_key[payload0]
+PASSED user/tests/test_user_api.py::test_bad_credentials_report_the_untranslated_key[payload1]
+PASSED user/tests/test_user_api.py::test_reading_the_profile_needs_an_identity
+PASSED user/tests/test_user_api.py::test_the_profile_route_answers_for_the_caller
+PASSED user/tests/test_user_api.py::test_a_full_rewrite_of_the_profile_demands_every_required_field
+PASSED user/tests/test_user_api.py::test_a_partial_rewrite_changes_only_what_it_names
+PASSED user/tests/test_user_api.py::test_changing_the_password_demands_the_current_one
+PASSED user/tests/test_user_api.py::test_a_wrong_current_password_is_reported
+PASSED user/tests/test_user_api.py::test_the_right_current_password_lets_the_change_through
+PASSED user/tests/test_user_api.py::test_a_plain_caller_may_not_raise_their_own_staff_flag
+PASSED user/admin/tests/test_analytics_api.py::test_the_statistics_are_open_to_anybody
+PASSED user/admin/tests/test_analytics_api.py::test_the_statistics_publish_every_section_in_order
+PASSED user/admin/tests/test_analytics_api.py::test_an_anonymous_caller_sees_every_row
+PASSED user/admin/tests/test_analytics_api.py::test_an_identified_caller_sees_only_rows_attributed_to_them
+PASSED user/admin/tests/test_analytics_api.py::test_the_period_is_echoed_back
+PASSED user/admin/tests/test_analytics_api.py::test_an_explicit_window_is_echoed_back_and_applied
+PASSED user/admin/tests/test_analytics_api.py::test_an_old_visit_falls_outside_the_month_window
+PASSED user/admin/tests/test_analytics_api.py::test_the_pages_are_counted_and_ranked
+PASSED user/admin/tests/test_analytics_api.py::test_visits_are_bucketed_by_hour
+PASSED user/admin/tests/test_analytics_api.py::test_each_distribution_names_its_column_and_a_count[device_distribution-device_type]
+PASSED user/admin/tests/test_analytics_api.py::test_each_distribution_names_its_column_and_a_count[browser_distribution-browser]
+PASSED user/admin/tests/test_analytics_api.py::test_each_distribution_names_its_column_and_a_count[os_distribution-os]
+PASSED user/admin/tests/test_analytics_api.py::test_the_referrers_are_counted_and_ranked
+PASSED user/admin/tests/test_analytics_api.py::test_a_visit_with_no_referrer_is_left_out
+PASSED user/admin/tests/test_analytics_api.py::test_content_performance_raises
+PASSED user/admin/tests/test_analytics_api.py::test_content_performance_raises_even_with_no_rows
+PASSED user/admin/tests/test_page_visit_api.py::test_the_collection_checks_the_staff_flag
+PASSED user/admin/tests/test_page_visit_api.py::test_an_empty_collection_answers_an_empty_page
+PASSED user/admin/tests/test_page_visit_api.py::test_a_populated_collection_raises
+PASSED user/admin/tests/test_page_visit_api.py::test_reading_one_visit_raises_too
+PASSED user/admin/tests/test_page_visit_api.py::test_the_metadata_describing_the_same_document_raises
+PASSED user/admin/tests/test_page_visit_api.py::test_a_visit_that_is_not_there_is_reported_with_its_own_wording
+PASSED user/admin/tests/test_page_visit_api.py::test_a_visit_can_be_removed
+PASSED user/admin/tests/test_page_visit_api.py::test_the_recorder_is_open_to_anybody
+PASSED user/admin/tests/test_page_visit_api.py::test_the_recorded_row_takes_its_shape_from_the_request
+PASSED user/admin/tests/test_page_visit_api.py::test_the_visit_is_attributed_to_the_article_owner_not_the_visitor
+PASSED user/admin/tests/test_page_visit_api.py::test_a_trailing_number_in_the_path_raises_the_read_count
+PASSED user/admin/tests/test_page_visit_api.py::test_a_recognised_robot_is_ignored_rather_than_recorded[curl/8.1]
+PASSED user/admin/tests/test_page_visit_api.py::test_a_recognised_robot_is_ignored_rather_than_recorded[python-requests/2.32]
+PASSED user/admin/tests/test_page_visit_api.py::test_a_recognised_robot_is_ignored_rather_than_recorded[Googlebot/2.1]
+PASSED user/admin/tests/test_page_visit_api.py::test_a_recognised_robot_is_ignored_rather_than_recorded[Mozilla/5.0 (compatible; bingbot)]
+PASSED user/admin/tests/test_page_visit_api.py::test_a_recognised_robot_is_ignored_rather_than_recorded[HeadlessChrome/120]
+PASSED user/admin/tests/test_page_visit_api.py::test_a_visit_from_a_loopback_address_raises[127.0.0.1]
+PASSED user/admin/tests/test_page_visit_api.py::test_a_visit_from_a_loopback_address_raises[::1]
+PASSED user/admin/tests/test_page_visit_api.py::test_a_visit_from_a_loopback_address_raises[localhost]
+PASSED user/admin/tests/test_page_visit_api.py::test_the_forwarded_address_wins_over_the_real_ip_header
+PASSED user/admin/tests/test_user_admin_api.py::test_the_directory_checks_the_staff_flag_before_any_lookup
+PASSED user/admin/tests/test_user_admin_api.py::test_the_directory_lists_newest_first
+PASSED user/admin/tests/test_user_admin_api.py::test_the_list_document_withholds_the_biography
+PASSED user/admin/tests/test_user_admin_api.py::test_the_detail_document_adds_the_biography
+PASSED user/admin/tests/test_user_admin_api.py::test_a_missing_account_raises_instead_of_answering_not_found
+PASSED user/admin/tests/test_user_admin_api.py::test_the_search_covers_the_address_the_name_and_the_surname[veli-1]
+PASSED user/admin/tests/test_user_admin_api.py::test_the_search_covers_the_address_the_name_and_the_surname[bob-1]
+PASSED user/admin/tests/test_user_admin_api.py::test_the_search_covers_the_address_the_name_and_the_surname[example-3]
+PASSED user/admin/tests/test_user_admin_api.py::test_the_search_covers_the_address_the_name_and_the_surname[YILMAZ-1]
+PASSED user/admin/tests/test_user_admin_api.py::test_the_search_covers_the_address_the_name_and_the_surname[yok-0]
+PASSED user/admin/tests/test_user_admin_api.py::test_the_flag_filters_read_both_spellings[is_staff=true-1]
+PASSED user/admin/tests/test_user_admin_api.py::test_the_flag_filters_read_both_spellings[is_staff=false-2]
+PASSED user/admin/tests/test_user_admin_api.py::test_the_flag_filters_read_both_spellings[is_staff=1-1]
+PASSED user/admin/tests/test_user_admin_api.py::test_the_flag_filters_read_both_spellings[is_staff=0-2]
+PASSED user/admin/tests/test_user_admin_api.py::test_the_flag_filters_read_both_spellings[is_active=true-3]
+PASSED user/admin/tests/test_user_admin_api.py::test_the_flag_filters_read_both_spellings[is_ban=true-0]
+PASSED user/admin/tests/test_user_admin_api.py::test_the_flag_filters_read_both_spellings[is_ban=false-3]
+PASSED user/admin/tests/test_user_admin_api.py::test_an_unreadable_flag_is_ignored[is_staff=zzz]
+PASSED user/admin/tests/test_user_admin_api.py::test_an_unreadable_flag_is_ignored[is_staff=]
+PASSED user/admin/tests/test_user_admin_api.py::test_an_unreadable_flag_is_ignored[is_ban=maybe]
+PASSED user/admin/tests/test_user_admin_api.py::test_a_flag_filter_combines_with_the_search
+PASSED user/admin/tests/test_user_admin_api.py::test_a_write_returns_the_four_flags_only
+PASSED user/admin/tests/test_user_admin_api.py::test_a_write_leaves_an_omitted_flag_alone
+PASSED user/admin/tests/test_user_admin_api.py::test_the_caller_may_not_modify_their_own_account
+PASSED user/admin/tests/test_user_admin_api.py::test_the_caller_may_not_delete_their_own_account
+PASSED user/admin/tests/test_user_admin_api.py::test_a_delete_only_marks_the_account_and_it_stays_listed
+PASSED user/admin/tests/test_user_admin_api.py::test_the_directory_refuses_the_verbs_it_does_not_advertise[PUT]
+PASSED user/admin/tests/test_user_admin_api.py::test_the_directory_refuses_the_verbs_it_does_not_advertise[POST]
+FAILED core/tests/test_authentication.py::test_another_scheme_is_not_a_credential_at_all[token abc]
+FAILED core/tests/test_authentication.py::test_the_session_cookie_never_identifies_anybody
+FAILED core/tests/test_negotiation.py::test_an_accept_header_that_admits_json_selects_json[]
+FAILED core/tests/test_parsing.py::test_an_empty_json_body_decodes_to_an_empty_mapping
+FAILED core/tests/test_parsing.py::test_a_json_null_document_decodes_to_an_empty_mapping
+FAILED core/tests/test_parsing.py::test_field_errors_keep_the_declared_field_order
+FAILED core/tests/test_parsing.py::test_a_repeated_form_field_collapses_into_a_list
+FAILED core/tests/test_slug.py::test_an_absent_username_is_taken_from_the_address
+FAILED core/tests/test_slug.py::test_an_absent_heading_falls_back_to_the_title
+FAILED core/tests/test_wire.py::test_a_mapping_detail_renders_as_it_stands - ...
+FAILED recipe/tests/test_articles_api.py::test_a_new_article_is_owned_by_the_caller_and_starts_inactive
+FAILED recipe/tests/test_category_api.py::test_staff_may_create_a_category - ...
+FAILED recipe/tests/test_message_api.py::test_a_new_message_is_sent_by_the_caller
+FAILED user/tests/test_activation_api.py::test_a_valid_code_activates_the_account_once
+FAILED user/tests/test_activation_api.py::test_the_same_code_cannot_be_used_twice
+FAILED user/tests/test_activation_api.py::test_a_code_that_was_never_issued_is_refused
+FAILED user/tests/test_activation_api.py::test_an_expired_code_is_refused_without_touching_the_account
+FAILED user/tests/test_activation_api.py::test_a_used_code_is_invisible_even_before_expiry
+FAILED user/tests/test_activation_api.py::test_re_activation_retires_the_previous_code
+FAILED user/admin/tests/test_page_visit_api.py::test_the_recorder_is_a_post_only_route
+20 failed, 390 passed, 7 warnings in 13.52s

@@ -1,0 +1,69 @@
+schema_version = "1.4"
+
+[task]
+name = "zahgon/librecrawl-flask-to-fastapi"
+version = "1.0.0"
+description = "Migrate the LibreCrawl SEO spider's web layer from Flask and waitress to FastAPI on uvicorn while preserving the HTTP, session and export contract"
+authors = [{ name = "Abhay Porwal", email = "abhay.porwal@ethara.ai" }]
+keywords = ["python", "fastapi", "flask", "framework-migration", "asgi", "seo-crawler"]
+
+[metadata]
+uuid_v5 = "b150988d-2da3-5ca4-8c73-f5b263bf7a89"
+category = "framework"
+repo = "https://github.com/PhialsBasement/LibreCrawl"
+fork = "https://github.com/Zahgon/LibreCrawl"
+base_commit = "3c710d8ac8fca784e935a6de693af30e427cc899"
+reference_commit = "5c3b8d9698d72f8bbf6addc64d83e6b09c74d8d1"
+evaluation_version = "librecrawl-flask-to-fastapi-rewardkit-1"
+harbor_version = "0.24.0"
+ahead_commits = ["5c3b8d9698d72f8bbf6addc64d83e6b09c74d8d1"]
+
+# The harness reads the graded score from this key of /logs/verifier/reward.json; it is the
+# name tests/reward.toml gives the blended reward.
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+# The harness reads this from [verifier] only; without it the agent's ported tests are refused.
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.anthropic.com", "api.openai.com"]
+
+[verifier.env]
+# PLACEHOLDER: judge credentials; set ANTHROPIC_API_KEY on the host running harbor.
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY}"
+# The rubric judge is served over the kiro bridge, which speaks the OpenAI wire.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# Built from tests/Dockerfile (bundles the hidden tests, uv and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.anthropic.com", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile (base commit + offline dependency cache).
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:4544aec0fb1139bb5bf3c7cc81d6e53ab351bec440b4de44b96806d7846dbe06"
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["bin", "obj", "TestResults", "__pycache__", ".venv", "node_modules"]
+
+[[artifacts]]
+source = "/logs/agent"

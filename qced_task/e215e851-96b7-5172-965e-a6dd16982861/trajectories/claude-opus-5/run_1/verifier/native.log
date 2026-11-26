@@ -1,0 +1,135 @@
+### routing routing.unmatched_post_xml
+--- original
+HTTP 404 Not Found
+content-type: application/json; charset=utf-8
+
+{"message":"Cannot POST /api/nope","error":"Not Found","statusCode":404}
++++ delivery
+HTTP 415 Unsupported Media Type
+content-type: application/json; charset=utf-8
+
+{"statusCode":415,"message":"Unsupported Media Type"}
+
+### routing routing.unmatched_post_no_type
+--- original
+HTTP 404 Not Found
+content-type: application/json; charset=utf-8
+
+{"message":"Cannot POST /api/nope","error":"Not Found","statusCode":404}
++++ delivery
+HTTP 415 Unsupported Media Type
+content-type: application/json; charset=utf-8
+
+{"statusCode":415,"message":"Unsupported Media Type"}
+
+### auth_users auth_users.routing_param_101
+--- original
+HTTP 404 Not Found
+content-type: application/json; charset=utf-8
+
+{"message":"Cannot GET /api/v1/users/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","error":"Not Found","statusCode":404}
++++ delivery
+HTTP 400 Bad Request
+content-type: application/json; charset=utf-8
+
+{"message":"The user with that username could not be found.","error":"Bad Request","statusCode":400}
+
+### user_mutations user_mutations.routing_delete_long_param
+--- original
+HTTP 404 Not Found
+content-type: application/json; charset=utf-8
+
+{"message":"Cannot DELETE /api/v1/users/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","error":"Not Found","statusCode":404}
++++ delivery
+HTTP 500 Internal Server Error
+content-type: application/json; charset=utf-8
+
+{"statusCode":500,"message":"Internal server error"}
+
+### rate_limit rate_limit.long_param
+--- original
+HTTP 404 Not Found
+content-type: application/json; charset=utf-8
+
+{"message":"Cannot GET /api/v1/users/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","error":"Not Found","statusCode":404}
++++ delivery
+HTTP 401 Unauthorized
+x-ratelimit-limit: 100
+x-ratelimit-remaining: 92
+x-ratelimit-reset: <window-seconds>
+content-type: application/json; charset=utf-8
+
+{"message":"Unauthorized","statusCode":401}
+
+### rate_limit rate_limit.after_mixed
+--- original
+HTTP 200 OK
+x-ratelimit-limit: 100
+x-ratelimit-remaining: 91
+x-ratelimit-reset: <window-seconds>
+content-type: application/json; charset=utf-8
+
+{"message":"Welcome to api! Navigate to api/v1/docs for documentation."}
++++ delivery
+HTTP 200 OK
+x-ratelimit-limit: 100
+x-ratelimit-remaining: 90
+x-ratelimit-reset: <window-seconds>
+content-type: application/json; charset=utf-8
+
+{"message":"Welcome to api! Navigate to api/v1/docs for documentation."}
+
+### rate_limit rate_limit.drain
+--- original
+HTTP 200 OK
+x-ratelimit-limit: 100
+x-ratelimit-remaining: 31
+x-ratelimit-reset: <window-seconds>
+content-type: application/json; charset=utf-8
+
+{"message":"Welcome to api! Navigate to api/v1/docs for documentation."}
++++ delivery
+HTTP 200 OK
+x-ratelimit-limit: 100
+x-ratelimit-remaining: 30
+x-ratelimit-reset: <window-seconds>
+content-type: application/json; charset=utf-8
+
+{"message":"Welcome to api! Navigate to api/v1/docs for documentation."}
+
+### rate_limit rate_limit.drain_login
+--- original
+HTTP 400 Bad Request
+x-ratelimit-limit: 100
+x-ratelimit-remaining: 1
+x-ratelimit-reset: <window-seconds>
+content-type: application/json; charset=utf-8
+
+{"message":["username should not be empty","username must contain only letters and numbers","password must be longer than or equal to 8 characters","password should not be empty"],"error":"Bad Request","statusCode":400}
++++ delivery
+HTTP 400 Bad Request
+x-ratelimit-limit: 100
+x-ratelimit-remaining: 0
+x-ratelimit-reset: <window-seconds>
+content-type: application/json; charset=utf-8
+
+{"message":["username should not be empty","username must contain only letters and numbers","password must be longer than or equal to 8 characters","password should not be empty"],"error":"Bad Request","statusCode":400}
+
+### rate_limit rate_limit.last_allowed
+--- original
+HTTP 200 OK
+x-ratelimit-limit: 100
+x-ratelimit-remaining: 0
+x-ratelimit-reset: <window-seconds>
+content-type: application/json; charset=utf-8
+
+{"servers":[{"id":"local","name":"nest-rest-typeorm-mcp","version":"1.0.0","kind":"local","connected":true}],"tools":[{"name":"list-users","description":"List up to N users from the database.","serverId":"local","inputSchema":{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":200}}}},{"name":"get-user","description":"Look up a single user by username.","serverId":"local","inputSchema":{"type":"object","required":["username"],"properties":{"username":{"type":"string","minLength":1}}}}],"resources":[{"uri":"mcp://nest/schema/users","name":"Users table schema","description":"Static description of the User entity columns.","mimeType":"application/json","serverId":"local"},{"uri":"mcp://nest/server-info","name":"Server info","description":"Name, version, and runtime info for this MCP server.","mimeType":"application/json","serverId":"local"}],"prompts":[]}
++++ delivery
+HTTP 429 Too Many Requests
+x-ratelimit-limit: 100
+x-ratelimit-remaining: 0
+x-ratelimit-reset: <window-seconds>
+retry-after: <window-seconds>
+content-type: application/json; charset=utf-8
+
+{"statusCode":429,"message":"Rate limit exceeded, retry in <window>"}

@@ -1,0 +1,4469 @@
+diff --git a/.github/workflows/create_branch.yml b/.github/workflows/create_branch.yml
+deleted file mode 100644
+index b8d5195..0000000
+--- a/.github/workflows/create_branch.yml
++++ /dev/null
+@@ -1,14 +0,0 @@
+-name: Create Branch from Issue
+-
+-on:
+-  issues:
+-    types: [assigned]
+-
+-jobs:
+-  create_issue_branch_job:
+-    runs-on: ubuntu-latest
+-    steps:
+-      - name: Create Issue Branch
+-        uses: robvanderleek/create-issue-branch@main
+-        env:
+-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+diff --git a/.github/workflows/go.yml b/.github/workflows/go.yml
+deleted file mode 100644
+index b51a4d4..0000000
+--- a/.github/workflows/go.yml
++++ /dev/null
+@@ -1,26 +0,0 @@
+-# This workflow will build a golang project
+-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-go
+-
+-name: Go
+-
+-on:
+-  push:
+-    branches: [ "main" ]
+-  pull_request:
+-    branches: [ "main" ]
+-
+-jobs:
+-
+-  build:
+-    runs-on: ubuntu-latest
+-    steps:
+-    - uses: actions/checkout@v3
+-
+-    - name: Set up Go
+-      uses: actions/setup-go@v3
+-      with:
+-        go-version: 1.26
+-
+-    - name: Build
+-      # run go mod tidy and go build -v ./...
+-      run: go mod tidy && go build -v ./...
+diff --git a/.github/workflows/issue-autolink.yml b/.github/workflows/issue-autolink.yml
+deleted file mode 100644
+index 398a3ce..0000000
+--- a/.github/workflows/issue-autolink.yml
++++ /dev/null
+@@ -1,15 +0,0 @@
+-name: "Issue AutoLink"
+-
+-on: 
+-  pull_request:
+-    types: [opened]
+-
+-jobs:
+-  issue-links: 
+-   runs-on: ubuntu-latest
+-   steps:
+-     - uses: tkt-actions/add-issue-links@v1.6.0
+-       with:
+-         repo-token: ${{ secrets.GITHUB_TOKEN }}
+-         branch-prefix: "is-"
+-         resolve: true
+\ No newline at end of file
+diff --git a/cmd/main.go b/cmd/main.go
+index e3276e2..f6f1b33 100644
+--- a/cmd/main.go
++++ b/cmd/main.go
+@@ -2,17 +2,18 @@ package main
+ 
+ import (
+ 	"log"
++	"net/http"
+ 	"os"
+ 
+ 	"github.com/Caknoooo/go-gin-clean-starter/middlewares"
+ 	"github.com/Caknoooo/go-gin-clean-starter/modules/auth"
+ 	"github.com/Caknoooo/go-gin-clean-starter/modules/user"
++	"github.com/Caknoooo/go-gin-clean-starter/pkg/httpx"
+ 	"github.com/Caknoooo/go-gin-clean-starter/providers"
+ 	"github.com/Caknoooo/go-gin-clean-starter/script"
+ 	"github.com/samber/do"
+ 
+ 	"github.com/common-nighthawk/go-figure"
+-	"github.com/gin-gonic/gin"
+ )
+ 
+ func args(injector *do.Injector) bool {
+@@ -24,8 +25,8 @@ func args(injector *do.Injector) bool {
+ 	return true
+ }
+ 
+-func run(server *gin.Engine) {
+-	server.Static("/assets", "./assets")
++func run(server *httpx.Router) {
++	httpx.Static(server, "/assets", "./assets")
+ 
+ 	port := os.Getenv("GOLANG_PORT")
+ 	if port == "" {
+@@ -42,7 +43,9 @@ func run(server *gin.Engine) {
+ 	myFigure := figure.NewColorFigure("Caknoo", "", "green", true)
+ 	myFigure.Print()
+ 
+-	if err := server.Run(serve); err != nil {
++	httpx.DebugPrintListening(serve)
++
++	if err := http.ListenAndServe(serve, server); err != nil {
+ 		log.Fatalf("error running server: %v", err)
+ 	}
+ }
+@@ -58,7 +61,7 @@ func main() {
+ 		return
+ 	}
+ 
+-	server := gin.Default()
++	server := httpx.NewServer()
+ 	server.Use(middlewares.CORSMiddleware())
+ 
+ 	// Register module routes
+diff --git a/go.mod b/go.mod
+index 69ba7a2..6455eeb 100644
+--- a/go.mod
++++ b/go.mod
+@@ -3,17 +3,21 @@ module github.com/Caknoooo/go-gin-clean-starter
+ go 1.26.0
+ 
+ require (
+-	github.com/Caknoooo/go-pagination v0.1.0
+ 	github.com/common-nighthawk/go-figure v0.0.0-20210622060536-734e95fb86be
+-	github.com/gin-gonic/gin v1.12.0
++	github.com/go-chi/chi/v5 v5.3.2
+ 	github.com/go-playground/validator/v10 v10.30.2
++	github.com/goccy/go-yaml v1.19.2
+ 	github.com/golang-jwt/jwt/v4 v4.5.2
+ 	github.com/google/uuid v1.6.0
+ 	github.com/joho/godotenv v1.5.1
++	github.com/pelletier/go-toml/v2 v2.2.4
+ 	github.com/samber/do v1.6.0
+ 	github.com/spf13/viper v1.21.0
+ 	github.com/stretchr/testify v1.11.1
++	github.com/ugorji/go/codec v1.3.1
++	go.mongodb.org/mongo-driver/v2 v2.5.0
+ 	golang.org/x/crypto v0.50.0
++	google.golang.org/protobuf v1.36.10
+ 	gopkg.in/gomail.v2 v2.0.0-20160411212932-81ebce5c23df
+ 	gorm.io/driver/postgres v1.6.0
+ 	gorm.io/driver/sqlite v1.6.0
+@@ -21,52 +25,32 @@ require (
+ )
+ 
+ require (
+-	github.com/bytedance/gopkg v0.1.3 // indirect
+-	github.com/bytedance/sonic v1.15.0 // indirect
+-	github.com/bytedance/sonic/loader v0.5.0 // indirect
+-	github.com/cloudwego/base64x v0.1.6 // indirect
+ 	github.com/davecgh/go-spew v1.1.1 // indirect
+ 	github.com/fsnotify/fsnotify v1.9.0 // indirect
+ 	github.com/gabriel-vasile/mimetype v1.4.13 // indirect
+-	github.com/gin-contrib/sse v1.1.0 // indirect
+ 	github.com/go-playground/locales v0.14.1 // indirect
+ 	github.com/go-playground/universal-translator v0.18.1 // indirect
+ 	github.com/go-viper/mapstructure/v2 v2.4.0 // indirect
+-	github.com/goccy/go-json v0.10.5 // indirect
+-	github.com/goccy/go-yaml v1.19.2 // indirect
+ 	github.com/jackc/pgpassfile v1.0.0 // indirect
+ 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+ 	github.com/jackc/pgx/v5 v5.9.2 // indirect
+ 	github.com/jackc/puddle/v2 v2.2.2 // indirect
+ 	github.com/jinzhu/inflection v1.0.0 // indirect
+ 	github.com/jinzhu/now v1.1.5 // indirect
+-	github.com/json-iterator/go v1.1.12 // indirect
+-	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
+ 	github.com/leodido/go-urn v1.4.0 // indirect
+-	github.com/mattn/go-isatty v0.0.20 // indirect
+ 	github.com/mattn/go-sqlite3 v1.14.22 // indirect
+-	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
+-	github.com/modern-go/reflect2 v1.0.2 // indirect
+-	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
+ 	github.com/pmezard/go-difflib v1.0.0 // indirect
+-	github.com/quic-go/qpack v0.6.0 // indirect
+-	github.com/quic-go/quic-go v0.59.0 // indirect
++	github.com/rogpeppe/go-internal v1.13.1 // indirect
+ 	github.com/sagikazarmark/locafero v0.11.0 // indirect
+ 	github.com/sourcegraph/conc v0.3.1-0.20240121214520-5f936abd7ae8 // indirect
+ 	github.com/spf13/afero v1.15.0 // indirect
+ 	github.com/spf13/cast v1.10.0 // indirect
+ 	github.com/spf13/pflag v1.0.10 // indirect
+ 	github.com/subosito/gotenv v1.6.0 // indirect
+-	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
+-	github.com/ugorji/go/codec v1.3.1 // indirect
+-	go.mongodb.org/mongo-driver/v2 v2.5.0 // indirect
+ 	go.yaml.in/yaml/v3 v3.0.4 // indirect
+-	golang.org/x/arch v0.22.0 // indirect
+-	golang.org/x/net v0.52.0 // indirect
+ 	golang.org/x/sync v0.20.0 // indirect
+ 	golang.org/x/sys v0.43.0 // indirect
+ 	golang.org/x/text v0.36.0 // indirect
+-	google.golang.org/protobuf v1.36.10 // indirect
+ 	gopkg.in/alexcesaro/quotedprintable.v3 v3.0.0-20150716171945-2caba252f4dc // indirect
+ 	gopkg.in/yaml.v3 v3.0.1 // indirect
+ )
+diff --git a/go.sum b/go.sum
+index 8cf6805..ae8a681 100644
+--- a/go.sum
++++ b/go.sum
+@@ -1,13 +1,3 @@
+-github.com/Caknoooo/go-pagination v0.1.0 h1:DoSs9IaNmzOMb7I8zZddZeqyU/6Ss27lrv1G3N8b3KA=
+-github.com/Caknoooo/go-pagination v0.1.0/go.mod h1:JFrym1XOpBuX5ovwsJ885n6onqIVWMZwOmh1W3P2wbk=
+-github.com/bytedance/gopkg v0.1.3 h1:TPBSwH8RsouGCBcMBktLt1AymVo2TVsBVCY4b6TnZ/M=
+-github.com/bytedance/gopkg v0.1.3/go.mod h1:576VvJ+eJgyCzdjS+c4+77QF3p7ubbtiKARP3TxducM=
+-github.com/bytedance/sonic v1.15.0 h1:/PXeWFaR5ElNcVE84U0dOHjiMHQOwNIx3K4ymzh/uSE=
+-github.com/bytedance/sonic v1.15.0/go.mod h1:tFkWrPz0/CUCLEF4ri4UkHekCIcdnkqXw9VduqpJh0k=
+-github.com/bytedance/sonic/loader v0.5.0 h1:gXH3KVnatgY7loH5/TkeVyXPfESoqSBSBEiDd5VjlgE=
+-github.com/bytedance/sonic/loader v0.5.0/go.mod h1:AR4NYCk5DdzZizZ5djGqQ92eEhCCcdf5x77udYiSJRo=
+-github.com/cloudwego/base64x v0.1.6 h1:t11wG9AECkCDk5fMSoxmufanudBtJ+/HemLstXDLI2M=
+-github.com/cloudwego/base64x v0.1.6/go.mod h1:OFcloc187FXDaYHvrNIjxSe8ncn0OOM8gEHfghB2IPU=
+ github.com/common-nighthawk/go-figure v0.0.0-20210622060536-734e95fb86be h1:J5BL2kskAlV9ckgEsNQXscjIaLiOYiZ75d4e94E6dcQ=
+ github.com/common-nighthawk/go-figure v0.0.0-20210622060536-734e95fb86be/go.mod h1:mk5IQ+Y0ZeO87b858TlA645sVcEcbiX6YqP98kt+7+w=
+ github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
+@@ -17,45 +7,32 @@ github.com/frankban/quicktest v1.14.6 h1:7Xjx+VpznH+oBnejlPUj8oUpdxnVs4f8XU8WnHk
+ github.com/frankban/quicktest v1.14.6/go.mod h1:4ptaffx2x8+WTWXmUCuVU6aPUX1/Mz7zb5vbUoiM6w0=
+ github.com/fsnotify/fsnotify v1.9.0 h1:2Ml+OJNzbYCTzsxtv8vKSFD9PbJjmhYF14k/jKC7S9k=
+ github.com/fsnotify/fsnotify v1.9.0/go.mod h1:8jBTzvmWwFyi3Pb8djgCCO5IBqzKJ/Jwo8TRcHyHii0=
+-github.com/gabriel-vasile/mimetype v1.4.12 h1:e9hWvmLYvtp846tLHam2o++qitpguFiYCKbn0w9jyqw=
+-github.com/gabriel-vasile/mimetype v1.4.12/go.mod h1:d+9Oxyo1wTzWdyVUPMmXFvp4F9tea18J8ufA774AB3s=
+ github.com/gabriel-vasile/mimetype v1.4.13 h1:46nXokslUBsAJE/wMsp5gtO500a4F3Nkz9Ufpk2AcUM=
+ github.com/gabriel-vasile/mimetype v1.4.13/go.mod h1:d+9Oxyo1wTzWdyVUPMmXFvp4F9tea18J8ufA774AB3s=
+-github.com/gin-contrib/sse v1.1.0 h1:n0w2GMuUpWDVp7qSpvze6fAu9iRxJY4Hmj6AmBOU05w=
+-github.com/gin-contrib/sse v1.1.0/go.mod h1:hxRZ5gVpWMT7Z0B0gSNYqqsSCNIJMjzvm6fqCz9vjwM=
+-github.com/gin-gonic/gin v1.12.0 h1:b3YAbrZtnf8N//yjKeU2+MQsh2mY5htkZidOM7O0wG8=
+-github.com/gin-gonic/gin v1.12.0/go.mod h1:VxccKfsSllpKshkBWgVgRniFFAzFb9csfngsqANjnLc=
++github.com/go-chi/chi/v5 v5.3.2 h1:5YQkICvTCSZ25hoRsyJazN0scjzKGiu4VAUc7H1o1nY=
++github.com/go-chi/chi/v5 v5.3.2/go.mod h1:R+tYY2hNuVUUjxoPtqUdgBqevM9s9njzkTLutVsOCto=
+ github.com/go-playground/assert/v2 v2.2.0 h1:JvknZsQTYeFEAhQwI4qEt9cyV5ONwRHC+lYKSsYSR8s=
+ github.com/go-playground/assert/v2 v2.2.0/go.mod h1:VDjEfimB/XKnb+ZQfWdccd7VUvScMdVu0Titje2rxJ4=
+ github.com/go-playground/locales v0.14.1 h1:EWaQ/wswjilfKLTECiXz7Rh+3BjFhfDFKv/oXslEjJA=
+ github.com/go-playground/locales v0.14.1/go.mod h1:hxrqLVvrK65+Rwrd5Fc6F2O76J/NuW9t0sjnWqG1slY=
+ github.com/go-playground/universal-translator v0.18.1 h1:Bcnm0ZwsGyWbCzImXv+pAJnYK9S473LQFuzCbDbfSFY=
+ github.com/go-playground/universal-translator v0.18.1/go.mod h1:xekY+UJKNuX9WP91TpwSH2VMlDf28Uj24BCp08ZFTUY=
+-github.com/go-playground/validator/v10 v10.30.1 h1:f3zDSN/zOma+w6+1Wswgd9fLkdwy06ntQJp0BBvFG0w=
+-github.com/go-playground/validator/v10 v10.30.1/go.mod h1:oSuBIQzuJxL//3MelwSLD5hc2Tu889bF0Idm9Dg26cM=
+ github.com/go-playground/validator/v10 v10.30.2 h1:JiFIMtSSHb2/XBUbWM4i/MpeQm9ZK2xqPNk8vgvu5JQ=
+ github.com/go-playground/validator/v10 v10.30.2/go.mod h1:mAf2pIOVXjTEBrwUMGKkCWKKPs9NheYGabeB04txQSc=
+ github.com/go-viper/mapstructure/v2 v2.4.0 h1:EBsztssimR/CONLSZZ04E8qAkxNYq4Qp9LvH92wZUgs=
+ github.com/go-viper/mapstructure/v2 v2.4.0/go.mod h1:oJDH3BJKyqBA2TXFhDsKDGDTlndYOZ6rGS0BRZIxGhM=
+-github.com/goccy/go-json v0.10.5 h1:Fq85nIqj+gXn/S5ahsiTlK3TmC85qgirsdTP/+DeaC4=
+-github.com/goccy/go-json v0.10.5/go.mod h1:oq7eo15ShAhp70Anwd5lgX2pLfOS3QCiwU/PULtXL6M=
+ github.com/goccy/go-yaml v1.19.2 h1:PmFC1S6h8ljIz6gMRBopkjP1TVT7xuwrButHID66PoM=
+ github.com/goccy/go-yaml v1.19.2/go.mod h1:XBurs7gK8ATbW4ZPGKgcbrY1Br56PdM69F7LkFRi1kA=
+-github.com/golang-jwt/jwt/v4 v4.5.1 h1:JdqV9zKUdtaa9gdPlywC3aeoEsR681PlKC+4F5gQgeo=
+-github.com/golang-jwt/jwt/v4 v4.5.1/go.mod h1:m21LjoU+eqJr34lmDMbreY2eSTRJ1cv77w39/MY0Ch0=
+ github.com/golang-jwt/jwt/v4 v4.5.2 h1:YtQM7lnr8iZ+j5q71MGKkNw9Mn7AjHM68uc9g5fXeUI=
+ github.com/golang-jwt/jwt/v4 v4.5.2/go.mod h1:m21LjoU+eqJr34lmDMbreY2eSTRJ1cv77w39/MY0Ch0=
+ github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
+ github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
+-github.com/google/gofuzz v1.0.0/go.mod h1:dBl0BpW6vV/+mYPU4Po3pmUjxk6FQPldtuIdl/M65Eg=
+ github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
+ github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
+ github.com/jackc/pgpassfile v1.0.0 h1:/6Hmqy13Ss2zCq62VdNG8tM1wchn8zjSGOBJ6icpsIM=
+ github.com/jackc/pgpassfile v1.0.0/go.mod h1:CEx0iS5ambNFdcRtxPj5JhEz+xB6uRky5eyVu/W2HEg=
+ github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 h1:iCEnooe7UlwOQYpKFhBabPMi4aNAfoODPEFNiAnClxo=
+ github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761/go.mod h1:5TJZWKEWniPve33vlWYSoGYefn3gLQRzjfDlhSJ9ZKM=
+-github.com/jackc/pgx/v5 v5.7.2 h1:mLoDLV6sonKlvjIEsV56SkWNCnuNv531l94GaIzO+XI=
+-github.com/jackc/pgx/v5 v5.7.2/go.mod h1:ncY89UGWxg82EykZUwSpUKEfccBGGYq1xjrOpsbsfGQ=
+ github.com/jackc/pgx/v5 v5.9.2 h1:3ZhOzMWnR4yJ+RW1XImIPsD1aNSz4T4fyP7zlQb56hw=
+ github.com/jackc/pgx/v5 v5.9.2/go.mod h1:mal1tBGAFfLHvZzaYh77YS/eC6IX9OWbRV1QIIM0Jn4=
+ github.com/jackc/puddle/v2 v2.2.2 h1:PR8nw+E/1w0GLuRFSmiioY6UooMp6KJv0/61nB7icHo=
+@@ -66,33 +43,18 @@ github.com/jinzhu/now v1.1.5 h1:/o9tlHleP7gOFmsnYNz3RGnqzefHA47wQpKrrdTIwXQ=
+ github.com/jinzhu/now v1.1.5/go.mod h1:d3SSVoowX0Lcu0IBviAWJpolVfI5UJVZZ7cO71lE/z8=
+ github.com/joho/godotenv v1.5.1 h1:7eLL/+HRGLY0ldzfGMeQkb7vMd0as4CfYvUVzLqw0N0=
+ github.com/joho/godotenv v1.5.1/go.mod h1:f4LDr5Voq0i2e/R5DDNOoa2zzDfwtkZa6DnEwAbqwq4=
+-github.com/json-iterator/go v1.1.12 h1:PV8peI4a0ysnczrg+LtxykD8LfKY9ML6u2jnxaEnrnM=
+-github.com/json-iterator/go v1.1.12/go.mod h1:e30LSqwooZae/UwlEbR2852Gd8hjQvJoHmT4TnhNGBo=
+-github.com/klauspost/cpuid/v2 v2.3.0 h1:S4CRMLnYUhGeDFDqkGriYKdfoFlDnMtqTiI/sFzhA9Y=
+-github.com/klauspost/cpuid/v2 v2.3.0/go.mod h1:hqwkgyIinND0mEev00jJYCxPNVRVXFQeu1XKlok6oO0=
+ github.com/kr/pretty v0.3.1 h1:flRD4NNwYAUpkphVc1HcthR4KEIFJ65n8Mw5qdRn3LE=
+ github.com/kr/pretty v0.3.1/go.mod h1:hoEshYVHaxMs3cyo3Yncou5ZscifuDolrwPKZanG3xk=
+ github.com/kr/text v0.2.0 h1:5Nx0Ya0ZqY2ygV366QzturHI13Jq95ApcVaJBhpS+AY=
+ github.com/kr/text v0.2.0/go.mod h1:eLer722TekiGuMkidMxC/pM04lWEeraHUUmBw8l2grE=
+ github.com/leodido/go-urn v1.4.0 h1:WT9HwE9SGECu3lg4d/dIA+jxlljEa1/ffXKmRjqdmIQ=
+ github.com/leodido/go-urn v1.4.0/go.mod h1:bvxc+MVxLKB4z00jd1z+Dvzr47oO32F/QSNjSBOlFxI=
+-github.com/mattn/go-isatty v0.0.20 h1:xfD0iDuEKnDkl03q4limB+vH+GxLEtL/jb4xVJSWWEY=
+-github.com/mattn/go-isatty v0.0.20/go.mod h1:W+V8PltTTMOvKvAeJH7IuucS94S2C6jfK/D7dTCTo3Y=
+ github.com/mattn/go-sqlite3 v1.14.22 h1:2gZY6PC6kBnID23Tichd1K+Z0oS6nE/XwU+Vz/5o4kU=
+ github.com/mattn/go-sqlite3 v1.14.22/go.mod h1:Uh1q+B4BYcTPb+yiD3kU8Ct7aC0hY9fxUwlHK0RXw+Y=
+-github.com/modern-go/concurrent v0.0.0-20180228061459-e0a39a4cb421/go.mod h1:6dJC0mAP4ikYIbvyc7fijjWJddQyLn8Ig3JB5CqoB9Q=
+-github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd h1:TRLaZ9cD/w8PVh93nsPXa1VrQ6jlwL5oN8l14QlcNfg=
+-github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd/go.mod h1:6dJC0mAP4ikYIbvyc7fijjWJddQyLn8Ig3JB5CqoB9Q=
+-github.com/modern-go/reflect2 v1.0.2 h1:xBagoLtFs94CBntxluKeaWgTMpvLxC4ur3nMaC9Gz0M=
+-github.com/modern-go/reflect2 v1.0.2/go.mod h1:yWuevngMOJpCy52FWWMvUC8ws7m/LJsjYzDa0/r8luk=
+ github.com/pelletier/go-toml/v2 v2.2.4 h1:mye9XuhQ6gvn5h28+VilKrrPoQVanw5PMw/TB0t5Ec4=
+ github.com/pelletier/go-toml/v2 v2.2.4/go.mod h1:2gIqNv+qfxSVS7cM2xJQKtLSTLUE9V8t9Stt+h56mCY=
+ github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
+ github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
+-github.com/quic-go/qpack v0.6.0 h1:g7W+BMYynC1LbYLSqRt8PBg5Tgwxn214ZZR34VIOjz8=
+-github.com/quic-go/qpack v0.6.0/go.mod h1:lUpLKChi8njB4ty2bFLX2x4gzDqXwUpaO1DP9qMDZII=
+-github.com/quic-go/quic-go v0.59.0 h1:OLJkp1Mlm/aS7dpKgTc6cnpynnD2Xg7C1pwL6vy/SAw=
+-github.com/quic-go/quic-go v0.59.0/go.mod h1:upnsH4Ju1YkqpLXC305eW3yDZ4NfnNbmQRCMWS58IKU=
+ github.com/rogpeppe/go-internal v1.13.1 h1:KvO1DLK/DRN07sQ1LQKScxyZJuNnedQ5/wKSR38lUII=
+ github.com/rogpeppe/go-internal v1.13.1/go.mod h1:uMEvuHeurkdAXX61udpOXGD/AzZDWNMNyH2VO9fmH0o=
+ github.com/sagikazarmark/locafero v0.11.0 h1:1iurJgmM9G3PA/I+wWYIOw/5SyBtxapeHDcg+AAIFXc=
+@@ -110,56 +72,24 @@ github.com/spf13/pflag v1.0.10/go.mod h1:McXfInJRrz4CZXVZOBLb0bTZqETkiAhM9Iw0y3A
+ github.com/spf13/viper v1.21.0 h1:x5S+0EU27Lbphp4UKm1C+1oQO+rKx36vfCoaVebLFSU=
+ github.com/spf13/viper v1.21.0/go.mod h1:P0lhsswPGWD/1lZJ9ny3fYnVqxiegrlNrEmgLjbTCAY=
+ github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
+-github.com/stretchr/objx v0.4.0/go.mod h1:YvHI0jy2hoMjB+UWwv71VJQ9isScKT/TqJzVSSt89Yw=
+-github.com/stretchr/objx v0.5.0/go.mod h1:Yh+to48EsGEfYuaHDzXPcE3xhTkx73EhmCGUpEOglKo=
+-github.com/stretchr/objx v0.5.2/go.mod h1:FRsXN1f5AsAjCGJKqEizvkpNtU+EGNCLh3NxZ/8L+MA=
+ github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UVUgZn+9EI=
+ github.com/stretchr/testify v1.7.0/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
+-github.com/stretchr/testify v1.7.1/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
+-github.com/stretchr/testify v1.8.0/go.mod h1:yNjHg4UonilssWZ8iaSj1OCr/vHnekPRkoO+kdMU+MU=
+-github.com/stretchr/testify v1.8.4/go.mod h1:sz/lmYIOXD/1dqDmKjjqLyZ2RngseejIcXlSw2iwfAo=
+-github.com/stretchr/testify v1.10.0/go.mod h1:r2ic/lqez/lEtzL7wO/rwa5dbSLXVDPFyf8C91i36aY=
+ github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu7U=
+ github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
+ github.com/subosito/gotenv v1.6.0 h1:9NlTDc1FTs4qu0DDq7AEtTPNw6SVm7uBMsUCUjABIf8=
+ github.com/subosito/gotenv v1.6.0/go.mod h1:Dk4QP5c2W3ibzajGcXpNraDfq2IrhjMIvMSWPKKo0FU=
+-github.com/twitchyliquid64/golang-asm v0.15.1 h1:SU5vSMR7hnwNxj24w34ZyCi/FmDZTkS4MhqMhdFk5YI=
+-github.com/twitchyliquid64/golang-asm v0.15.1/go.mod h1:a1lVb/DtPvCB8fslRZhAngC2+aY1QWCk3Cedj/Gdt08=
+ github.com/ugorji/go/codec v1.3.1 h1:waO7eEiFDwidsBN6agj1vJQ4AG7lh2yqXyOXqhgQuyY=
+ github.com/ugorji/go/codec v1.3.1/go.mod h1:pRBVtBSKl77K30Bv8R2P+cLSGaTtex6fsA2Wjqmfxj4=
+ go.mongodb.org/mongo-driver/v2 v2.5.0 h1:yXUhImUjjAInNcpTcAlPHiT7bIXhshCTL3jVBkF3xaE=
+ go.mongodb.org/mongo-driver/v2 v2.5.0/go.mod h1:yOI9kBsufol30iFsl1slpdq1I0eHPzybRWdyYUs8K/0=
+-go.uber.org/mock v0.6.0 h1:hyF9dfmbgIX5EfOdasqLsWD6xqpNZlXblLB/Dbnwv3Y=
+-go.uber.org/mock v0.6.0/go.mod h1:KiVJ4BqZJaMj4svdfmHM0AUx4NJYO8ZNpPnZn1Z+BBU=
+ go.yaml.in/yaml/v3 v3.0.4 h1:tfq32ie2Jv2UxXFdLJdh3jXuOzWiL1fo0bu/FbuKpbc=
+ go.yaml.in/yaml/v3 v3.0.4/go.mod h1:DhzuOOF2ATzADvBadXxruRBLzYTpT36CKvDb3+aBEFg=
+-golang.org/x/arch v0.22.0 h1:c/Zle32i5ttqRXjdLyyHZESLD/bB90DCU1g9l/0YBDI=
+-golang.org/x/arch v0.22.0/go.mod h1:dNHoOeKiyja7GTvF9NJS1l3Z2yntpQNzgrjh1cU103A=
+-golang.org/x/crypto v0.48.0 h1:/VRzVqiRSggnhY7gNRxPauEQ5Drw9haKdM0jqfcCFts=
+-golang.org/x/crypto v0.48.0/go.mod h1:r0kV5h3qnFPlQnBSrULhlsRfryS2pmewsg+XfMgkVos=
+-golang.org/x/crypto v0.49.0 h1:+Ng2ULVvLHnJ/ZFEq4KdcDd/cfjrrjjNSXNzxg0Y4U4=
+-golang.org/x/crypto v0.49.0/go.mod h1:ErX4dUh2UM+CFYiXZRTcMpEcN8b/1gxEuv3nODoYtCA=
+ golang.org/x/crypto v0.50.0 h1:zO47/JPrL6vsNkINmLoo/PH1gcxpls50DNogFvB5ZGI=
+ golang.org/x/crypto v0.50.0/go.mod h1:3muZ7vA7PBCE6xgPX7nkzzjiUq87kRItoJQM1Yo8S+Q=
+-golang.org/x/net v0.51.0 h1:94R/GTO7mt3/4wIKpcR5gkGmRLOuE/2hNGeWq/GBIFo=
+-golang.org/x/net v0.51.0/go.mod h1:aamm+2QF5ogm02fjy5Bb7CQ0WMt1/WVM7FtyaTLlA9Y=
+-golang.org/x/net v0.52.0 h1:He/TN1l0e4mmR3QqHMT2Xab3Aj3L9qjbhRm78/6jrW0=
+-golang.org/x/net v0.52.0/go.mod h1:R1MAz7uMZxVMualyPXb+VaqGSa3LIaUqk0eEt3w36Sw=
+-golang.org/x/sync v0.19.0 h1:vV+1eWNmZ5geRlYjzm2adRgW2/mcpevXNg50YZtPCE4=
+-golang.org/x/sync v0.19.0/go.mod h1:9KTHXmSnoGruLpwFjVSX0lNNA75CykiMECbovNTZqGI=
+ golang.org/x/sync v0.20.0 h1:e0PTpb7pjO8GAtTs2dQ6jYa5BWYlMuX047Dco/pItO4=
+ golang.org/x/sync v0.20.0/go.mod h1:9xrNwdLfx4jkKbNva9FpL6vEN7evnE43NNNJQ2LF3+0=
+-golang.org/x/sys v0.6.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
+-golang.org/x/sys v0.41.0 h1:Ivj+2Cp/ylzLiEU89QhWblYnOE9zerudt9Ftecq2C6k=
+-golang.org/x/sys v0.41.0/go.mod h1:OgkHotnGiDImocRcuBABYBEXf8A9a87e/uXjp9XT3ks=
+-golang.org/x/sys v0.42.0 h1:omrd2nAlyT5ESRdCLYdm3+fMfNFE/+Rf4bDIQImRJeo=
+-golang.org/x/sys v0.42.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=
+ golang.org/x/sys v0.43.0 h1:Rlag2XtaFTxp19wS8MXlJwTvoh8ArU6ezoyFsMyCTNI=
+ golang.org/x/sys v0.43.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=
+-golang.org/x/text v0.34.0 h1:oL/Qq0Kdaqxa1KbNeMKwQq0reLCCaFtqu2eNuSeNHbk=
+-golang.org/x/text v0.34.0/go.mod h1:homfLqTYRFyVYemLBFl5GgL/DWEiH5wcsQ5gSh1yziA=
+-golang.org/x/text v0.35.0 h1:JOVx6vVDFokkpaq1AEptVzLTpDe9KGpj5tR4/X+ybL8=
+-golang.org/x/text v0.35.0/go.mod h1:khi/HExzZJ2pGnjenulevKNX1W67CUy0AsXcNubPGCA=
+ golang.org/x/text v0.36.0 h1:JfKh3XmcRPqZPKevfXVpI1wXPTqbkE5f7JA92a55Yxg=
+ golang.org/x/text v0.36.0/go.mod h1:NIdBknypM8iqVmPiuco0Dh6P5Jcdk8lJL0CUebqK164=
+ google.golang.org/protobuf v1.36.10 h1:AYd7cD/uASjIL6Q9LiTjz8JLcrh/88q5UObnmY3aOOE=
+@@ -178,7 +108,5 @@ gorm.io/driver/postgres v1.6.0 h1:2dxzU8xJ+ivvqTRph34QX+WrRaJlmfyPqXmoGVjMBa4=
+ gorm.io/driver/postgres v1.6.0/go.mod h1:vUw0mrGgrTK+uPHEhAdV4sfFELrByKVGnaVRkXDhtWo=
+ gorm.io/driver/sqlite v1.6.0 h1:WHRRrIiulaPiPFmDcod6prc4l2VGVWHz80KspNsxSfQ=
+ gorm.io/driver/sqlite v1.6.0/go.mod h1:AO9V1qIQddBESngQUKWL9yoH93HIeA1X6V633rBwyT8=
+-gorm.io/gorm v1.30.0 h1:qbT5aPv1UH8gI99OsRlvDToLxW5zR7FzS9acZDOZcgs=
+-gorm.io/gorm v1.30.0/go.mod h1:8Z33v652h4//uMA76KjeDH8mJXPm1QNCYrMeatR0DOE=
+ gorm.io/gorm v1.31.1 h1:7CA8FTFz/gRfgqgpeKIBcervUn3xSyPUmr6B2WXJ7kg=
+ gorm.io/gorm v1.31.1/go.mod h1:XyQVbO2k6YkOis7C2437jSit3SsDK72s7n7rsSHd+Gs=
+diff --git a/middlewares/authentication.go b/middlewares/authentication.go
+index effbf5d..99f3639 100644
+--- a/middlewares/authentication.go
++++ b/middlewares/authentication.go
+@@ -6,49 +6,51 @@ import (
+ 
+ 	"github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
+ 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/dto"
++	"github.com/Caknoooo/go-gin-clean-starter/pkg/httpx"
+ 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
+-	"github.com/gin-gonic/gin"
+ )
+ 
+-func Authenticate(jwtService service.JWTService) gin.HandlerFunc {
+-	return func(ctx *gin.Context) {
+-		authHeader := ctx.GetHeader("Authorization")
+-
+-		if authHeader == "" {
+-			response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, dto.MESSAGE_FAILED_TOKEN_NOT_FOUND, nil)
+-			ctx.AbortWithStatusJSON(http.StatusUnauthorized, response)
+-			return
+-		}
+-
+-		if !strings.Contains(authHeader, "Bearer ") {
+-			response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, dto.MESSAGE_FAILED_TOKEN_NOT_VALID, nil)
+-			ctx.AbortWithStatusJSON(http.StatusUnauthorized, response)
+-			return
+-		}
+-
+-		authHeader = strings.Replace(authHeader, "Bearer ", "", -1)
+-		token, err := jwtService.ValidateToken(authHeader)
+-		if err != nil {
+-			response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, dto.MESSAGE_FAILED_TOKEN_NOT_VALID, nil)
+-			ctx.AbortWithStatusJSON(http.StatusUnauthorized, response)
+-			return
+-		}
+-
+-		if !token.Valid {
+-			response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, dto.MESSAGE_FAILED_DENIED_ACCESS, nil)
+-			ctx.AbortWithStatusJSON(http.StatusUnauthorized, response)
+-			return
+-		}
+-
+-		userId, err := jwtService.GetUserIDByToken(authHeader)
+-		if err != nil {
+-			response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, err.Error(), nil)
+-			ctx.AbortWithStatusJSON(http.StatusUnauthorized, response)
+-			return
+-		}
+-
+-		ctx.Set("token", authHeader)
+-		ctx.Set("user_id", userId)
+-		ctx.Next()
++func Authenticate(jwtService service.JWTService) func(http.Handler) http.Handler {
++	return func(next http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			authHeader := r.Header.Get("Authorization")
++
++			if authHeader == "" {
++				response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, dto.MESSAGE_FAILED_TOKEN_NOT_FOUND, nil)
++				httpx.JSON(w, http.StatusUnauthorized, response)
++				return
++			}
++
++			if !strings.Contains(authHeader, "Bearer ") {
++				response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, dto.MESSAGE_FAILED_TOKEN_NOT_VALID, nil)
++				httpx.JSON(w, http.StatusUnauthorized, response)
++				return
++			}
++
++			authHeader = strings.Replace(authHeader, "Bearer ", "", -1)
++			token, err := jwtService.ValidateToken(authHeader)
++			if err != nil {
++				response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, dto.MESSAGE_FAILED_TOKEN_NOT_VALID, nil)
++				httpx.JSON(w, http.StatusUnauthorized, response)
++				return
++			}
++
++			if !token.Valid {
++				response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, dto.MESSAGE_FAILED_DENIED_ACCESS, nil)
++				httpx.JSON(w, http.StatusUnauthorized, response)
++				return
++			}
++
++			userId, err := jwtService.GetUserIDByToken(authHeader)
++			if err != nil {
++				response := utils.BuildResponseFailed(dto.MESSAGE_FAILED_PROSES_REQUEST, err.Error(), nil)
++				httpx.JSON(w, http.StatusUnauthorized, response)
++				return
++			}
++
++			r = httpx.Set(r, httpx.ContextKeyToken, authHeader)
++			r = httpx.Set(r, httpx.ContextKeyUserID, userId)
++			next.ServeHTTP(w, r)
++		})
+ 	}
+ }
+diff --git a/middlewares/cors.go b/middlewares/cors.go
+index 24dc046..52733fc 100644
+--- a/middlewares/cors.go
++++ b/middlewares/cors.go
+@@ -3,22 +3,24 @@ package middlewares
+ import (
+ 	"net/http"
+ 
+-	"github.com/gin-gonic/gin"
++	"github.com/Caknoooo/go-gin-clean-starter/pkg/httpx"
+ )
+ 
+-func CORSMiddleware() gin.HandlerFunc {
+-	return func(c *gin.Context) {
++func CORSMiddleware() func(http.Handler) http.Handler {
++	return func(next http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+ 
+-		c.Header("Access-Control-Allow-Origin", "*")
+-		c.Header("Access-Control-Allow-Credentials", "true")
+-		c.Header("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With")
+-		c.Header("Access-Control-Allow-Methods", "POST, HEAD, PATCH, OPTIONS, GET, PUT, DELETE")
++			w.Header().Set("Access-Control-Allow-Origin", "*")
++			w.Header().Set("Access-Control-Allow-Credentials", "true")
++			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With")
++			w.Header().Set("Access-Control-Allow-Methods", "POST, HEAD, PATCH, OPTIONS, GET, PUT, DELETE")
+ 
+-		if c.Request.Method == http.MethodOptions {
+-			c.AbortWithStatus(204)
+-			return
+-		}
++			if r.Method == http.MethodOptions {
++				httpx.Status(w, 204)
++				return
++			}
+ 
+-		c.Next()
++			next.ServeHTTP(w, r)
++		})
+ 	}
+ }
+diff --git a/modules/auth/controller/auth_controller.go b/modules/auth/controller/auth_controller.go
+index fa956ca..19fe332 100644
+--- a/modules/auth/controller/auth_controller.go
++++ b/modules/auth/controller/auth_controller.go
+@@ -7,23 +7,24 @@ import (
+ 	"github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
+ 	"github.com/Caknoooo/go-gin-clean-starter/modules/auth/validation"
+ 	userDto "github.com/Caknoooo/go-gin-clean-starter/modules/user/dto"
++	"github.com/Caknoooo/go-gin-clean-starter/pkg/binding"
+ 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
++	"github.com/Caknoooo/go-gin-clean-starter/pkg/httpx"
+ 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
+-	"github.com/gin-gonic/gin"
+ 	"github.com/samber/do"
+ 	"gorm.io/gorm"
+ )
+ 
+ type (
+ 	AuthController interface {
+-		Register(ctx *gin.Context)
+-		Login(ctx *gin.Context)
+-		RefreshToken(ctx *gin.Context)
+-		Logout(ctx *gin.Context)
+-		SendVerificationEmail(ctx *gin.Context)
+-		VerifyEmail(ctx *gin.Context)
+-		SendPasswordReset(ctx *gin.Context)
+-		ResetPassword(ctx *gin.Context)
++		Register(w http.ResponseWriter, r *http.Request)
++		Login(w http.ResponseWriter, r *http.Request)
++		RefreshToken(w http.ResponseWriter, r *http.Request)
++		Logout(w http.ResponseWriter, r *http.Request)
++		SendVerificationEmail(w http.ResponseWriter, r *http.Request)
++		VerifyEmail(w http.ResponseWriter, r *http.Request)
++		SendPasswordReset(w http.ResponseWriter, r *http.Request)
++		ResetPassword(w http.ResponseWriter, r *http.Request)
+ 	}
+ 
+ 	authController struct {
+@@ -43,163 +44,163 @@ func NewAuthController(injector *do.Injector, as service.AuthService) AuthContro
+ 	}
+ }
+ 
+-func (c *authController) Register(ctx *gin.Context) {
++func (c *authController) Register(w http.ResponseWriter, r *http.Request) {
+ 	var req userDto.UserCreateRequest
+-	if err := ctx.ShouldBind(&req); err != nil {
++	if err := binding.ShouldBind(r, &req); err != nil {
+ 		res := utils.BuildResponseFailed(userDto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+-		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+ 	// Validate request
+ 	if err := c.authValidation.ValidateRegisterRequest(req); err != nil {
+ 		res := utils.BuildResponseFailed("Validation failed", err.Error(), nil)
+-		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+-	result, err := c.authService.Register(ctx.Request.Context(), req)
++	result, err := c.authService.Register(r.Context(), req)
+ 	if err != nil {
+ 		res := utils.BuildResponseFailed(userDto.MESSAGE_FAILED_REGISTER_USER, err.Error(), nil)
+-		ctx.JSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+ 	res := utils.BuildResponseSuccess(userDto.MESSAGE_SUCCESS_REGISTER_USER, result)
+-	ctx.JSON(http.StatusOK, res)
++	httpx.JSON(w, http.StatusOK, res)
+ }
+ 
+-func (c *authController) Login(ctx *gin.Context) {
++func (c *authController) Login(w http.ResponseWriter, r *http.Request) {
+ 	var req userDto.UserLoginRequest
+-	if err := ctx.ShouldBind(&req); err != nil {
++	if err := binding.ShouldBind(r, &req); err != nil {
+ 		response := utils.BuildResponseFailed(userDto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+-		ctx.AbortWithStatusJSON(http.StatusBadRequest, response)
++		httpx.JSON(w, http.StatusBadRequest, response)
+ 		return
+ 	}
+ 
+ 	// Validate request
+ 	if err := c.authValidation.ValidateLoginRequest(req); err != nil {
+ 		res := utils.BuildResponseFailed("Validation failed", err.Error(), nil)
+-		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+-	result, err := c.authService.Login(ctx.Request.Context(), req)
++	result, err := c.authService.Login(r.Context(), req)
+ 	if err != nil {
+ 		res := utils.BuildResponseFailed(userDto.MESSAGE_FAILED_LOGIN, err.Error(), nil)
+-		ctx.JSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+ 	res := utils.BuildResponseSuccess(userDto.MESSAGE_SUCCESS_LOGIN, result)
+-	ctx.JSON(http.StatusOK, res)
++	httpx.JSON(w, http.StatusOK, res)
+ }
+ 
+-func (c *authController) RefreshToken(ctx *gin.Context) {
++func (c *authController) RefreshToken(w http.ResponseWriter, r *http.Request) {
+ 	var req dto.RefreshTokenRequest
+-	if err := ctx.ShouldBind(&req); err != nil {
++	if err := binding.ShouldBind(r, &req); err != nil {
+ 		res := utils.BuildResponseFailed(userDto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+-		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+-	result, err := c.authService.RefreshToken(ctx.Request.Context(), req)
++	result, err := c.authService.RefreshToken(r.Context(), req)
+ 	if err != nil {
+ 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_REFRESH_TOKEN, err.Error(), nil)
+-		ctx.JSON(http.StatusUnauthorized, res)
++		httpx.JSON(w, http.StatusUnauthorized, res)
+ 		return
+ 	}
+ 
+ 	res := utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_REFRESH_TOKEN, result)
+-	ctx.JSON(http.StatusOK, res)
++	httpx.JSON(w, http.StatusOK, res)
+ }
+ 
+-func (c *authController) Logout(ctx *gin.Context) {
+-	userId := ctx.MustGet("user_id").(string)
++func (c *authController) Logout(w http.ResponseWriter, r *http.Request) {
++	userId := httpx.MustGet(r, httpx.ContextKeyUserID).(string)
+ 
+-	err := c.authService.Logout(ctx.Request.Context(), userId)
++	err := c.authService.Logout(r.Context(), userId)
+ 	if err != nil {
+ 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_LOGOUT, err.Error(), nil)
+-		ctx.JSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+ 	res := utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_LOGOUT, nil)
+-	ctx.JSON(http.StatusOK, res)
++	httpx.JSON(w, http.StatusOK, res)
+ }
+ 
+-func (c *authController) SendVerificationEmail(ctx *gin.Context) {
++func (c *authController) SendVerificationEmail(w http.ResponseWriter, r *http.Request) {
+ 	var req userDto.SendVerificationEmailRequest
+-	if err := ctx.ShouldBind(&req); err != nil {
++	if err := binding.ShouldBind(r, &req); err != nil {
+ 		res := utils.BuildResponseFailed(userDto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+-		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+-	err := c.authService.SendVerificationEmail(ctx.Request.Context(), req)
++	err := c.authService.SendVerificationEmail(r.Context(), req)
+ 	if err != nil {
+ 		res := utils.BuildResponseFailed(userDto.MESSAGE_FAILED_PROSES_REQUEST, err.Error(), nil)
+-		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+ 	res := utils.BuildResponseSuccess(userDto.MESSAGE_SEND_VERIFICATION_EMAIL_SUCCESS, nil)
+-	ctx.JSON(http.StatusOK, res)
++	httpx.JSON(w, http.StatusOK, res)
+ }
+ 
+-func (c *authController) VerifyEmail(ctx *gin.Context) {
++func (c *authController) VerifyEmail(w http.ResponseWriter, r *http.Request) {
+ 	var req userDto.VerifyEmailRequest
+-	if err := ctx.ShouldBind(&req); err != nil {
++	if err := binding.ShouldBind(r, &req); err != nil {
+ 		res := utils.BuildResponseFailed(userDto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+-		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+-	result, err := c.authService.VerifyEmail(ctx.Request.Context(), req)
++	result, err := c.authService.VerifyEmail(r.Context(), req)
+ 	if err != nil {
+ 		res := utils.BuildResponseFailed(userDto.MESSAGE_FAILED_VERIFY_EMAIL, err.Error(), nil)
+-		ctx.JSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+ 	res := utils.BuildResponseSuccess(userDto.MESSAGE_SUCCESS_VERIFY_EMAIL, result)
+-	ctx.JSON(http.StatusOK, res)
++	httpx.JSON(w, http.StatusOK, res)
+ }
+ 
+-func (c *authController) SendPasswordReset(ctx *gin.Context) {
++func (c *authController) SendPasswordReset(w http.ResponseWriter, r *http.Request) {
+ 	var req dto.SendPasswordResetRequest
+-	if err := ctx.ShouldBind(&req); err != nil {
++	if err := binding.ShouldBind(r, &req); err != nil {
+ 		res := utils.BuildResponseFailed(userDto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+-		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+-	err := c.authService.SendPasswordReset(ctx.Request.Context(), req)
++	err := c.authService.SendPasswordReset(r.Context(), req)
+ 	if err != nil {
+ 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_SEND_PASSWORD_RESET, err.Error(), nil)
+-		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+ 	res := utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_SEND_PASSWORD_RESET, nil)
+-	ctx.JSON(http.StatusOK, res)
++	httpx.JSON(w, http.StatusOK, res)
+ }
+ 
+-func (c *authController) ResetPassword(ctx *gin.Context) {
++func (c *authController) ResetPassword(w http.ResponseWriter, r *http.Request) {
+ 	var req dto.ResetPasswordRequest
+-	if err := ctx.ShouldBind(&req); err != nil {
++	if err := binding.ShouldBind(r, &req); err != nil {
+ 		res := utils.BuildResponseFailed(userDto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+-		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+-	err := c.authService.ResetPassword(ctx.Request.Context(), req)
++	err := c.authService.ResetPassword(r.Context(), req)
+ 	if err != nil {
+ 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_RESET_PASSWORD, err.Error(), nil)
+-		ctx.JSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+ 	res := utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_RESET_PASSWORD, nil)
+-	ctx.JSON(http.StatusOK, res)
++	httpx.JSON(w, http.StatusOK, res)
+ }
+diff --git a/modules/auth/routes.go b/modules/auth/routes.go
+index fbcf8d7..90309fe 100644
+--- a/modules/auth/routes.go
++++ b/modules/auth/routes.go
+@@ -2,22 +2,32 @@ package auth
+ 
+ import (
+ 	"github.com/Caknoooo/go-gin-clean-starter/modules/auth/controller"
+-	"github.com/gin-gonic/gin"
++	"github.com/Caknoooo/go-gin-clean-starter/pkg/httpx"
+ 	"github.com/samber/do"
+ )
+ 
+-func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
++// RegisterRoutes registers the auth endpoints on the root router.
++//
++// Gin expressed this as server.Group("/api/auth"), which is purely a path
++// prefix: the group itself never becomes a routable node. chi's grouping
++// primitives (Route/Mount) are not equivalent, because Mount additionally
++// registers the prefix, the prefix with a trailing slash and a catch-all
++// below it for every HTTP method, which would answer requests that gin
++// answers with its plain-text 404. The prefix is therefore applied to the
++// absolute paths registered on the root mux, which is what gin's group
++// produced internally anyway.
++func RegisterRoutes(server *httpx.Router, injector *do.Injector) {
+ 	authController := do.MustInvoke[controller.AuthController](injector)
+ 
+-	authRoutes := server.Group("/api/auth")
++	const authRoutes = "/api/auth"
+ 	{
+-		authRoutes.POST("/register", authController.Register)
+-		authRoutes.POST("/login", authController.Login)
+-		authRoutes.POST("/refresh", authController.RefreshToken)
+-		authRoutes.POST("/logout", authController.Logout)
+-		authRoutes.POST("/send-verification-email", authController.SendVerificationEmail)
+-		authRoutes.POST("/verify-email", authController.VerifyEmail)
+-		authRoutes.POST("/send-password-reset", authController.SendPasswordReset)
+-		authRoutes.POST("/reset-password", authController.ResetPassword)
++		server.Post(authRoutes+"/register", authController.Register)
++		server.Post(authRoutes+"/login", authController.Login)
++		server.Post(authRoutes+"/refresh", authController.RefreshToken)
++		server.Post(authRoutes+"/logout", authController.Logout)
++		server.Post(authRoutes+"/send-verification-email", authController.SendVerificationEmail)
++		server.Post(authRoutes+"/verify-email", authController.VerifyEmail)
++		server.Post(authRoutes+"/send-password-reset", authController.SendPasswordReset)
++		server.Post(authRoutes+"/reset-password", authController.ResetPassword)
+ 	}
+ }
+diff --git a/modules/user/controller/user_controller.go b/modules/user/controller/user_controller.go
+index 7bc14a3..942adae 100644
+--- a/modules/user/controller/user_controller.go
++++ b/modules/user/controller/user_controller.go
+@@ -7,20 +7,21 @@ import (
+ 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/query"
+ 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/service"
+ 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/validation"
++	"github.com/Caknoooo/go-gin-clean-starter/pkg/binding"
+ 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
++	"github.com/Caknoooo/go-gin-clean-starter/pkg/httpx"
++	"github.com/Caknoooo/go-gin-clean-starter/pkg/pagination"
+ 	"github.com/Caknoooo/go-gin-clean-starter/pkg/utils"
+-	"github.com/Caknoooo/go-pagination"
+-	"github.com/gin-gonic/gin"
+ 	"github.com/samber/do"
+ 	"gorm.io/gorm"
+ )
+ 
+ type (
+ 	UserController interface {
+-		Me(ctx *gin.Context)
+-		GetAllUser(ctx *gin.Context)
+-		Update(ctx *gin.Context)
+-		Delete(ctx *gin.Context)
++		Me(w http.ResponseWriter, r *http.Request)
++		GetAllUser(w http.ResponseWriter, r *http.Request)
++		Update(w http.ResponseWriter, r *http.Request)
++		Delete(w http.ResponseWriter, r *http.Request)
+ 	}
+ 
+ 	userController struct {
+@@ -40,73 +41,73 @@ func NewUserController(injector *do.Injector, us service.UserService) UserContro
+ 	}
+ }
+ 
+-func (c *userController) GetAllUser(ctx *gin.Context) {
++func (c *userController) GetAllUser(w http.ResponseWriter, r *http.Request) {
+ 	var filter = &query.UserFilter{}
+-	filter.BindPagination(ctx)
++	filter.BindPagination(r)
+ 
+-	ctx.ShouldBindQuery(filter)
++	binding.ShouldBindQuery(r, filter)
+ 
+ 	users, total, err := pagination.PaginatedQueryWithIncludable[query.User](c.db, filter)
+ 	if err != nil {
+ 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_USER, err.Error(), nil)
+-		ctx.JSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+ 	paginationResponse := pagination.CalculatePagination(filter.Pagination, total)
+ 	response := pagination.NewPaginatedResponse(http.StatusOK, dto.MESSAGE_SUCCESS_GET_LIST_USER, users, paginationResponse)
+-	ctx.JSON(http.StatusOK, response)
++	httpx.JSON(w, http.StatusOK, response)
+ }
+ 
+-func (c *userController) Me(ctx *gin.Context) {
+-	userId := ctx.MustGet("user_id").(string)
++func (c *userController) Me(w http.ResponseWriter, r *http.Request) {
++	userId := httpx.MustGet(r, httpx.ContextKeyUserID).(string)
+ 
+-	result, err := c.userService.GetUserById(ctx.Request.Context(), userId)
++	result, err := c.userService.GetUserById(r.Context(), userId)
+ 	if err != nil {
+ 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_USER, err.Error(), nil)
+-		ctx.JSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+ 	res := utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_GET_USER, result)
+-	ctx.JSON(http.StatusOK, res)
++	httpx.JSON(w, http.StatusOK, res)
+ }
+ 
+-func (c *userController) Update(ctx *gin.Context) {
++func (c *userController) Update(w http.ResponseWriter, r *http.Request) {
+ 	var req dto.UserUpdateRequest
+-	if err := ctx.ShouldBind(&req); err != nil {
++	if err := binding.ShouldBind(r, &req); err != nil {
+ 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_GET_DATA_FROM_BODY, err.Error(), nil)
+-		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+ 	if err := c.userValidation.ValidateUserUpdateRequest(req); err != nil {
+ 		res := utils.BuildResponseFailed("Validation failed", err.Error(), nil)
+-		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+-	userId := ctx.MustGet("user_id").(string)
+-	result, err := c.userService.Update(ctx.Request.Context(), req, userId)
++	userId := httpx.MustGet(r, httpx.ContextKeyUserID).(string)
++	result, err := c.userService.Update(r.Context(), req, userId)
+ 	if err != nil {
+ 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_UPDATE_USER, err.Error(), nil)
+-		ctx.JSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+ 	res := utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_UPDATE_USER, result)
+-	ctx.JSON(http.StatusOK, res)
++	httpx.JSON(w, http.StatusOK, res)
+ }
+ 
+-func (c *userController) Delete(ctx *gin.Context) {
+-	userId := ctx.MustGet("user_id").(string)
++func (c *userController) Delete(w http.ResponseWriter, r *http.Request) {
++	userId := httpx.MustGet(r, httpx.ContextKeyUserID).(string)
+ 
+-	if err := c.userService.Delete(ctx.Request.Context(), userId); err != nil {
++	if err := c.userService.Delete(r.Context(), userId); err != nil {
+ 		res := utils.BuildResponseFailed(dto.MESSAGE_FAILED_DELETE_USER, err.Error(), nil)
+-		ctx.AbortWithStatusJSON(http.StatusBadRequest, res)
++		httpx.JSON(w, http.StatusBadRequest, res)
+ 		return
+ 	}
+ 
+ 	res := utils.BuildResponseSuccess(dto.MESSAGE_SUCCESS_DELETE_USER, nil)
+-	ctx.JSON(http.StatusOK, res)
++	httpx.JSON(w, http.StatusOK, res)
+ }
+diff --git a/modules/user/query/user_query.go b/modules/user/query/user_query.go
+index 968418f..7bea458 100644
+--- a/modules/user/query/user_query.go
++++ b/modules/user/query/user_query.go
+@@ -1,7 +1,7 @@
+ package query
+ 
+ import (
+-	"github.com/Caknoooo/go-pagination"
++	"github.com/Caknoooo/go-gin-clean-starter/pkg/pagination"
+ 	"gorm.io/gorm"
+ )
+ 
+diff --git a/modules/user/routes.go b/modules/user/routes.go
+index 95475d9..2e7d7c4 100644
+--- a/modules/user/routes.go
++++ b/modules/user/routes.go
+@@ -5,19 +5,26 @@ import (
+ 	"github.com/Caknoooo/go-gin-clean-starter/modules/auth/service"
+ 	"github.com/Caknoooo/go-gin-clean-starter/modules/user/controller"
+ 	"github.com/Caknoooo/go-gin-clean-starter/pkg/constants"
+-	"github.com/gin-gonic/gin"
++	"github.com/Caknoooo/go-gin-clean-starter/pkg/httpx"
+ 	"github.com/samber/do"
+ )
+ 
+-func RegisterRoutes(server *gin.Engine, injector *do.Injector) {
++// RegisterRoutes registers the user endpoints on the root router. See the
++// comment on the auth module's RegisterRoutes for why the "/api/user" prefix
++// is applied to absolute paths instead of using chi's Route/Mount.
++//
++// Gin took per-route middleware as trailing arguments to the verb; chi spells
++// the same thing as server.With(...).Verb(...). Only /me, PUT and DELETE are
++// guarded, exactly as before: the listing endpoint is public.
++func RegisterRoutes(server *httpx.Router, injector *do.Injector) {
+ 	userController := do.MustInvoke[controller.UserController](injector)
+ 	jwtService := do.MustInvokeNamed[service.JWTService](injector, constants.JWTService)
+ 
+-	userRoutes := server.Group("/api/user")
++	const userRoutes = "/api/user"
+ 	{
+-		userRoutes.GET("", userController.GetAllUser)
+-		userRoutes.GET("/me", middlewares.Authenticate(jwtService), userController.Me)
+-		userRoutes.PUT("/:id", middlewares.Authenticate(jwtService), userController.Update)
+-		userRoutes.DELETE("/:id", middlewares.Authenticate(jwtService), userController.Delete)
++		server.Get(userRoutes, userController.GetAllUser)
++		server.With(middlewares.Authenticate(jwtService)).Get(userRoutes+"/me", userController.Me)
++		server.With(middlewares.Authenticate(jwtService)).Put(userRoutes+"/{id}", userController.Update)
++		server.With(middlewares.Authenticate(jwtService)).Delete(userRoutes+"/{id}", userController.Delete)
+ 	}
+ }
+diff --git a/pkg/binding/LICENSE b/pkg/binding/LICENSE
+new file mode 100644
+index 0000000..1ff7f37
+--- /dev/null
++++ b/pkg/binding/LICENSE
+@@ -0,0 +1,21 @@
++The MIT License (MIT)
++
++Copyright (c) 2014 Manuel Martínez-Almeida
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in
++all copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
++THE SOFTWARE.
+diff --git a/pkg/binding/bind.go b/pkg/binding/bind.go
+new file mode 100644
+index 0000000..528ee3e
+--- /dev/null
++++ b/pkg/binding/bind.go
+@@ -0,0 +1,40 @@
++package binding
++
++import "net/http"
++
++// ContentType returns the request's Content-Type stripped of any parameters,
++// mirroring gin's Context.ContentType.
++func ContentType(req *http.Request) string {
++	return filterFlags(req.Header.Get("Content-Type"))
++}
++
++// filterFlags is gin's utils.filterFlags: it truncates a header value at the
++// first space or semicolon, so "application/json; charset=utf-8" becomes
++// "application/json".
++func filterFlags(content string) string {
++	for i, char := range content {
++		if char == ' ' || char == ';' {
++			return content[:i]
++		}
++	}
++	return content
++}
++
++// ShouldBind selects a binder with Default and binds the request into obj. It
++// is the replacement for gin's Context.ShouldBind.
++func ShouldBind(req *http.Request, obj any) error {
++	b := Default(req.Method, ContentType(req))
++	return b.Bind(req, obj)
++}
++
++// ShouldBindWith binds the request into obj using the supplied binder. It is
++// the replacement for gin's Context.ShouldBindWith.
++func ShouldBindWith(req *http.Request, obj any, b Binding) error {
++	return b.Bind(req, obj)
++}
++
++// ShouldBindQuery binds the request's query string into obj. It is the
++// replacement for gin's Context.ShouldBindQuery.
++func ShouldBindQuery(req *http.Request, obj any) error {
++	return ShouldBindWith(req, obj, Query)
++}
+diff --git a/pkg/binding/binding.go b/pkg/binding/binding.go
+new file mode 100644
+index 0000000..383a7c1
+--- /dev/null
++++ b/pkg/binding/binding.go
+@@ -0,0 +1,125 @@
++// Copyright 2014 Manu Martinez-Almeida. All rights reserved.
++// Use of this source code is governed by a MIT style
++// license that can be found in the LICENSE file.
++
++package binding
++
++import "net/http"
++
++// Content-Type MIME of the most common data formats.
++const (
++	MIMEJSON              = "application/json"
++	MIMEHTML              = "text/html"
++	MIMEXML               = "application/xml"
++	MIMEXML2              = "text/xml"
++	MIMEPlain             = "text/plain"
++	MIMEPOSTForm          = "application/x-www-form-urlencoded"
++	MIMEMultipartPOSTForm = "multipart/form-data"
++	MIMEPROTOBUF          = "application/x-protobuf"
++	MIMEMSGPACK           = "application/x-msgpack"
++	MIMEMSGPACK2          = "application/msgpack"
++	MIMEYAML              = "application/x-yaml"
++	MIMEYAML2             = "application/yaml"
++	MIMETOML              = "application/toml"
++	MIMEBSON              = "application/bson"
++)
++
++// Binding describes the interface which needs to be implemented for binding the
++// data present in the request such as JSON request body, query parameters or
++// the form POST.
++type Binding interface {
++	Name() string
++	Bind(*http.Request, any) error
++}
++
++// BindingBody adds BindBody method to Binding. BindBody is similar with Bind,
++// but it reads the body from supplied bytes instead of req.Body.
++type BindingBody interface {
++	Binding
++	BindBody([]byte, any) error
++}
++
++// BindingUri adds BindUri method to Binding. BindUri is similar with Bind,
++// but it reads the Params.
++type BindingUri interface {
++	Name() string
++	BindUri(map[string][]string, any) error
++}
++
++// StructValidator is the minimal interface which needs to be implemented in
++// order for it to be used as the validator engine for ensuring the correctness
++// of the request. Gin provides a default implementation for this using
++// https://github.com/go-playground/validator/tree/v10.6.1.
++type StructValidator interface {
++	// ValidateStruct can receive any kind of type and it should never panic, even if the configuration is not right.
++	// If the received type is a slice|array, the validation should be performed travel on every element.
++	// If the received type is not a struct or slice|array, any validation should be skipped and nil must be returned.
++	// If the received type is a struct or pointer to a struct, the validation should be performed.
++	// If the struct is not valid or the validation itself fails, a descriptive error should be returned.
++	// Otherwise nil must be returned.
++	ValidateStruct(any) error
++
++	// Engine returns the underlying validator engine which powers the
++	// StructValidator implementation.
++	Engine() any
++}
++
++// Validator is the default validator which implements the StructValidator
++// interface. It uses https://github.com/go-playground/validator/tree/v10.6.1
++// under the hood.
++var Validator StructValidator = &defaultValidator{}
++
++// These implement the Binding interface and can be used to bind the data
++// present in the request to struct instances.
++var (
++	JSON          BindingBody = jsonBinding{}
++	XML           BindingBody = xmlBinding{}
++	Form          Binding     = formBinding{}
++	Query         Binding     = queryBinding{}
++	FormPost      Binding     = formPostBinding{}
++	FormMultipart Binding     = formMultipartBinding{}
++	ProtoBuf      BindingBody = protobufBinding{}
++	MsgPack       BindingBody = msgpackBinding{}
++	YAML          BindingBody = yamlBinding{}
++	Uri           BindingUri  = uriBinding{}
++	Header        Binding     = headerBinding{}
++	Plain         BindingBody = plainBinding{}
++	TOML          BindingBody = tomlBinding{}
++	BSON          BindingBody = bsonBinding{}
++)
++
++// Default returns the appropriate Binding instance based on the HTTP method
++// and the content type.
++func Default(method, contentType string) Binding {
++	if method == http.MethodGet {
++		return Form
++	}
++
++	switch contentType {
++	case MIMEJSON:
++		return JSON
++	case MIMEXML, MIMEXML2:
++		return XML
++	case MIMEPROTOBUF:
++		return ProtoBuf
++	case MIMEMSGPACK, MIMEMSGPACK2:
++		return MsgPack
++	case MIMEYAML, MIMEYAML2:
++		return YAML
++	case MIMETOML:
++		return TOML
++	case MIMEMultipartPOSTForm:
++		return FormMultipart
++	case MIMEBSON:
++		return BSON
++	default: // case MIMEPOSTForm:
++		return Form
++	}
++}
++
++func validate(obj any) error {
++	if Validator == nil {
++		return nil
++	}
++	return Validator.ValidateStruct(obj)
++}
+diff --git a/pkg/binding/bson.go b/pkg/binding/bson.go
+new file mode 100644
+index 0000000..464890f
+--- /dev/null
++++ b/pkg/binding/bson.go
+@@ -0,0 +1,30 @@
++// Copyright 2025 Gin Core Team. All rights reserved.
++// Use of this source code is governed by a MIT style
++// license that can be found in the LICENSE file.
++
++package binding
++
++import (
++	"io"
++	"net/http"
++
++	"go.mongodb.org/mongo-driver/v2/bson"
++)
++
++type bsonBinding struct{}
++
++func (bsonBinding) Name() string {
++	return "bson"
++}
++
++func (b bsonBinding) Bind(req *http.Request, obj any) error {
++	buf, err := io.ReadAll(req.Body)
++	if err == nil {
++		err = b.BindBody(buf, obj)
++	}
++	return err
++}
++
++func (bsonBinding) BindBody(body []byte, obj any) error {
++	return bson.Unmarshal(body, obj)
++}
+diff --git a/pkg/binding/default_validator.go b/pkg/binding/default_validator.go
+new file mode 100644
+index 0000000..8203bca
+--- /dev/null
++++ b/pkg/binding/default_validator.go
+@@ -0,0 +1,95 @@
++// Copyright 2017 Manu Martinez-Almeida. All rights reserved.
++// Use of this source code is governed by a MIT style
++// license that can be found in the LICENSE file.
++
++package binding
++
++import (
++	"reflect"
++	"strconv"
++	"strings"
++	"sync"
++
++	"github.com/go-playground/validator/v10"
++)
++
++type defaultValidator struct {
++	once     sync.Once
++	validate *validator.Validate
++}
++
++type SliceValidationError []error
++
++// Error concatenates all error elements in SliceValidationError into a single string separated by \n.
++func (err SliceValidationError) Error() string {
++	if len(err) == 0 {
++		return ""
++	}
++
++	var b strings.Builder
++	for i := range len(err) {
++		if err[i] != nil {
++			if b.Len() > 0 {
++				b.WriteString("\n")
++			}
++			b.WriteString("[" + strconv.Itoa(i) + "]: " + err[i].Error())
++		}
++	}
++	return b.String()
++}
++
++var _ StructValidator = (*defaultValidator)(nil)
++
++// ValidateStruct receives any kind of type, but only performed struct or pointer to struct type.
++func (v *defaultValidator) ValidateStruct(obj any) error {
++	if obj == nil {
++		return nil
++	}
++
++	value := reflect.ValueOf(obj)
++	switch value.Kind() {
++	case reflect.Ptr:
++		if value.Elem().Kind() != reflect.Struct {
++			return v.ValidateStruct(value.Elem().Interface())
++		}
++		return v.validateStruct(obj)
++	case reflect.Struct:
++		return v.validateStruct(obj)
++	case reflect.Slice, reflect.Array:
++		count := value.Len()
++		validateRet := make(SliceValidationError, 0)
++		for i := range count {
++			if err := v.ValidateStruct(value.Index(i).Interface()); err != nil {
++				validateRet = append(validateRet, err)
++			}
++		}
++		if len(validateRet) == 0 {
++			return nil
++		}
++		return validateRet
++	default:
++		return nil
++	}
++}
++
++// validateStruct receives struct type
++func (v *defaultValidator) validateStruct(obj any) error {
++	v.lazyinit()
++	return v.validate.Struct(obj)
++}
++
++// Engine returns the underlying validator engine which powers the default
++// Validator instance. This is useful if you want to register custom validations
++// or struct level validations. See validator GoDoc for more info -
++// https://pkg.go.dev/github.com/go-playground/validator/v10
++func (v *defaultValidator) Engine() any {
++	v.lazyinit()
++	return v.validate
++}
++
++func (v *defaultValidator) lazyinit() {
++	v.once.Do(func() {
++		v.validate = validator.New()
++		v.validate.SetTagName("binding")
++	})
++}
+diff --git a/pkg/binding/doc.go b/pkg/binding/doc.go
+new file mode 100644
+index 0000000..4e26fee
+--- /dev/null
++++ b/pkg/binding/doc.go
+@@ -0,0 +1,22 @@
++// Package binding is a vendored copy of github.com/gin-gonic/gin/binding at
++// v1.12.0, carried over verbatim when this project moved from Gin to chi.
++//
++// chi is a routing library only: it has no request binder, so the binding
++// behaviour that used to arrive with Gin has to travel with the application if
++// the HTTP contract is to stay identical. Every observable detail of that
++// contract lives here - the Content-Type dispatch table in Default, the raw
++// encoding/json error strings, the form mapper's recursion into untagged
++// nested structs, and validation running inside the binder against the
++// "binding" struct tag.
++//
++// The only edits made to the upstream sources are import substitutions:
++//
++//	github.com/gin-gonic/gin/codec/json     -> encoding/json
++//	  (gin's pluggable codec resolves to encoding/json in a default build)
++//	github.com/gin-gonic/gin/internal/bytesconv -> plain []byte(s) / string(b)
++//	  (bytesconv is an unsafe no-copy conversion; the semantics are the same)
++//
++// The //go:build !nomsgpack constraints were dropped because this tree is
++// never built with that tag, and binding_nomsgpack.go was not carried over for
++// the same reason.
++package binding
+diff --git a/pkg/binding/form.go b/pkg/binding/form.go
+new file mode 100644
+index 0000000..06732e9
+--- /dev/null
++++ b/pkg/binding/form.go
+@@ -0,0 +1,64 @@
++// Copyright 2014 Manu Martinez-Almeida. All rights reserved.
++// Use of this source code is governed by a MIT style
++// license that can be found in the LICENSE file.
++
++package binding
++
++import (
++	"errors"
++	"net/http"
++)
++
++const defaultMemory = 32 << 20
++
++type (
++	formBinding          struct{}
++	formPostBinding      struct{}
++	formMultipartBinding struct{}
++)
++
++func (formBinding) Name() string {
++	return "form"
++}
++
++func (formBinding) Bind(req *http.Request, obj any) error {
++	if err := req.ParseForm(); err != nil {
++		return err
++	}
++	if err := req.ParseMultipartForm(defaultMemory); err != nil && !errors.Is(err, http.ErrNotMultipart) {
++		return err
++	}
++	if err := mapForm(obj, req.Form); err != nil {
++		return err
++	}
++	return validate(obj)
++}
++
++func (formPostBinding) Name() string {
++	return "form-urlencoded"
++}
++
++func (formPostBinding) Bind(req *http.Request, obj any) error {
++	if err := req.ParseForm(); err != nil {
++		return err
++	}
++	if err := mapForm(obj, req.PostForm); err != nil {
++		return err
++	}
++	return validate(obj)
++}
++
++func (formMultipartBinding) Name() string {
++	return "multipart/form-data"
++}
++
++func (formMultipartBinding) Bind(req *http.Request, obj any) error {
++	if err := req.ParseMultipartForm(defaultMemory); err != nil {
++		return err
++	}
++	if err := mappingByPtr(obj, (*multipartRequest)(req), "form"); err != nil {
++		return err
++	}
++
++	return validate(obj)
++}
+diff --git a/pkg/binding/form_mapping.go b/pkg/binding/form_mapping.go
+new file mode 100644
+index 0000000..a4ff70d
+--- /dev/null
++++ b/pkg/binding/form_mapping.go
+@@ -0,0 +1,549 @@
++// Copyright 2014 Manu Martinez-Almeida. All rights reserved.
++// Use of this source code is governed by a MIT style
++// license that can be found in the LICENSE file.
++
++package binding
++
++import (
++	"encoding"
++	"errors"
++	"fmt"
++	"maps"
++	"mime/multipart"
++	"reflect"
++	"strconv"
++	"strings"
++	"time"
++
++	"encoding/json"
++)
++
++var (
++	errUnknownType = errors.New("unknown type")
++
++	// ErrConvertMapStringSlice can not convert to map[string][]string
++	ErrConvertMapStringSlice = errors.New("can not convert to map slices of strings")
++
++	// ErrConvertToMapString can not convert to map[string]string
++	ErrConvertToMapString = errors.New("can not convert to map of strings")
++)
++
++func mapURI(ptr any, m map[string][]string) error {
++	return mapFormByTag(ptr, m, "uri")
++}
++
++func mapForm(ptr any, form map[string][]string) error {
++	return mapFormByTag(ptr, form, "form")
++}
++
++func MapFormWithTag(ptr any, form map[string][]string, tag string) error {
++	return mapFormByTag(ptr, form, tag)
++}
++
++var emptyField = reflect.StructField{}
++
++func mapFormByTag(ptr any, form map[string][]string, tag string) error {
++	// Check if ptr is a map
++	ptrVal := reflect.ValueOf(ptr)
++	var pointed any
++	if ptrVal.Kind() == reflect.Ptr {
++		ptrVal = ptrVal.Elem()
++		pointed = ptrVal.Interface()
++	}
++	if ptrVal.Kind() == reflect.Map &&
++		ptrVal.Type().Key().Kind() == reflect.String {
++		if pointed != nil {
++			ptr = pointed
++		}
++		return setFormMap(ptr, form)
++	}
++
++	return mappingByPtr(ptr, formSource(form), tag)
++}
++
++// setter tries to set value on a walking by fields of a struct
++type setter interface {
++	TrySet(value reflect.Value, field reflect.StructField, key string, opt setOptions) (isSet bool, err error)
++}
++
++type formSource map[string][]string
++
++var _ setter = formSource(nil)
++
++// TrySet tries to set a value by request's form source (like map[string][]string)
++func (form formSource) TrySet(value reflect.Value, field reflect.StructField, tagValue string, opt setOptions) (isSet bool, err error) {
++	return setByForm(value, field, form, tagValue, opt)
++}
++
++func mappingByPtr(ptr any, setter setter, tag string) error {
++	_, err := mapping(reflect.ValueOf(ptr), emptyField, setter, tag)
++	return err
++}
++
++func mapping(value reflect.Value, field reflect.StructField, setter setter, tag string) (bool, error) {
++	if field.Tag.Get(tag) == "-" { // just ignoring this field
++		return false, nil
++	}
++
++	vKind := value.Kind()
++
++	if vKind == reflect.Ptr {
++		var isNew bool
++		vPtr := value
++		if value.IsNil() {
++			isNew = true
++			vPtr = reflect.New(value.Type().Elem())
++		}
++		isSet, err := mapping(vPtr.Elem(), field, setter, tag)
++		if err != nil {
++			return false, err
++		}
++		if isNew && isSet {
++			value.Set(vPtr)
++		}
++		return isSet, nil
++	}
++
++	if vKind != reflect.Struct || !field.Anonymous {
++		ok, err := tryToSetValue(value, field, setter, tag)
++		if err != nil {
++			return false, err
++		}
++		if ok {
++			return true, nil
++		}
++	}
++
++	if vKind == reflect.Struct {
++		tValue := value.Type()
++
++		var isSet bool
++		for i := range value.NumField() {
++			sf := tValue.Field(i)
++			if sf.PkgPath != "" && !sf.Anonymous { // unexported
++				continue
++			}
++			ok, err := mapping(value.Field(i), sf, setter, tag)
++			if err != nil {
++				return false, err
++			}
++			isSet = isSet || ok
++		}
++		return isSet, nil
++	}
++	return false, nil
++}
++
++type setOptions struct {
++	isDefaultExists bool
++	defaultValue    string
++	// parser specifies what interface to use for reading the request & default values (e.g. `encoding.TextUnmarshaler`)
++	parser string
++}
++
++func tryToSetValue(value reflect.Value, field reflect.StructField, setter setter, tag string) (bool, error) {
++	var tagValue string
++	var setOpt setOptions
++
++	tagValue = field.Tag.Get(tag)
++	tagValue, opts := head(tagValue, ",")
++
++	if tagValue == "" { // default value is FieldName
++		tagValue = field.Name
++	}
++	if tagValue == "" { // when field is "emptyField" variable
++		return false, nil
++	}
++
++	var opt string
++	for len(opts) > 0 {
++		opt, opts = head(opts, ",")
++
++		if k, v := head(opt, "="); k == "default" {
++			setOpt.isDefaultExists = true
++			setOpt.defaultValue = v
++
++			// convert semicolon-separated default values to csv-separated values for processing in setByForm
++			if field.Type.Kind() == reflect.Slice || field.Type.Kind() == reflect.Array {
++				cfTag := field.Tag.Get("collection_format")
++				if cfTag == "" || cfTag == "multi" || cfTag == "csv" {
++					setOpt.defaultValue = strings.ReplaceAll(v, ";", ",")
++				}
++			}
++		} else if k, v = head(opt, "="); k == "parser" {
++			setOpt.parser = v
++		}
++	}
++
++	return setter.TrySet(value, field, tagValue, setOpt)
++}
++
++// BindUnmarshaler is the interface used to wrap the UnmarshalParam method.
++type BindUnmarshaler interface {
++	// UnmarshalParam decodes and assigns a value from a form or query param.
++	UnmarshalParam(param string) error
++}
++
++// trySetCustom tries to set a custom type value
++// If the value implements the BindUnmarshaler interface, it will be used to set the value, we will return `true`
++// to skip the default value setting.
++func trySetCustom(val string, value reflect.Value) (isSet bool, err error) {
++	switch v := value.Addr().Interface().(type) {
++	case BindUnmarshaler:
++		return true, v.UnmarshalParam(val)
++	}
++	return false, nil
++}
++
++// trySetUsingParser tries to set a custom type value based on the presence of the "parser" tag on the field.
++// If the parser tag does not exist or does not match any of the supported parsers, gin will skip over this.
++func trySetUsingParser(val string, value reflect.Value, parser string) (isSet bool, err error) {
++	switch parser {
++	case "encoding.TextUnmarshaler":
++		v, ok := value.Addr().Interface().(encoding.TextUnmarshaler)
++		if !ok {
++			return false, nil
++		}
++		return true, v.UnmarshalText([]byte(val))
++	}
++	return false, nil
++}
++
++func trySplit(vs []string, field reflect.StructField) (newVs []string, err error) {
++	cfTag := field.Tag.Get("collection_format")
++	if cfTag == "" || cfTag == "multi" {
++		return vs, nil
++	}
++
++	var sep string
++	switch cfTag {
++	case "csv":
++		sep = ","
++	case "ssv":
++		sep = " "
++	case "tsv":
++		sep = "\t"
++	case "pipes":
++		sep = "|"
++	default:
++		return vs, fmt.Errorf("%s is not supported in the collection_format. (multi, csv, ssv, tsv, pipes)", cfTag)
++	}
++
++	totalLength := 0
++	for _, v := range vs {
++		totalLength += strings.Count(v, sep) + 1
++	}
++	newVs = make([]string, 0, totalLength)
++	for _, v := range vs {
++		newVs = append(newVs, strings.Split(v, sep)...)
++	}
++
++	return newVs, nil
++}
++
++func setByForm(value reflect.Value, field reflect.StructField, form map[string][]string, tagValue string, opt setOptions) (isSet bool, err error) {
++	vs, ok := form[tagValue]
++	if !ok && !opt.isDefaultExists {
++		return false, nil
++	}
++
++	switch value.Kind() {
++	case reflect.Slice:
++		if len(vs) == 0 {
++			if !opt.isDefaultExists {
++				return false, nil
++			}
++
++			vs = []string{opt.defaultValue}
++			// pre-process the default value for multi if present
++			cfTag := field.Tag.Get("collection_format")
++			if cfTag == "" || cfTag == "multi" {
++				vs = strings.Split(opt.defaultValue, ",")
++			}
++		}
++
++		if ok, err = trySetUsingParser(vs[0], value, opt.parser); ok {
++			return ok, err
++		} else if ok, err = trySetCustom(vs[0], value); ok {
++			return ok, err
++		}
++
++		if vs, err = trySplit(vs, field); err != nil {
++			return false, err
++		}
++
++		return true, setSlice(vs, value, field, opt)
++	case reflect.Array:
++		if len(vs) == 0 {
++			if !opt.isDefaultExists {
++				return false, nil
++			}
++
++			vs = []string{opt.defaultValue}
++			// pre-process the default value for multi if present
++			cfTag := field.Tag.Get("collection_format")
++			if cfTag == "" || cfTag == "multi" {
++				vs = strings.Split(opt.defaultValue, ",")
++			}
++		}
++
++		if ok, err = trySetUsingParser(vs[0], value, opt.parser); ok {
++			return ok, err
++		} else if ok, err = trySetCustom(vs[0], value); ok {
++			return ok, err
++		}
++
++		if vs, err = trySplit(vs, field); err != nil {
++			return false, err
++		}
++
++		if len(vs) != value.Len() {
++			return false, fmt.Errorf("%q is not valid value for %s", vs, value.Type().String())
++		}
++
++		return true, setArray(vs, value, field, opt)
++	default:
++		var val string
++		if !ok || len(vs) == 0 || (len(vs) > 0 && vs[0] == "") {
++			val = opt.defaultValue
++		} else if len(vs) > 0 {
++			val = vs[0]
++		}
++
++		if ok, err = trySetUsingParser(val, value, opt.parser); ok {
++			return ok, err
++		} else if ok, err = trySetCustom(val, value); ok {
++			return ok, err
++		}
++		return true, setWithProperType(val, value, field, opt)
++	}
++}
++
++func setWithProperType(val string, value reflect.Value, field reflect.StructField, opt setOptions) error {
++	// this if-check is required for parsing nested types like []MyId, where MyId is [12]byte
++	if ok, err := trySetUsingParser(val, value, opt.parser); ok {
++		return err
++	} else if ok, err = trySetCustom(val, value); ok {
++		return err
++	}
++
++	// If it is a string type, no spaces are removed, and the user data is not modified here
++	if value.Kind() != reflect.String {
++		val = strings.TrimSpace(val)
++	}
++
++	switch value.Kind() {
++	case reflect.Int:
++		return setIntField(val, 0, value)
++	case reflect.Int8:
++		return setIntField(val, 8, value)
++	case reflect.Int16:
++		return setIntField(val, 16, value)
++	case reflect.Int32:
++		return setIntField(val, 32, value)
++	case reflect.Int64:
++		switch value.Interface().(type) {
++		case time.Duration:
++			return setTimeDuration(val, value)
++		}
++		return setIntField(val, 64, value)
++	case reflect.Uint:
++		return setUintField(val, 0, value)
++	case reflect.Uint8:
++		return setUintField(val, 8, value)
++	case reflect.Uint16:
++		return setUintField(val, 16, value)
++	case reflect.Uint32:
++		return setUintField(val, 32, value)
++	case reflect.Uint64:
++		return setUintField(val, 64, value)
++	case reflect.Bool:
++		return setBoolField(val, value)
++	case reflect.Float32:
++		return setFloatField(val, 32, value)
++	case reflect.Float64:
++		return setFloatField(val, 64, value)
++	case reflect.String:
++		value.SetString(val)
++	case reflect.Struct:
++		switch value.Interface().(type) {
++		case time.Time:
++			return setTimeField(val, field, value)
++		case multipart.FileHeader:
++			return nil
++		}
++		return json.Unmarshal([]byte(val), value.Addr().Interface())
++	case reflect.Map:
++		return json.Unmarshal([]byte(val), value.Addr().Interface())
++	case reflect.Ptr:
++		if !value.Elem().IsValid() {
++			value.Set(reflect.New(value.Type().Elem()))
++		}
++		return setWithProperType(val, value.Elem(), field, opt)
++	default:
++		return errUnknownType
++	}
++	return nil
++}
++
++func setIntField(val string, bitSize int, field reflect.Value) error {
++	if val == "" {
++		val = "0"
++	}
++	intVal, err := strconv.ParseInt(val, 10, bitSize)
++	if err == nil {
++		field.SetInt(intVal)
++	}
++	return err
++}
++
++func setUintField(val string, bitSize int, field reflect.Value) error {
++	if val == "" {
++		val = "0"
++	}
++	uintVal, err := strconv.ParseUint(val, 10, bitSize)
++	if err == nil {
++		field.SetUint(uintVal)
++	}
++	return err
++}
++
++func setBoolField(val string, field reflect.Value) error {
++	if val == "" {
++		val = "false"
++	}
++	boolVal, err := strconv.ParseBool(val)
++	if err == nil {
++		field.SetBool(boolVal)
++	}
++	return err
++}
++
++func setFloatField(val string, bitSize int, field reflect.Value) error {
++	if val == "" {
++		val = "0.0"
++	}
++	floatVal, err := strconv.ParseFloat(val, bitSize)
++	if err == nil {
++		field.SetFloat(floatVal)
++	}
++	return err
++}
++
++func setTimeField(val string, structField reflect.StructField, value reflect.Value) error {
++	timeFormat := structField.Tag.Get("time_format")
++	if timeFormat == "" {
++		timeFormat = time.RFC3339
++	}
++
++	if val == "" {
++		value.Set(reflect.ValueOf(time.Time{}))
++		return nil
++	}
++
++	switch tf := strings.ToLower(timeFormat); tf {
++	case "unix", "unixmilli", "unixmicro", "unixnano":
++		tv, err := strconv.ParseInt(val, 10, 64)
++		if err != nil {
++			return err
++		}
++
++		var t time.Time
++		switch tf {
++		case "unix":
++			t = time.Unix(tv, 0)
++		case "unixmilli":
++			t = time.UnixMilli(tv)
++		case "unixmicro":
++			t = time.UnixMicro(tv)
++		default:
++			t = time.Unix(0, tv)
++		}
++
++		value.Set(reflect.ValueOf(t))
++		return nil
++	}
++
++	l := time.Local
++	if isUTC, _ := strconv.ParseBool(structField.Tag.Get("time_utc")); isUTC {
++		l = time.UTC
++	}
++
++	if locTag := structField.Tag.Get("time_location"); locTag != "" {
++		loc, err := time.LoadLocation(locTag)
++		if err != nil {
++			return err
++		}
++		l = loc
++	}
++
++	t, err := time.ParseInLocation(timeFormat, val, l)
++	if err != nil {
++		return err
++	}
++
++	value.Set(reflect.ValueOf(t))
++	return nil
++}
++
++func setArray(vals []string, value reflect.Value, field reflect.StructField, opt setOptions) error {
++	for i, s := range vals {
++		err := setWithProperType(s, value.Index(i), field, opt)
++		if err != nil {
++			return err
++		}
++	}
++	return nil
++}
++
++func setSlice(vals []string, value reflect.Value, field reflect.StructField, opt setOptions) error {
++	slice := reflect.MakeSlice(value.Type(), len(vals), len(vals))
++	err := setArray(vals, slice, field, opt)
++	if err != nil {
++		return err
++	}
++	value.Set(slice)
++	return nil
++}
++
++func setTimeDuration(val string, value reflect.Value) error {
++	if val == "" {
++		val = "0"
++	}
++
++	d, err := time.ParseDuration(val)
++	if err != nil {
++		return err
++	}
++	value.Set(reflect.ValueOf(d))
++	return nil
++}
++
++func head(str, sep string) (head string, tail string) {
++	head, tail, _ = strings.Cut(str, sep)
++	return head, tail
++}
++
++func setFormMap(ptr any, form map[string][]string) error {
++	el := reflect.TypeOf(ptr).Elem()
++
++	if el.Kind() == reflect.Slice {
++		ptrMap, ok := ptr.(map[string][]string)
++		if !ok {
++			return ErrConvertMapStringSlice
++		}
++		maps.Copy(ptrMap, form)
++
++		return nil
++	}
++
++	ptrMap, ok := ptr.(map[string]string)
++	if !ok {
++		return ErrConvertToMapString
++	}
++	for k, v := range form {
++		ptrMap[k] = v[len(v)-1] // pick last
++	}
++
++	return nil
++}
+diff --git a/pkg/binding/header.go b/pkg/binding/header.go
+new file mode 100644
+index 0000000..6ed8c0c
+--- /dev/null
++++ b/pkg/binding/header.go
+@@ -0,0 +1,37 @@
++// Copyright 2022 Gin Core Team. All rights reserved.
++// Use of this source code is governed by a MIT style
++// license that can be found in the LICENSE file.
++
++package binding
++
++import (
++	"net/http"
++	"net/textproto"
++	"reflect"
++)
++
++type headerBinding struct{}
++
++func (headerBinding) Name() string {
++	return "header"
++}
++
++func (headerBinding) Bind(req *http.Request, obj any) error {
++	if err := mapHeader(obj, req.Header); err != nil {
++		return err
++	}
++
++	return validate(obj)
++}
++
++func mapHeader(ptr any, h map[string][]string) error {
++	return mappingByPtr(ptr, headerSource(h), "header")
++}
++
++type headerSource map[string][]string
++
++var _ setter = headerSource(nil)
++
++func (hs headerSource) TrySet(value reflect.Value, field reflect.StructField, tagValue string, opt setOptions) (bool, error) {
++	return setByForm(value, field, hs, textproto.CanonicalMIMEHeaderKey(tagValue), opt)
++}
+diff --git a/pkg/binding/json.go b/pkg/binding/json.go
+new file mode 100644
+index 0000000..d440bea
+--- /dev/null
++++ b/pkg/binding/json.go
+@@ -0,0 +1,56 @@
++// Copyright 2014 Manu Martinez-Almeida. All rights reserved.
++// Use of this source code is governed by a MIT style
++// license that can be found in the LICENSE file.
++
++package binding
++
++import (
++	"bytes"
++	"errors"
++	"io"
++	"net/http"
++
++	"encoding/json"
++)
++
++// EnableDecoderUseNumber is used to call the UseNumber method on the JSON
++// Decoder instance. UseNumber causes the Decoder to unmarshal a number into an
++// any as a Number instead of as a float64.
++var EnableDecoderUseNumber = false
++
++// EnableDecoderDisallowUnknownFields is used to call the DisallowUnknownFields method
++// on the JSON Decoder instance. DisallowUnknownFields causes the Decoder to
++// return an error when the destination is a struct and the input contains object
++// keys which do not match any non-ignored, exported fields in the destination.
++var EnableDecoderDisallowUnknownFields = false
++
++type jsonBinding struct{}
++
++func (jsonBinding) Name() string {
++	return "json"
++}
++
++func (jsonBinding) Bind(req *http.Request, obj any) error {
++	if req == nil || req.Body == nil {
++		return errors.New("invalid request")
++	}
++	return decodeJSON(req.Body, obj)
++}
++
++func (jsonBinding) BindBody(body []byte, obj any) error {
++	return decodeJSON(bytes.NewReader(body), obj)
++}
++
++func decodeJSON(r io.Reader, obj any) error {
++	decoder := json.NewDecoder(r)
++	if EnableDecoderUseNumber {
++		decoder.UseNumber()
++	}
++	if EnableDecoderDisallowUnknownFields {
++		decoder.DisallowUnknownFields()
++	}
++	if err := decoder.Decode(obj); err != nil {
++		return err
++	}
++	return validate(obj)
++}
+diff --git a/pkg/binding/msgpack.go b/pkg/binding/msgpack.go
+new file mode 100644
+index 0000000..60aa7d9
+--- /dev/null
++++ b/pkg/binding/msgpack.go
+@@ -0,0 +1,35 @@
++// Copyright 2017 Manu Martinez-Almeida. All rights reserved.
++// Use of this source code is governed by a MIT style
++// license that can be found in the LICENSE file.
++
++package binding
++
++import (
++	"bytes"
++	"io"
++	"net/http"
++
++	"github.com/ugorji/go/codec"
++)
++
++type msgpackBinding struct{}
++
++func (msgpackBinding) Name() string {
++	return "msgpack"
++}
++
++func (msgpackBinding) Bind(req *http.Request, obj any) error {
++	return decodeMsgPack(req.Body, obj)
++}
++
++func (msgpackBinding) BindBody(body []byte, obj any) error {
++	return decodeMsgPack(bytes.NewReader(body), obj)
++}
++
++func decodeMsgPack(r io.Reader, obj any) error {
++	cdc := new(codec.MsgpackHandle)
++	if err := codec.NewDecoder(r, cdc).Decode(&obj); err != nil {
++		return err
++	}
++	return validate(obj)
++}
+diff --git a/pkg/binding/multipart_form_mapping.go b/pkg/binding/multipart_form_mapping.go
+new file mode 100644
+index 0000000..4ebe832
+--- /dev/null
++++ b/pkg/binding/multipart_form_mapping.go
+@@ -0,0 +1,74 @@
++// Copyright 2019 Gin Core Team. All rights reserved.
++// Use of this source code is governed by a MIT style
++// license that can be found in the LICENSE file.
++
++package binding
++
++import (
++	"errors"
++	"mime/multipart"
++	"net/http"
++	"reflect"
++)
++
++type multipartRequest http.Request
++
++var _ setter = (*multipartRequest)(nil)
++
++var (
++	// ErrMultiFileHeader multipart.FileHeader invalid
++	ErrMultiFileHeader = errors.New("unsupported field type for multipart.FileHeader")
++
++	// ErrMultiFileHeaderLenInvalid array for []*multipart.FileHeader len invalid
++	ErrMultiFileHeaderLenInvalid = errors.New("unsupported len of array for []*multipart.FileHeader")
++)
++
++// TrySet tries to set a value by the multipart request with the binding a form file
++func (r *multipartRequest) TrySet(value reflect.Value, field reflect.StructField, key string, opt setOptions) (bool, error) {
++	if files := r.MultipartForm.File[key]; len(files) != 0 {
++		return setByMultipartFormFile(value, field, files)
++	}
++
++	return setByForm(value, field, r.MultipartForm.Value, key, opt)
++}
++
++func setByMultipartFormFile(value reflect.Value, field reflect.StructField, files []*multipart.FileHeader) (isSet bool, err error) {
++	switch value.Kind() {
++	case reflect.Ptr:
++		switch value.Interface().(type) {
++		case *multipart.FileHeader:
++			value.Set(reflect.ValueOf(files[0]))
++			return true, nil
++		}
++	case reflect.Struct:
++		switch value.Interface().(type) {
++		case multipart.FileHeader:
++			value.Set(reflect.ValueOf(*files[0]))
++			return true, nil
++		}
++	case reflect.Slice:
++		slice := reflect.MakeSlice(value.Type(), len(files), len(files))
++		isSet, err = setArrayOfMultipartFormFiles(slice, field, files)
++		if err != nil || !isSet {
++			return isSet, err
++		}
++		value.Set(slice)
++		return true, nil
++	case reflect.Array:
++		return setArrayOfMultipartFormFiles(value, field, files)
++	}
++	return false, ErrMultiFileHeader
++}
++
++func setArrayOfMultipartFormFiles(value reflect.Value, field reflect.StructField, files []*multipart.FileHeader) (isSet bool, err error) {
++	if value.Len() != len(files) {
++		return false, ErrMultiFileHeaderLenInvalid
++	}
++	for i := range files {
++		set, err := setByMultipartFormFile(value.Index(i), field, files[i:i+1])
++		if err != nil || !set {
++			return set, err
++		}
++	}
++	return true, nil
++}
+diff --git a/pkg/binding/plain.go b/pkg/binding/plain.go
+new file mode 100644
+index 0000000..53b1676
+--- /dev/null
++++ b/pkg/binding/plain.go
+@@ -0,0 +1,54 @@
++package binding
++
++import (
++	"fmt"
++	"io"
++	"net/http"
++	"reflect"
++)
++
++type plainBinding struct{}
++
++func (plainBinding) Name() string {
++	return "plain"
++}
++
++func (plainBinding) Bind(req *http.Request, obj any) error {
++	all, err := io.ReadAll(req.Body)
++	if err != nil {
++		return err
++	}
++
++	return decodePlain(all, obj)
++}
++
++func (plainBinding) BindBody(body []byte, obj any) error {
++	return decodePlain(body, obj)
++}
++
++func decodePlain(data []byte, obj any) error {
++	if obj == nil {
++		return nil
++	}
++
++	v := reflect.ValueOf(obj)
++
++	for v.Kind() == reflect.Ptr {
++		if v.IsNil() {
++			return nil
++		}
++		v = v.Elem()
++	}
++
++	if v.Kind() == reflect.String {
++		v.SetString(string(data))
++		return nil
++	}
++
++	if _, ok := v.Interface().([]byte); ok {
++		v.SetBytes(data)
++		return nil
++	}
++
++	return fmt.Errorf("type (%T) unknown type", v)
++}
+diff --git a/pkg/binding/protobuf.go b/pkg/binding/protobuf.go
+new file mode 100644
+index 0000000..259ae8e
+--- /dev/null
++++ b/pkg/binding/protobuf.go
+@@ -0,0 +1,41 @@
++// Copyright 2014 Manu Martinez-Almeida. All rights reserved.
++// Use of this source code is governed by a MIT style
++// license that can be found in the LICENSE file.
++
++package binding
++
++import (
++	"errors"
++	"io"
++	"net/http"
++
++	"google.golang.org/protobuf/proto"
++)
++
++type protobufBinding struct{}
++
++func (protobufBinding) Name() string {
++	return "protobuf"
++}
++
++func (b protobufBinding) Bind(req *http.Request, obj any) error {
++	buf, err := io.ReadAll(req.Body)
++	if err != nil {
++		return err
++	}
++	return b.BindBody(buf, obj)
++}
++
++func (protobufBinding) BindBody(body []byte, obj any) error {
++	msg, ok := obj.(proto.Message)
++	if !ok {
++		return errors.New("obj is not ProtoMessage")
++	}
++	if err := proto.Unmarshal(body, msg); err != nil {
++		return err
++	}
++	// Here it's same to return validate(obj), but until now we can't add
++	// `binding:""` to the struct which automatically generate by gen-proto
++	return nil
++	// return validate(obj)
++}
+diff --git a/pkg/binding/query.go b/pkg/binding/query.go
+new file mode 100644
+index 0000000..c958b88
+--- /dev/null
++++ b/pkg/binding/query.go
+@@ -0,0 +1,21 @@
++// Copyright 2017 Manu Martinez-Almeida. All rights reserved.
++// Use of this source code is governed by a MIT style
++// license that can be found in the LICENSE file.
++
++package binding
++
++import "net/http"
++
++type queryBinding struct{}
++
++func (queryBinding) Name() string {
++	return "query"
++}
++
++func (queryBinding) Bind(req *http.Request, obj any) error {
++	values := req.URL.Query()
++	if err := mapForm(obj, values); err != nil {
++		return err
++	}
++	return validate(obj)
++}
+diff --git a/pkg/binding/toml.go b/pkg/binding/toml.go
+new file mode 100644
+index 0000000..2681231
+--- /dev/null
++++ b/pkg/binding/toml.go
+@@ -0,0 +1,35 @@
++// Copyright 2022 Gin Core Team. All rights reserved.
++// Use of this source code is governed by a MIT style
++// license that can be found in the LICENSE file.
++
++package binding
++
++import (
++	"bytes"
++	"io"
++	"net/http"
++
++	"github.com/pelletier/go-toml/v2"
++)
++
++type tomlBinding struct{}
++
++func (tomlBinding) Name() string {
++	return "toml"
++}
++
++func (tomlBinding) Bind(req *http.Request, obj any) error {
++	return decodeToml(req.Body, obj)
++}
++
++func (tomlBinding) BindBody(body []byte, obj any) error {
++	return decodeToml(bytes.NewReader(body), obj)
++}
++
++func decodeToml(r io.Reader, obj any) error {
++	decoder := toml.NewDecoder(r)
++	if err := decoder.Decode(obj); err != nil {
++		return err
++	}
++	return validate(obj)
++}
+diff --git a/pkg/binding/uri.go b/pkg/binding/uri.go
+new file mode 100644
+index 0000000..2915106
+--- /dev/null
++++ b/pkg/binding/uri.go
+@@ -0,0 +1,18 @@
++// Copyright 2018 Gin Core Team. All rights reserved.
++// Use of this source code is governed by a MIT style
++// license that can be found in the LICENSE file.
++
++package binding
++
++type uriBinding struct{}
++
++func (uriBinding) Name() string {
++	return "uri"
++}
++
++func (uriBinding) BindUri(m map[string][]string, obj any) error {
++	if err := mapURI(obj, m); err != nil {
++		return err
++	}
++	return validate(obj)
++}
+diff --git a/pkg/binding/xml.go b/pkg/binding/xml.go
+new file mode 100644
+index 0000000..acd6f94
+--- /dev/null
++++ b/pkg/binding/xml.go
+@@ -0,0 +1,34 @@
++// Copyright 2014 Manu Martinez-Almeida. All rights reserved.
++// Use of this source code is governed by a MIT style
++// license that can be found in the LICENSE file.
++
++package binding
++
++import (
++	"bytes"
++	"encoding/xml"
++	"io"
++	"net/http"
++)
++
++type xmlBinding struct{}
++
++func (xmlBinding) Name() string {
++	return "xml"
++}
++
++func (xmlBinding) Bind(req *http.Request, obj any) error {
++	return decodeXML(req.Body, obj)
++}
++
++func (xmlBinding) BindBody(body []byte, obj any) error {
++	return decodeXML(bytes.NewReader(body), obj)
++}
++
++func decodeXML(r io.Reader, obj any) error {
++	decoder := xml.NewDecoder(r)
++	if err := decoder.Decode(obj); err != nil {
++		return err
++	}
++	return validate(obj)
++}
+diff --git a/pkg/binding/yaml.go b/pkg/binding/yaml.go
+new file mode 100644
+index 0000000..6638e73
+--- /dev/null
++++ b/pkg/binding/yaml.go
+@@ -0,0 +1,35 @@
++// Copyright 2018 Gin Core Team. All rights reserved.
++// Use of this source code is governed by a MIT style
++// license that can be found in the LICENSE file.
++
++package binding
++
++import (
++	"bytes"
++	"io"
++	"net/http"
++
++	"github.com/goccy/go-yaml"
++)
++
++type yamlBinding struct{}
++
++func (yamlBinding) Name() string {
++	return "yaml"
++}
++
++func (yamlBinding) Bind(req *http.Request, obj any) error {
++	return decodeYAML(req.Body, obj)
++}
++
++func (yamlBinding) BindBody(body []byte, obj any) error {
++	return decodeYAML(bytes.NewReader(body), obj)
++}
++
++func decodeYAML(r io.Reader, obj any) error {
++	decoder := yaml.NewDecoder(r)
++	if err := decoder.Decode(obj); err != nil {
++		return err
++	}
++	return validate(obj)
++}
+diff --git a/pkg/httpx/context.go b/pkg/httpx/context.go
+new file mode 100644
+index 0000000..1e4808b
+--- /dev/null
++++ b/pkg/httpx/context.go
+@@ -0,0 +1,42 @@
++package httpx
++
++import (
++	"context"
++	"fmt"
++	"net/http"
++)
++
++// contextKey keeps the request-scoped keys off the string type so they cannot
++// collide with values stored by other packages.
++type contextKey string
++
++const (
++	// ContextKeyToken replaces gin's ctx.Set("token", ...).
++	ContextKeyToken contextKey = "token"
++	// ContextKeyUserID replaces gin's ctx.Set("user_id", ...).
++	ContextKeyUserID contextKey = "user_id"
++)
++
++// Set returns a shallow copy of the request carrying the value, replacing gin's
++// ctx.Set. The caller must pass the returned request down the chain.
++func Set(r *http.Request, key contextKey, value any) *http.Request {
++	return r.WithContext(context.WithValue(r.Context(), key, value))
++}
++
++// Get replaces gin's ctx.Get.
++func Get(r *http.Request, key contextKey) (any, bool) {
++	value := r.Context().Value(key)
++	return value, value != nil
++}
++
++// MustGet replaces gin's ctx.MustGet, including the panic when the key is
++// absent. AuthController.Logout depends on that panic: its route carries no
++// authentication guard, so "user_id" is never set and the request ends as a
++// recovered 500. Returning a zero value here instead would silently change the
++// behaviour of a live endpoint.
++func MustGet(r *http.Request, key contextKey) any {
++	if value, ok := Get(r, key); ok {
++		return value
++	}
++	panic(fmt.Sprintf("Key %q does not exist", string(key)))
++}
+diff --git a/pkg/httpx/debug.go b/pkg/httpx/debug.go
+new file mode 100644
+index 0000000..ab79893
+--- /dev/null
++++ b/pkg/httpx/debug.go
+@@ -0,0 +1,157 @@
++package httpx
++
++import (
++	"flag"
++	"fmt"
++	"net/http"
++	"os"
++	"reflect"
++	"runtime"
++	"strconv"
++	"strings"
++)
++
++// This file ports the part of gin that writes to standard output: the run mode,
++// the [GIN-debug] banner and the route table printed while routes are being
++// registered.
++//
++// None of it is visible to an HTTP client, but all of it is visible to whoever
++// operates the process, and the migration is measured on observable behaviour.
++// The strings, the column widths and the ordering are gin's, reproduced so the
++// two builds print the same bytes. They are output data, not calls into gin:
++// the framework itself is gone from the module graph.
++
++// DefaultWriter is where the banner, the route table and the access log go.
++// gin exports the same variable for the same reason.
++var DefaultWriter = os.Stdout
++
++// Environment variable and mode names, as in gin.
++const (
++	// EnvGinMode is the environment variable that selects the run mode.
++	EnvGinMode = "GIN_MODE"
++	// DebugMode prints the banner, the route table and coloured access logs.
++	DebugMode = "debug"
++	// ReleaseMode silences the banner and the route table.
++	ReleaseMode = "release"
++	// TestMode is what `go test` selects, and is also silent.
++	TestMode = "test"
++)
++
++const (
++	debugCode = iota
++	releaseCode
++	testCode
++)
++
++// ginSupportMinGoVer is gin's minimum supported Go minor version. The warning
++// it guards is printed on older toolchains only.
++const ginSupportMinGoVer = 25
++
++var runtimeVersion = runtime.Version()
++
++var ginMode = debugCode
++
++func init() {
++	SetMode(os.Getenv(EnvGinMode))
++}
++
++// SetMode selects the run mode. An empty value means debug, except under
++// `go test`, which selects test mode so a test binary does not print a banner.
++func SetMode(value string) {
++	if value == "" {
++		if flag.Lookup("test.v") == nil {
++			value = DebugMode
++		} else {
++			value = TestMode
++		}
++	}
++
++	switch value {
++	case DebugMode:
++		ginMode = debugCode
++	case ReleaseMode:
++		ginMode = releaseCode
++	case TestMode:
++		ginMode = testCode
++	default:
++		panic("gin mode unknown: " + value + " (available mode: debug release test)")
++	}
++}
++
++// IsDebugging reports whether the banner and the route table are printed.
++func IsDebugging() bool {
++	return ginMode == debugCode
++}
++
++func debugPrint(format string, values ...any) {
++	if !IsDebugging() {
++		return
++	}
++
++	if !strings.HasSuffix(format, "\n") {
++		format += "\n"
++	}
++	fmt.Fprintf(DefaultWriter, "[GIN-debug] "+format, values...)
++}
++
++// debugPrintRoute prints one row of the startup route table. The handler name
++// is resolved the way gin resolves it, from the function value itself, so a
++// method value such as userController.Me prints the same symbol under chi as it
++// did under gin.
++func debugPrintRoute(httpMethod, absolutePath string, handler http.HandlerFunc, nuHandlers int) {
++	if IsDebugging() {
++		debugPrint("%-6s %-25s --> %s (%d handlers)\n", httpMethod, absolutePath, nameOfFunction(handler), nuHandlers)
++	}
++}
++
++func nameOfFunction(f any) string {
++	return runtime.FuncForPC(reflect.ValueOf(f).Pointer()).Name()
++}
++
++func getMinVer(v string) (uint64, error) {
++	first := strings.IndexByte(v, '.')
++	last := strings.LastIndexByte(v, '.')
++	if first == last {
++		return strconv.ParseUint(v[first+1:], 10, 64)
++	}
++	return strconv.ParseUint(v[first+1:last], 10, 64)
++}
++
++func debugPrintWARNINGDefault() {
++	if v, e := getMinVer(runtimeVersion); e == nil && v < ginSupportMinGoVer {
++		debugPrint(`[WARNING] Now Gin requires Go 1.25+.
++
++`)
++	}
++	debugPrint(`[WARNING] Creating an Engine instance with the Logger and Recovery middleware already attached.
++
++`)
++}
++
++func debugPrintWARNINGNew() {
++	debugPrint(`[WARNING] Running in "debug" mode. Switch to "release" mode in production.
++ - using env:	export GIN_MODE=release
++ - using code:	gin.SetMode(gin.ReleaseMode)
++
++`)
++}
++
++// DebugPrintListening prints what gin prints from Engine.Run: the unsafe
++// trusted-proxies warning, which gin emits because its default proxy list is
++// wide open, followed by the address being served.
++func DebugPrintListening(address string) {
++	debugPrint("[WARNING] You trusted all proxies, this is NOT safe. We recommend you to set a value.\n" +
++		"Please check https://github.com/gin-gonic/gin/blob/master/docs/doc.md#dont-trust-all-proxies for details.")
++	debugPrint("Listening and serving HTTP on %s\n", address)
++}
++
++// ginPattern renders a chi route pattern the way gin's router printed it, so
++// the two route tables line up: chi writes a named parameter as {id} and a
++// catch-all as a bare *, httprouter wrote :id and a named *filepath.
++func ginPattern(pattern string) string {
++	if strings.HasSuffix(pattern, "/*") {
++		pattern = pattern[:len(pattern)-1] + "*filepath"
++	}
++	pattern = strings.ReplaceAll(pattern, "{", ":")
++	return strings.ReplaceAll(pattern, "}", "")
++}
+diff --git a/pkg/httpx/doc.go b/pkg/httpx/doc.go
+new file mode 100644
+index 0000000..caa3068
+--- /dev/null
++++ b/pkg/httpx/doc.go
+@@ -0,0 +1,15 @@
++// Package httpx carries the HTTP surface that used to be supplied by the web
++// framework itself.
++//
++// chi is a router, not a framework: it dispatches an *http.Request to an
++// http.Handler and stops there. Everything the previous framework layered on
++// top of routing - JSON rendering, the 404 body, panic recovery, trailing
++// slash redirects, static file serving, per-request values - is application
++// code here.
++//
++// Every construct in this package is a faithful port of the corresponding
++// piece of github.com/gin-gonic/gin v1.12.0, because those pieces are
++// observable over the wire and the migration must not change a single
++// response byte. Where a simplification was made it is byte-equivalent and is
++// documented at the site.
++package httpx
+diff --git a/pkg/httpx/errors.go b/pkg/httpx/errors.go
+new file mode 100644
+index 0000000..b25c45e
+--- /dev/null
++++ b/pkg/httpx/errors.go
+@@ -0,0 +1,36 @@
++package httpx
++
++import "net/http"
++
++var (
++	// default404Body is gin's unrouted-request body, byte for byte. It carries
++	// no trailing newline, unlike net/http's own http.NotFound.
++	default404Body = []byte("404 page not found")
++
++	// mimePlain is assigned into the header map directly rather than through
++	// Header().Set so that the value stays "text/plain" with no charset
++	// parameter, exactly as gin writes it.
++	mimePlain = []string{"text/plain"}
++)
++
++// NotFound is the port of gin's serveError for the 404 case.
++//
++// It is installed on both the NotFound and the MethodNotAllowed slot of the
++// router because gin leaves Engine.HandleMethodNotAllowed at its false default:
++// a request for a known path with an unregistered method produces the very same
++// plain-text 404, never a 405 with an Allow header.
++//
++// By the time chi dispatches here the whole middleware chain has already run,
++// which is the equivalent of gin's c.Next() inside serveError, so a middleware
++// that answered the request itself is honoured by the Written() guard and the
++// CORS headers set by an earlier middleware are present on the 404.
++func NotFound(w http.ResponseWriter, _ *http.Request) {
++	rw := wrapWriter(w)
++	if rw.Written() {
++		return
++	}
++
++	rw.WriteHeader(http.StatusNotFound)
++	rw.Header()["Content-Type"] = mimePlain
++	_, _ = rw.Write(default404Body)
++}
+diff --git a/pkg/httpx/logger.go b/pkg/httpx/logger.go
+new file mode 100644
+index 0000000..d2cc78c
+--- /dev/null
++++ b/pkg/httpx/logger.go
+@@ -0,0 +1,217 @@
++package httpx
++
++import (
++	"fmt"
++	"net"
++	"net/http"
++	"os"
++	"strings"
++	"time"
++)
++
++// ANSI colours, copied from gin. The access log is colourised only when the
++// output is a terminal, which is why a piped or redirected log is plain.
++const (
++	green   = "\033[97;42m"
++	white   = "\033[90;47m"
++	yellow  = "\033[90;43m"
++	red     = "\033[97;41m"
++	blue    = "\033[97;44m"
++	magenta = "\033[97;45m"
++	cyan    = "\033[97;46m"
++	reset   = "\033[0m"
++)
++
++// Logger is the port of gin's Logger middleware.
++//
++// Two of its side effects are part of the HTTP contract even though its output
++// is not. It installs the buffering responseWriter for the whole chain, and it
++// flushes the buffered status once the chain returns, which is what gin's
++// handleHTTPRequest does after c.Next(). Without that flush a handler that only
++// recorded a status and wrote no body would never emit it.
++//
++// The line it prints is gin's defaultLogFormatter, reproduced field for field:
++// the end-of-request timestamp, the status in %3d, the latency truncated on
++// gin's ladder and padded to %8v, the client IP in %15s, the method in %-7s and
++// the path rendered with %#v.
++func Logger() func(http.Handler) http.Handler {
++	isTerm := isTerminal(DefaultWriter)
++
++	return func(next http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			rw := wrapWriter(w)
++
++			start := time.Now()
++			path := r.URL.Path
++			raw := r.URL.RawQuery
++
++			next.ServeHTTP(rw, r)
++
++			rw.WriteHeaderNow()
++
++			timestamp := time.Now()
++
++			if raw != "" {
++				path = path + "?" + raw
++			}
++
++			fmt.Fprint(DefaultWriter, formatLogLine(logLine{
++				timestamp:  timestamp,
++				statusCode: rw.Status(),
++				latency:    timestamp.Sub(start),
++				clientIP:   clientIP(r),
++				method:     r.Method,
++				path:       path,
++				isTerm:     isTerm,
++			}))
++		})
++	}
++}
++
++type logLine struct {
++	timestamp  time.Time
++	statusCode int
++	latency    time.Duration
++	clientIP   string
++	method     string
++	path       string
++	isTerm     bool
++}
++
++// formatLogLine is gin's defaultLogFormatter.
++func formatLogLine(p logLine) string {
++	var statusColor, methodColor, resetColor, latencyColor string
++	if p.isTerm {
++		statusColor = colorForStatus(p.statusCode)
++		methodColor = colorForMethod(p.method)
++		resetColor = reset
++		latencyColor = colorForLatency(p.latency)
++	}
++
++	switch {
++	case p.latency > time.Minute:
++		p.latency = p.latency.Truncate(time.Second * 10)
++	case p.latency > time.Second:
++		p.latency = p.latency.Truncate(time.Millisecond * 10)
++	case p.latency > time.Millisecond:
++		p.latency = p.latency.Truncate(time.Microsecond * 10)
++	}
++
++	return fmt.Sprintf("[GIN] %v |%s %3d %s|%s %8v %s| %15s |%s %-7s %s %#v\n%s",
++		p.timestamp.Format("2006/01/02 - 15:04:05"),
++		statusColor, p.statusCode, resetColor,
++		latencyColor, p.latency, resetColor,
++		p.clientIP,
++		methodColor, p.method, resetColor,
++		p.path,
++		"",
++	)
++}
++
++func colorForStatus(code int) string {
++	switch {
++	case code >= http.StatusContinue && code < http.StatusOK:
++		return white
++	case code >= http.StatusOK && code < http.StatusMultipleChoices:
++		return green
++	case code >= http.StatusMultipleChoices && code < http.StatusBadRequest:
++		return white
++	case code >= http.StatusBadRequest && code < http.StatusInternalServerError:
++		return yellow
++	default:
++		return red
++	}
++}
++
++func colorForLatency(latency time.Duration) string {
++	switch {
++	case latency < time.Millisecond*100:
++		return white
++	case latency < time.Millisecond*200:
++		return green
++	case latency < time.Millisecond*300:
++		return cyan
++	case latency < time.Millisecond*500:
++		return blue
++	case latency < time.Second:
++		return yellow
++	case latency < time.Second*2:
++		return magenta
++	default:
++		return red
++	}
++}
++
++func colorForMethod(method string) string {
++	switch method {
++	case http.MethodGet:
++		return blue
++	case http.MethodPost:
++		return cyan
++	case http.MethodPut:
++		return yellow
++	case http.MethodDelete:
++		return red
++	case http.MethodPatch:
++		return green
++	case http.MethodHead:
++		return magenta
++	case http.MethodOptions:
++		return white
++	default:
++		return reset
++	}
++}
++
++func isTerminal(out *os.File) bool {
++	if os.Getenv("TERM") == "dumb" {
++		return false
++	}
++	info, err := out.Stat()
++	if err != nil {
++		return false
++	}
++	return info.Mode()&os.ModeCharDevice != 0
++}
++
++// clientIP is gin's Context.ClientIP under its default configuration, which
++// trusts every proxy: the forwarded headers win over the socket address, and a
++// comma separated list is walked from the right until the leftmost entry is
++// reached, because every hop is trusted.
++func clientIP(r *http.Request) string {
++	for _, header := range []string{"X-Forwarded-For", "X-Real-IP"} {
++		if ip, ok := validateHeader(r.Header.Get(header)); ok {
++			return ip
++		}
++	}
++	return remoteIP(r)
++}
++
++func validateHeader(header string) (string, bool) {
++	if header == "" {
++		return "", false
++	}
++	items := strings.Split(header, ",")
++	for i := len(items) - 1; i >= 0; i-- {
++		ipStr := strings.TrimSpace(items[i])
++		if net.ParseIP(ipStr) == nil {
++			break
++		}
++		// Every proxy is trusted, so the walk only stops at the leftmost entry.
++		if i == 0 {
++			return ipStr, true
++		}
++	}
++	return "", false
++}
++
++func remoteIP(r *http.Request) string {
++	ip, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
++	if err != nil {
++		return ""
++	}
++	if parsed := net.ParseIP(ip); parsed != nil {
++		return parsed.String()
++	}
++	return ""
++}
+diff --git a/pkg/httpx/recovery.go b/pkg/httpx/recovery.go
+new file mode 100644
+index 0000000..1a31d57
+--- /dev/null
++++ b/pkg/httpx/recovery.go
+@@ -0,0 +1,56 @@
++package httpx
++
++import (
++	"errors"
++	"log"
++	"net"
++	"net/http"
++	"os"
++	"runtime/debug"
++	"strings"
++)
++
++// Recover is the port of gin's Recovery middleware.
++//
++// The observable part is deliberately minimal: a panicking handler produces a
++// 500 with no Content-Type and an empty body, because gin's default recovery
++// handler is c.AbortWithStatus(http.StatusInternalServerError). POST
++// /api/auth/logout reaches exactly this path in the unmigrated project and must
++// keep doing so.
++//
++// A connection that died underneath us is logged but not answered, matching
++// gin's broken-pipe branch.
++func Recover(next http.Handler) http.Handler {
++	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		rw := wrapWriter(w)
++
++		defer func() {
++			if err := recover(); err != nil {
++				brokenPipe := false
++				if ne, ok := err.(*net.OpError); ok {
++					var se *os.SyscallError
++					if errors.As(ne, &se) {
++						seStr := strings.ToLower(se.Error())
++						if strings.Contains(seStr, "broken pipe") ||
++							strings.Contains(seStr, "connection reset by peer") {
++							brokenPipe = true
++						}
++					}
++				}
++
++				logger := log.New(os.Stderr, "", log.LstdFlags)
++				if brokenPipe {
++					logger.Printf("%s %s: %v", r.Method, r.URL.Path, err)
++					return
++				}
++				logger.Printf("[Recovery] panic recovered:\n%s %s\n%v\n%s",
++					r.Method, r.URL.Path, err, debug.Stack())
++
++				rw.WriteHeader(http.StatusInternalServerError)
++				rw.WriteHeaderNow()
++			}
++		}()
++
++		next.ServeHTTP(rw, r)
++	})
++}
+diff --git a/pkg/httpx/redirect.go b/pkg/httpx/redirect.go
+new file mode 100644
+index 0000000..2855d27
+--- /dev/null
++++ b/pkg/httpx/redirect.go
+@@ -0,0 +1,131 @@
++package httpx
++
++import (
++	"net/http"
++	"path"
++	"strings"
++
++	"github.com/go-chi/chi/v5"
++)
++
++// Matcher is the slice of chi.Mux this middleware needs: the ability to ask
++// whether a method/path pair resolves to a registered route. *chi.Mux satisfies
++// it, and taking an interface keeps the middleware testable.
++type Matcher interface {
++	Match(rctx *chi.Context, method, path string) bool
++}
++
++// RedirectTrailingSlash is the port of gin's trailing-slash redirect, which
++// Engine.RedirectTrailingSlash enables by default.
++//
++// It has to be the outermost middleware. In gin the redirect is issued from
++// inside handleHTTPRequest before the middleware chain runs, which is why the
++// 301 responses of the unmigrated project carry none of the CORS headers that
++// every other response carries. Registering this first, ahead of the CORS
++// middleware, reproduces that.
++//
++// It also clears URL.RawPath. chi routes on RawPath when it is populated,
++// whereas gin runs with UseRawPath=false and matches the decoded URL.Path, so
++// PUT /api/user/a%2Fb is a request for /api/user/a/b and matches nothing.
++func RedirectTrailingSlash(m Matcher) func(http.Handler) http.Handler {
++	return func(next http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			r.URL.RawPath = ""
++
++			if tryRedirectTrailingSlash(w, r, m) {
++				return
++			}
++			next.ServeHTTP(w, r)
++		})
++	}
++}
++
++// tryRedirectTrailingSlash reports whether it answered the request.
++//
++// The decision is per method, exactly as in gin where the trailing-slash probe
++// happens inside the loop over that method's own route tree. That is why
++// OPTIONS /api/user/ is not redirected (no OPTIONS route exists, so the CORS
++// middleware answers it with 204) and why PUT /api/user/ is not redirected
++// either (/api/user is registered for GET only, so the request falls through to
++// the 404 handler).
++func tryRedirectTrailingSlash(w http.ResponseWriter, req *http.Request, m Matcher) bool {
++	rPath := req.URL.Path
++	if req.Method == http.MethodConnect || rPath == "/" {
++		return false
++	}
++	if matchRoute(m, req.Method, rPath) {
++		return false
++	}
++
++	var candidate string
++	if length := len(rPath); length > 1 && rPath[length-1] == '/' {
++		candidate = rPath[:length-1]
++	} else {
++		candidate = rPath + "/"
++	}
++	if !matchRoute(m, req.Method, candidate) {
++		return false
++	}
++
++	// From here down this is gin's redirectTrailingSlash and redirectRequest,
++	// line for line. The concatenation below can produce a doubled slash; that
++	// is left in place because net/http.Redirect runs path.Clean over the
++	// location while preserving a trailing slash, and the observable Location
++	// header of the unmigrated project is the cleaned one.
++	p := req.URL.Path
++	if prefix := path.Clean(req.Header.Get("X-Forwarded-Prefix")); prefix != "." {
++		prefix = sanitizePathChars(prefix)
++		prefix = removeRepeatedChar(prefix, '/')
++
++		p = prefix + "/" + req.URL.Path
++	}
++	req.URL.Path = p + "/"
++	if length := len(p); length > 1 && p[length-1] == '/' {
++		req.URL.Path = p[:length-1]
++	}
++
++	code := http.StatusMovedPermanently
++	if req.Method != http.MethodGet {
++		code = http.StatusTemporaryRedirect
++	}
++	// gin announces the redirect on the debug writer before issuing it, reading
++	// both the path and the URL back after the rewrite above, which is why the
++	// two sides of the arrow are equal for a request that carries no query.
++	debugPrint("redirecting request %d: %s --> %s", code, req.URL.Path, req.URL.String())
++	http.Redirect(w, req, req.URL.String(), code)
++	return true
++}
++
++func matchRoute(m Matcher, method, p string) bool {
++	return m.Match(chi.NewRouteContext(), method, p)
++}
++
++// sanitizePathChars is gin's helper of the same name: everything outside
++// [a-zA-Z0-9/-] is dropped from an attacker-supplied X-Forwarded-Prefix.
++func sanitizePathChars(s string) string {
++	return strings.Map(func(r rune) rune {
++		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '/' || r == '-' {
++			return r
++		}
++		return -1
++	}, s)
++}
++
++// removeRepeatedChar collapses runs of char into a single occurrence, as gin's
++// helper of the same name does. gin's version is written around a stack buffer
++// to avoid an allocation; this single pass produces the same bytes.
++func removeRepeatedChar(s string, char byte) string {
++	if len(s) < 2 {
++		return s
++	}
++
++	var b strings.Builder
++	b.Grow(len(s))
++	for i := 0; i < len(s); i++ {
++		if i > 0 && s[i] == char && s[i-1] == char {
++			continue
++		}
++		b.WriteByte(s[i])
++	}
++	return b.String()
++}
+diff --git a/pkg/httpx/render.go b/pkg/httpx/render.go
+new file mode 100644
+index 0000000..32f5b53
+--- /dev/null
++++ b/pkg/httpx/render.go
+@@ -0,0 +1,69 @@
++package httpx
++
++import (
++	"encoding/json"
++	"net/http"
++)
++
++// jsonContentType is the exact Content-Type gin's JSON renderer emits. The
++// "; charset=utf-8" suffix is part of the observable contract of every JSON
++// endpoint in this project.
++var jsonContentType = []string{"application/json; charset=utf-8"}
++
++// JSON is the port of gin's (*Context).JSON.
++//
++// It reproduces three details that a naive json.NewEncoder(w).Encode would get
++// wrong: the Content-Type is only set when the handler has not set one already,
++// the payload is produced by json.Marshal and therefore carries no trailing
++// newline, and statuses that disallow a body emit the header alone.
++func JSON(w http.ResponseWriter, code int, obj any) {
++	rw := wrapWriter(w)
++	rw.WriteHeader(code)
++
++	if !bodyAllowedForStatus(code) {
++		writeContentType(rw, jsonContentType)
++		rw.WriteHeaderNow()
++		return
++	}
++
++	writeContentType(rw, jsonContentType)
++
++	data, err := json.Marshal(obj)
++	if err != nil {
++		panic(err)
++	}
++	if _, err := rw.Write(data); err != nil {
++		panic(err)
++	}
++}
++
++// Status is the port of gin's (*Context).AbortWithStatus: it records the status
++// and flushes it immediately, producing a response with no body and no
++// Content-Type. The CORS middleware uses it for its 204 preflight answer.
++func Status(w http.ResponseWriter, code int) {
++	rw := wrapWriter(w)
++	rw.WriteHeader(code)
++	rw.WriteHeaderNow()
++}
++
++// writeContentType mirrors gin's render.writeContentType: a handler that already
++// chose a Content-Type keeps it.
++func writeContentType(w http.ResponseWriter, value []string) {
++	header := w.Header()
++	if val := header["Content-Type"]; len(val) == 0 {
++		header["Content-Type"] = value
++	}
++}
++
++// bodyAllowedForStatus is copied from net/http, as gin copies it.
++func bodyAllowedForStatus(status int) bool {
++	switch {
++	case status >= 100 && status <= 199:
++		return false
++	case status == http.StatusNoContent:
++		return false
++	case status == http.StatusNotModified:
++		return false
++	}
++	return true
++}
+diff --git a/pkg/httpx/server.go b/pkg/httpx/server.go
+new file mode 100644
+index 0000000..8724fca
+--- /dev/null
++++ b/pkg/httpx/server.go
+@@ -0,0 +1,116 @@
++package httpx
++
++import (
++	"net/http"
++
++	"github.com/go-chi/chi/v5"
++)
++
++// Router is a chi.Mux that also prints gin's startup route table.
++//
++// chi registers routes silently; gin printed one line per route as it was
++// registered, in registration order, with the number of handlers that would run
++// for it. That table is the only place an operator could read the route
++// inventory and the guard placement, so it is reproduced here. Everything else
++// is promoted straight from the embedded *chi.Mux, so route registration is
++// still plain chi: server.Get(pattern, handler) and
++// server.With(guard).Get(pattern, handler).
++type Router struct {
++	*chi.Mux
++
++	// root is the mux that carries the application wide middleware. chi's With
++	// returns an inline mux whose Middlewares() holds only the inline entries,
++	// so the global count has to be read from here.
++	root *chi.Mux
++	// inline counts the middleware added by With for this branch.
++	inline int
++}
++
++// handlerCount is gin's "(N handlers)" column: every middleware that will run,
++// plus the route handler itself.
++//
++// gin's own count was Logger, Recovery, CORS and the handler. This router
++// carries one more global entry, RedirectTrailingSlash, which stands in for
++// routing behaviour gin implemented inside the engine rather than as a
++// handler, so it is excluded to keep the two tables comparable.
++func (r *Router) handlerCount() int {
++	return len(r.root.Middlewares()) + r.inline
++}
++
++// With returns a branch carrying the given middleware, and keeps the handler
++// accounting that the route table needs.
++func (r *Router) With(middlewares ...func(http.Handler) http.Handler) *Router {
++	inline, ok := r.Mux.With(middlewares...).(*chi.Mux)
++	if !ok {
++		panic("httpx: chi.Router.With did not return a *chi.Mux")
++	}
++	return &Router{Mux: inline, root: r.root, inline: r.inline + len(middlewares)}
++}
++
++// Get registers a GET route and prints it.
++func (r *Router) Get(pattern string, handler http.HandlerFunc) {
++	debugPrintRoute(http.MethodGet, ginPattern(pattern), handler, r.handlerCount())
++	r.Mux.Get(pattern, handler)
++}
++
++// Head registers a HEAD route and prints it.
++func (r *Router) Head(pattern string, handler http.HandlerFunc) {
++	debugPrintRoute(http.MethodHead, ginPattern(pattern), handler, r.handlerCount())
++	r.Mux.Head(pattern, handler)
++}
++
++// Post registers a POST route and prints it.
++func (r *Router) Post(pattern string, handler http.HandlerFunc) {
++	debugPrintRoute(http.MethodPost, ginPattern(pattern), handler, r.handlerCount())
++	r.Mux.Post(pattern, handler)
++}
++
++// Put registers a PUT route and prints it.
++func (r *Router) Put(pattern string, handler http.HandlerFunc) {
++	debugPrintRoute(http.MethodPut, ginPattern(pattern), handler, r.handlerCount())
++	r.Mux.Put(pattern, handler)
++}
++
++// Delete registers a DELETE route and prints it.
++func (r *Router) Delete(pattern string, handler http.HandlerFunc) {
++	debugPrintRoute(http.MethodDelete, ginPattern(pattern), handler, r.handlerCount())
++	r.Mux.Delete(pattern, handler)
++}
++
++// NewServer is the port of gin.Default().
++//
++// gin.Default returns an engine that already carries Logger and Recovery, that
++// answers unrouted requests with a plain-text 404, and that redirects trailing
++// slashes. chi.NewRouter carries none of that, so it is assembled here. The two
++// startup warnings are gin's, printed in gin's order: Default warns before the
++// engine exists, New warns while it is being created.
++//
++// The order is load bearing:
++//
++//   - RedirectTrailingSlash runs first because gin issues its redirect before
++//     any middleware, which is why those responses carry no CORS headers;
++//   - Logger runs next because it installs the buffering writer and flushes the
++//     recorded status once the chain returns, as gin does after c.Next();
++//   - Recover runs inside Logger so that a recovered panic is still logged with
++//     its status, as in gin.Default();
++//   - the application adds its own middleware, CORS, after this returns, so it
++//     sits inside all three.
++//
++// NotFound and MethodNotAllowed share one handler because gin leaves
++// HandleMethodNotAllowed false: a wrong method on a known path is a 404 there,
++// never chi's default 405 with an Allow header.
++func NewServer() *Router {
++	debugPrintWARNINGDefault()
++	debugPrintWARNINGNew()
++
++	mux := chi.NewRouter()
++
++	mux.NotFound(NotFound)
++	mux.MethodNotAllowed(NotFound)
++
++	mux.Use(RedirectTrailingSlash(mux))
++	mux.Use(Logger())
++	mux.Use(Recover)
++
++	return &Router{Mux: mux, root: mux}
++}
+diff --git a/pkg/httpx/static.go b/pkg/httpx/static.go
+new file mode 100644
+index 0000000..90a348d
+--- /dev/null
++++ b/pkg/httpx/static.go
+@@ -0,0 +1,84 @@
++package httpx
++
++import (
++	"net/http"
++	"os"
++	"path"
++
++	"github.com/go-chi/chi/v5"
++)
++
++// OnlyFilesFS is gin's file system wrapper, vendored unchanged. It hides
++// directory listings by neutralising Readdir rather than by refusing to open
++// the directory.
++type OnlyFilesFS struct {
++	FileSystem http.FileSystem
++}
++
++// Open passes through to the wrapped file system and disables listing.
++func (o OnlyFilesFS) Open(name string) (http.File, error) {
++	f, err := o.FileSystem.Open(name)
++	if err != nil {
++		return nil, err
++	}
++	return neutralizedReaddirFile{f}, nil
++}
++
++type neutralizedReaddirFile struct {
++	http.File
++}
++
++// Readdir overrides the http.File default to disable directory listing.
++func (n neutralizedReaddirFile) Readdir(_ int) ([]os.FileInfo, error) {
++	return nil, nil
++}
++
++// Dir is gin's Dir helper.
++func Dir(root string, listDirectory bool) http.FileSystem {
++	fs := http.Dir(root)
++	if listDirectory {
++		return fs
++	}
++	return &OnlyFilesFS{FileSystem: fs}
++}
++
++// Static is the port of gin's (*RouterGroup).Static.
++//
++// It registers the same two methods gin registers, GET and HEAD, on the same
++// wildcard pattern, and reproduces the quirk that makes the unmigrated project
++// answer GET /assets/anything with a 404 that has neither a body nor a
++// Content-Type: the handler records a 404 before it knows whether the file
++// exists, and the ./assets directory does not exist in this repository, so the
++// open always fails and that bare status is what gets flushed. When a file does
++// exist the buffered writer lets http.FileServer's 200 replace the recorded
++// 404, which is why the pre-emptive write is safe.
++func Static(r *Router, relativePath, root string) {
++	handler := createStaticHandler(relativePath, Dir(root, false))
++	pattern := path.Join(relativePath, "/*")
++
++	r.Get(pattern, handler)
++	r.Head(pattern, handler)
++}
++
++func createStaticHandler(relativePath string, fs http.FileSystem) http.HandlerFunc {
++	fileServer := http.StripPrefix(relativePath, http.FileServer(fs))
++
++	return func(w http.ResponseWriter, r *http.Request) {
++		rw := wrapWriter(w)
++
++		if _, noListing := fs.(*OnlyFilesFS); noListing {
++			rw.WriteHeader(http.StatusNotFound)
++		}
++
++		file := "/" + chi.URLParam(r, "*")
++		f, err := fs.Open(file)
++		if err != nil {
++			rw.WriteHeader(http.StatusNotFound)
++			rw.WriteHeaderNow()
++			return
++		}
++		f.Close()
++
++		fileServer.ServeHTTP(rw, r)
++	}
++}
+diff --git a/pkg/httpx/writer.go b/pkg/httpx/writer.go
+new file mode 100644
+index 0000000..2d6eebd
+--- /dev/null
++++ b/pkg/httpx/writer.go
+@@ -0,0 +1,99 @@
++package httpx
++
++import (
++	"bufio"
++	"errors"
++	"io"
++	"net"
++	"net/http"
++)
++
++const (
++	noWritten     = -1
++	defaultStatus = http.StatusOK
++)
++
++// responseWriter buffers the status code instead of sending it straight to the
++// client, which is what github.com/gin-gonic/gin v1.12.0 does through its
++// internal responseWriter. The buffering is observable: the static file
++// handler records a 404 before it knows whether the file exists and a later
++// 200 from http.FileServer legitimately replaces it, and the trailing
++// WriteHeaderNow in Logger is what flushes a status that no handler ever
++// followed with a body.
++type responseWriter struct {
++	http.ResponseWriter
++	size   int
++	status int
++}
++
++func newResponseWriter(w http.ResponseWriter) *responseWriter {
++	return &responseWriter{ResponseWriter: w, size: noWritten, status: defaultStatus}
++}
++
++// wrapWriter returns w itself when it is already buffered, so that nested
++// users share one status.
++func wrapWriter(w http.ResponseWriter) *responseWriter {
++	if rw, ok := w.(*responseWriter); ok {
++		return rw
++	}
++	return newResponseWriter(w)
++}
++
++func (w *responseWriter) WriteHeader(code int) {
++	if code > 0 && w.status != code {
++		if w.Written() {
++			return
++		}
++		w.status = code
++	}
++}
++
++// WriteHeaderNow sends the buffered status code, once.
++func (w *responseWriter) WriteHeaderNow() {
++	if !w.Written() {
++		w.size = 0
++		w.ResponseWriter.WriteHeader(w.status)
++	}
++}
++
++func (w *responseWriter) Write(data []byte) (int, error) {
++	w.WriteHeaderNow()
++	n, err := w.ResponseWriter.Write(data)
++	w.size += n
++	return n, err
++}
++
++func (w *responseWriter) WriteString(s string) (int, error) {
++	w.WriteHeaderNow()
++	n, err := io.WriteString(w.ResponseWriter, s)
++	w.size += n
++	return n, err
++}
++
++func (w *responseWriter) Status() int { return w.status }
++
++func (w *responseWriter) Size() int { return w.size }
++
++func (w *responseWriter) Written() bool { return w.size != noWritten }
++
++func (w *responseWriter) Flush() {
++	w.WriteHeaderNow()
++	if f, ok := w.ResponseWriter.(http.Flusher); ok {
++		f.Flush()
++	}
++}
++
++func (w *responseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
++	if w.size < 0 {
++		w.size = 0
++	}
++	h, ok := w.ResponseWriter.(http.Hijacker)
++	if !ok {
++		return nil, nil, errors.New("the ResponseWriter doesn't support the Hijacker interface")
++	}
++	return h.Hijack()
++}
++
++// Unwrap lets net/http reach the original writer, for example when
++// http.ResponseController looks for a Flusher or a deadline setter.
++func (w *responseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+diff --git a/pkg/pagination/LICENSE b/pkg/pagination/LICENSE
+new file mode 100644
+index 0000000..ec83e7a
+--- /dev/null
++++ b/pkg/pagination/LICENSE
+@@ -0,0 +1,21 @@
++MIT License
++
++Copyright (c) 2025 Caknoooo
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+diff --git a/pkg/pagination/doc.go b/pkg/pagination/doc.go
+new file mode 100644
+index 0000000..e9f033e
+--- /dev/null
++++ b/pkg/pagination/doc.go
+@@ -0,0 +1,17 @@
++// Package pagination is a vendored copy of github.com/Caknoooo/go-pagination
++// at v0.1.0, carried over when this project moved from Gin to chi.
++//
++// The upstream module cannot be kept: its own go.mod requires
++// github.com/gin-gonic/gin, and BindPagination took a *gin.Context, so
++// depending on it would keep Gin in this module's build graph and lockfile.
++//
++// pagination.go, pagination_query.go and query_builder.go are reproduced
++// verbatim except that the two functions which read the query string,
++// BindPagination and BaseFilter.BindPagination, now take an *http.Request and
++// read req.URL.Query() instead of calling gin's ctx.Query. That is the same
++// lookup gin performs internally, so the values - including the 1..100 clamp
++// on per_page and the asc/desc whitelist on order - are unchanged.
++//
++// helpers.go was not carried over: every function in it takes a *gin.Context
++// and none of them is referenced anywhere in this project.
++package pagination
+diff --git a/pkg/pagination/pagination.go b/pkg/pagination/pagination.go
+new file mode 100644
+index 0000000..d1cf7bf
+--- /dev/null
++++ b/pkg/pagination/pagination.go
+@@ -0,0 +1,127 @@
++package pagination
++
++import (
++	"math"
++	"net/http"
++	"strconv"
++)
++
++type PaginationRequest struct {
++	Page    int    `json:"page" form:"page"`
++	PerPage int    `json:"per_page" form:"per_page"`
++	Search  string `json:"search" form:"search"`
++	Sort    string `json:"sort" form:"sort"`
++	Order   string `json:"order" form:"order"`
++}
++
++type PaginationResponse struct {
++	Page    int   `json:"page"`
++	PerPage int   `json:"per_page"`
++	MaxPage int64 `json:"max_page"`
++	Total   int64 `json:"total"`
++}
++
++type PaginatedResponse struct {
++	Code       int                `json:"code"`
++	Status     string             `json:"status"`
++	Message    string             `json:"message"`
++	Data       interface{}        `json:"data"`
++	Pagination PaginationResponse `json:"pagination"`
++}
++
++func (p *PaginationRequest) GetOffset() int {
++	if p.Page <= 0 {
++		p.Page = 1
++	}
++	return (p.Page - 1) * p.PerPage
++}
++
++func (p *PaginationRequest) GetLimit() int {
++	if p.PerPage <= 0 {
++		p.PerPage = 10
++	}
++	return p.PerPage
++}
++
++func (p *PaginationRequest) Validate() {
++	if p.Page <= 0 {
++		p.Page = 1
++	}
++
++	if p.PerPage <= 0 {
++		p.PerPage = 10
++	}
++
++	if p.Order == "" {
++		p.Order = "asc"
++	}
++
++	if p.Order != "asc" && p.Order != "desc" {
++		p.Order = "asc"
++	}
++}
++
++func BindPagination(req *http.Request) PaginationRequest {
++	query := req.URL.Query()
++
++	pagination := PaginationRequest{
++		Page:    1,
++		PerPage: 10,
++		Search:  "",
++		Sort:    "",
++		Order:   "asc",
++	}
++
++	if pageStr := query.Get("page"); pageStr != "" {
++		if page, err := strconv.Atoi(pageStr); err == nil && page > 0 {
++			pagination.Page = page
++		}
++	}
++
++	if perPageStr := query.Get("per_page"); perPageStr != "" {
++		if perPage, err := strconv.Atoi(perPageStr); err == nil && perPage > 0 && perPage <= 100 {
++			pagination.PerPage = perPage
++		}
++	}
++
++	pagination.Search = query.Get("search")
++
++	pagination.Sort = query.Get("sort")
++
++	if order := query.Get("order"); order == "desc" || order == "asc" {
++		pagination.Order = order
++	}
++
++	pagination.Validate()
++	return pagination
++}
++
++func CalculatePagination(pagination PaginationRequest, totalCount int64) PaginationResponse {
++	maxPage := int64(math.Ceil(float64(totalCount) / float64(pagination.PerPage)))
++
++	if maxPage == 0 {
++		maxPage = 1
++	}
++
++	return PaginationResponse{
++		Page:    pagination.Page,
++		PerPage: pagination.PerPage,
++		MaxPage: maxPage,
++		Total:   totalCount,
++	}
++}
++
++func NewPaginatedResponse(code int, message string, data interface{}, pagination PaginationResponse) PaginatedResponse {
++	status := "success"
++	if code >= 400 {
++		status = "error"
++	}
++
++	return PaginatedResponse{
++		Code:       code,
++		Status:     status,
++		Message:    message,
++		Data:       data,
++		Pagination: pagination,
++	}
++}
+diff --git a/pkg/pagination/pagination_query.go b/pkg/pagination/pagination_query.go
+new file mode 100644
+index 0000000..ff4b878
+--- /dev/null
++++ b/pkg/pagination/pagination_query.go
+@@ -0,0 +1,232 @@
++package pagination
++
++import (
++	"net/http"
++	"reflect"
++	"strings"
++
++	"gorm.io/gorm"
++)
++
++type BaseFilter struct {
++	Pagination PaginationRequest `json:"pagination"`
++	Includes   []string          `json:"includes"`
++}
++
++func (f *BaseFilter) BindPagination(req *http.Request) {
++	f.Pagination = BindPagination(req)
++
++	// Bind includes from query parameter
++	if includesStr := req.URL.Query().Get("includes"); includesStr != "" {
++		f.Includes = strings.Split(includesStr, ",")
++		// Clean whitespace from includes
++		for i, include := range f.Includes {
++			f.Includes[i] = strings.TrimSpace(include)
++		}
++	}
++}
++
++func (f *BaseFilter) GetOffset() int {
++	return f.Pagination.GetOffset()
++}
++
++func (f *BaseFilter) GetLimit() int {
++	return f.Pagination.GetLimit()
++}
++
++func (f *BaseFilter) ValidatePagination() {
++	f.Pagination.Validate()
++}
++
++func (f *BaseFilter) GetPagination() PaginationRequest {
++	return f.Pagination
++}
++
++func (f *BaseFilter) GetIncludes() []string {
++	return f.Includes
++}
++
++type Filterable interface {
++	ApplyFilters(query *gorm.DB) *gorm.DB
++	GetTableName() string
++	GetSearchFields() []string
++	GetDefaultSort() string
++	GetIncludes() []string
++	GetPagination() PaginationRequest
++}
++
++// AdvancedQueryBuilder provides more sophisticated query building capabilities
++type AdvancedQueryBuilder struct {
++	SimpleQueryBuilder
++	JoinClauses    []string
++	GroupByClauses []string
++	HavingClauses  []string
++	SelectFields   []string
++}
++
++func (a *AdvancedQueryBuilder) ApplyJoins(query *gorm.DB) *gorm.DB {
++	for _, join := range a.JoinClauses {
++		query = query.Joins(join)
++	}
++	return query
++}
++
++func (a *AdvancedQueryBuilder) ApplyGroupBy(query *gorm.DB) *gorm.DB {
++	for _, groupBy := range a.GroupByClauses {
++		query = query.Group(groupBy)
++	}
++	return query
++}
++
++func (a *AdvancedQueryBuilder) ApplyHaving(query *gorm.DB) *gorm.DB {
++	for _, having := range a.HavingClauses {
++		query = query.Having(having)
++	}
++	return query
++}
++
++func (a *AdvancedQueryBuilder) ApplySelect(query *gorm.DB) *gorm.DB {
++	if len(a.SelectFields) > 0 {
++		query = query.Select(a.SelectFields)
++	}
++	return query
++}
++
++// FilterCondition represents a single filter condition
++type FilterCondition struct {
++	Field    string
++	Operator string
++	Value    interface{}
++	Logic    string // AND, OR
++}
++
++// DynamicFilter allows for dynamic filtering based on struct tags
++type DynamicFilter struct {
++	BaseFilter
++	Filters      []FilterCondition `json:"filters"`
++	TableName    string            `json:"-"`
++	Model        interface{}       `json:"-"`
++	SearchFields []string          `json:"-"`
++	DefaultSort  string            `json:"-"`
++}
++
++func (d *DynamicFilter) ApplyFilters(query *gorm.DB) *gorm.DB {
++	for i, filter := range d.Filters {
++		if filter.Field == "" || filter.Value == nil {
++			continue
++		}
++
++		// Prevent SQL injection by validating field names
++		if !d.isValidField(filter.Field) {
++			continue
++		}
++
++		condition := d.buildCondition(filter)
++		if condition == "" {
++			continue
++		}
++
++		if i == 0 {
++			query = query.Where(condition, filter.Value)
++		} else {
++			logic := strings.ToUpper(filter.Logic)
++			if logic == "OR" {
++				query = query.Or(condition, filter.Value)
++			} else {
++				query = query.Where(condition, filter.Value)
++			}
++		}
++	}
++	return query
++}
++
++func (d *DynamicFilter) isValidField(fieldName string) bool {
++	if d.Model == nil {
++		return false
++	}
++
++	modelType := reflect.TypeOf(d.Model)
++	if modelType.Kind() == reflect.Ptr {
++		modelType = modelType.Elem()
++	}
++
++	for i := 0; i < modelType.NumField(); i++ {
++		field := modelType.Field(i)
++		dbTag := field.Tag.Get("gorm")
++		jsonTag := field.Tag.Get("json")
++
++		// Check various field name formats
++		if field.Name == fieldName ||
++			strings.EqualFold(field.Name, fieldName) ||
++			d.extractColumnName(dbTag) == fieldName ||
++			d.extractJSONName(jsonTag) == fieldName {
++			return true
++		}
++	}
++
++	return false
++}
++
++func (d *DynamicFilter) extractColumnName(gormTag string) string {
++	parts := strings.Split(gormTag, ";")
++	for _, part := range parts {
++		if strings.HasPrefix(part, "column:") {
++			return strings.TrimPrefix(part, "column:")
++		}
++	}
++	return ""
++}
++
++func (d *DynamicFilter) extractJSONName(jsonTag string) string {
++	parts := strings.Split(jsonTag, ",")
++	if len(parts) > 0 && parts[0] != "-" {
++		return parts[0]
++	}
++	return ""
++}
++
++func (d *DynamicFilter) buildCondition(filter FilterCondition) string {
++	switch strings.ToUpper(filter.Operator) {
++	case "=", "EQ", "EQUALS":
++		return filter.Field + " = ?"
++	case "!=", "NE", "NOT_EQUALS":
++		return filter.Field + " != ?"
++	case ">", "GT", "GREATER_THAN":
++		return filter.Field + " > ?"
++	case ">=", "GTE", "GREATER_THAN_EQUALS":
++		return filter.Field + " >= ?"
++	case "<", "LT", "LESS_THAN":
++		return filter.Field + " < ?"
++	case "<=", "LTE", "LESS_THAN_EQUALS":
++		return filter.Field + " <= ?"
++	case "LIKE", "CONTAINS":
++		return filter.Field + " LIKE ?"
++	case "ILIKE", "ICONTAINS":
++		return filter.Field + " ILIKE ?"
++	case "IN":
++		return filter.Field + " IN ?"
++	case "NOT_IN":
++		return filter.Field + " NOT IN ?"
++	case "IS_NULL":
++		return filter.Field + " IS NULL"
++	case "IS_NOT_NULL":
++		return filter.Field + " IS NOT NULL"
++	default:
++		return filter.Field + " = ?"
++	}
++}
++
++func (d *DynamicFilter) GetTableName() string {
++	return d.TableName
++}
++
++func (d *DynamicFilter) GetSearchFields() []string {
++	return d.SearchFields
++}
++
++func (d *DynamicFilter) GetDefaultSort() string {
++	if d.DefaultSort == "" {
++		return "id asc"
++	}
++	return d.DefaultSort
++}
+diff --git a/pkg/pagination/query_builder.go b/pkg/pagination/query_builder.go
+new file mode 100644
+index 0000000..1df3ac1
+--- /dev/null
++++ b/pkg/pagination/query_builder.go
+@@ -0,0 +1,387 @@
++package pagination
++
++import (
++	"fmt"
++	"strings"
++
++	"gorm.io/gorm"
++)
++
++type QueryBuilder interface {
++	ApplyFilters(query *gorm.DB) *gorm.DB
++	GetTableName() string
++	GetDefaultSort() string
++	GetSearchFields() []string
++}
++
++type IncludableQueryBuilder interface {
++	QueryBuilder
++	GetIncludes() []string
++	GetPagination() PaginationRequest
++	Validate()
++}
++
++type AllowedIncludesProvider interface {
++	GetAllowedIncludes() map[string]bool
++}
++
++// applyAutoSearch applies search automatically based on provided search fields
++func applyAutoSearch(query *gorm.DB, searchTerm string, searchFields []string, dialect DatabaseDialect) *gorm.DB {
++	if len(searchFields) == 0 || searchTerm == "" {
++		return query
++	}
++
++	searchPattern := "%" + searchTerm + "%"
++	operator := getSearchOperator(dialect)
++
++	if len(searchFields) == 1 {
++		return query.Where(searchFields[0]+" "+operator+" ?", searchPattern)
++	}
++
++	conditions := make([]string, len(searchFields))
++	args := make([]interface{}, len(searchFields))
++
++	for i, field := range searchFields {
++		conditions[i] = field + " " + operator + " ?"
++		args[i] = searchPattern
++	}
++
++	whereClause := "(" + strings.Join(conditions, " OR ") + ")"
++	return query.Where(whereClause, args...)
++}
++
++func getSearchOperator(dialect DatabaseDialect) string {
++	switch dialect {
++	case PostgreSQL:
++		return "ILIKE"
++	case MySQL, SQLite, SQLServer:
++		return "LIKE"
++	default:
++		return "LIKE"
++	}
++}
++
++// DatabaseDialect represents different database types for compatibility
++type DatabaseDialect string
++
++const (
++	MySQL      DatabaseDialect = "mysql"
++	PostgreSQL DatabaseDialect = "postgresql"
++	SQLite     DatabaseDialect = "sqlite"
++	SQLServer  DatabaseDialect = "sqlserver"
++)
++
++// PaginatedQueryOptions provides configuration for paginated queries
++type PaginatedQueryOptions struct {
++	Dialect          DatabaseDialect
++	EnableSoftDelete bool
++	CustomCountQuery string
++}
++
++func PaginatedQuery[T any](
++	db *gorm.DB,
++	builder QueryBuilder,
++	pagination PaginationRequest,
++	includes []string,
++) ([]T, int64, error) {
++	return PaginatedQueryWithOptions[T](db, builder, pagination, includes, PaginatedQueryOptions{
++		Dialect: MySQL, // Default to MySQL for backward compatibility
++	})
++}
++
++// PaginatedQueryWithIncludable handles queries with includable query builders
++func PaginatedQueryWithIncludable[T any](
++	db *gorm.DB,
++	builder IncludableQueryBuilder,
++) ([]T, int64, error) {
++	// Validate the builder
++	builder.Validate()
++
++	// Get pagination and includes from the builder
++	pagination := builder.GetPagination()
++	includes := builder.GetIncludes()
++
++	return PaginatedQueryWithOptions[T](db, builder, pagination, includes, PaginatedQueryOptions{
++		Dialect: MySQL, // Default to MySQL for backward compatibility
++	})
++}
++
++// PaginatedQueryWithIncludableAndOptions handles queries with includable query builders and custom options
++func PaginatedQueryWithIncludableAndOptions[T any](
++	db *gorm.DB,
++	builder IncludableQueryBuilder,
++	options PaginatedQueryOptions,
++) ([]T, int64, error) {
++	// Validate the builder
++	builder.Validate()
++
++	// Get pagination and includes from the builder
++	pagination := builder.GetPagination()
++	includes := builder.GetIncludes()
++
++	return PaginatedQueryWithOptions[T](db, builder, pagination, includes, options)
++}
++
++func PaginatedQueryWithOptions[T any](
++	db *gorm.DB,
++	builder QueryBuilder,
++	pagination PaginationRequest,
++	includes []string,
++	options PaginatedQueryOptions,
++) ([]T, int64, error) {
++	var result []T
++	var totalCount int64
++
++	// Build count query
++	countQuery := db.Table(builder.GetTableName())
++	countQuery = builder.ApplyFilters(countQuery)
++
++	// Apply soft delete handling if enabled
++	if options.EnableSoftDelete {
++		countQuery = countQuery.Where("deleted_at IS NULL")
++	}
++
++	// Execute count query
++	if options.CustomCountQuery != "" {
++		if err := countQuery.Raw(options.CustomCountQuery).Count(&totalCount).Error; err != nil {
++			return nil, 0, fmt.Errorf("failed to count records: %w", err)
++		}
++	} else {
++		if err := countQuery.Count(&totalCount).Error; err != nil {
++			return nil, 0, fmt.Errorf("failed to count records: %w", err)
++		}
++	}
++
++	// Build data query
++	dataQuery := db.Table(builder.GetTableName())
++	dataQuery = builder.ApplyFilters(dataQuery)
++
++	if pagination.Search != "" {
++		dataQuery = applyAutoSearch(dataQuery, pagination.Search, builder.GetSearchFields(), options.Dialect)
++	}
++
++	// Apply soft delete handling if enabled
++	if options.EnableSoftDelete {
++		dataQuery = dataQuery.Where("deleted_at IS NULL")
++	}
++
++	// Apply sorting
++	if pagination.Sort != "" {
++		// Validate sort field to prevent SQL injection
++		if isValidSortField(pagination.Sort) {
++			orderClause := pagination.Sort + " " + pagination.Order
++			dataQuery = dataQuery.Order(orderClause)
++		} else {
++			dataQuery = dataQuery.Order(builder.GetDefaultSort())
++		}
++	} else {
++		dataQuery = dataQuery.Order(builder.GetDefaultSort())
++	}
++
++	// Apply pagination
++	dataQuery = dataQuery.Offset(pagination.GetOffset()).Limit(pagination.GetLimit())
++
++	// Validate and apply preloads
++	validatedIncludes := validateIncludes(builder, includes)
++	for _, include := range validatedIncludes {
++		dataQuery = dataQuery.Preload(include)
++	}
++
++	// Execute data query
++	if err := dataQuery.Find(&result).Error; err != nil {
++		return nil, 0, fmt.Errorf("failed to fetch records: %w", err)
++	}
++
++	return result, totalCount, nil
++}
++
++// isValidSortField validates sort field to prevent SQL injection
++func isValidSortField(field string) bool {
++	// Allow only alphanumeric characters, underscores, and dots
++	for _, char := range field {
++		if !((char >= 'a' && char <= 'z') ||
++			(char >= 'A' && char <= 'Z') ||
++			(char >= '0' && char <= '9') ||
++			char == '_' || char == '.') {
++			return false
++		}
++	}
++	return len(field) > 0
++}
++
++// isValidInclude validates include field to prevent SQL injection
++func isValidInclude(include string) bool {
++	// Allow only alphanumeric characters, underscores, and dots
++	for _, char := range include {
++		if !((char >= 'a' && char <= 'z') ||
++			(char >= 'A' && char <= 'Z') ||
++			(char >= '0' && char <= '9') ||
++			char == '_' || char == '.') {
++			return false
++		}
++	}
++	return len(include) > 0
++}
++
++// validateIncludes validates includes against allowed includes for the builder
++func validateIncludes(builder interface{}, includes []string) []string {
++	if includeValidator, ok := builder.(AllowedIncludesProvider); ok {
++		allowedIncludes := includeValidator.GetAllowedIncludes()
++		var validIncludes []string
++		for _, include := range includes {
++			if isValidInclude(include) && allowedIncludes[include] {
++				validIncludes = append(validIncludes, include)
++			}
++		}
++		return validIncludes
++	}
++
++	// Fallback: just validate syntax if no allowed includes defined
++	var validIncludes []string
++	for _, include := range includes {
++		if isValidInclude(include) {
++			validIncludes = append(validIncludes, include)
++		}
++	}
++	return validIncludes
++}
++
++type SimpleQueryBuilder struct {
++	TableName    string
++	FilterFunc   func(*gorm.DB) *gorm.DB
++	SearchFields []string
++	DefaultSort  string
++	Dialect      DatabaseDialect
++}
++
++func (s *SimpleQueryBuilder) ApplyFilters(query *gorm.DB) *gorm.DB {
++	if s.FilterFunc != nil {
++		return s.FilterFunc(query)
++	}
++	return query
++}
++
++func (s *SimpleQueryBuilder) GetSearchFields() []string {
++	return s.SearchFields
++}
++
++func (s *SimpleQueryBuilder) GetTableName() string {
++	return s.TableName
++}
++
++func (s *SimpleQueryBuilder) GetDefaultSort() string {
++	if s.DefaultSort == "" {
++		return "id asc"
++	}
++	return s.DefaultSort
++}
++
++// NewSimpleQueryBuilder creates a new SimpleQueryBuilder with default settings
++func NewSimpleQueryBuilder(tableName string) *SimpleQueryBuilder {
++	return &SimpleQueryBuilder{
++		TableName:   tableName,
++		DefaultSort: "id asc",
++		Dialect:     MySQL,
++	}
++}
++
++// WithSearchFields sets the search fields for the query builder
++func (s *SimpleQueryBuilder) WithSearchFields(fields ...string) *SimpleQueryBuilder {
++	s.SearchFields = fields
++	return s
++}
++
++// WithDefaultSort sets the default sort for the query builder
++func (s *SimpleQueryBuilder) WithDefaultSort(sort string) *SimpleQueryBuilder {
++	s.DefaultSort = sort
++	return s
++}
++
++// WithDialect sets the database dialect for the query builder
++func (s *SimpleQueryBuilder) WithDialect(dialect DatabaseDialect) *SimpleQueryBuilder {
++	s.Dialect = dialect
++	return s
++}
++
++// WithFilters sets the filter function for the query builder
++func (s *SimpleQueryBuilder) WithFilters(filterFunc func(*gorm.DB) *gorm.DB) *SimpleQueryBuilder {
++	s.FilterFunc = filterFunc
++	return s
++}
++
++// GetSearchOperator returns the search operator based on the current dialect
++func (s *SimpleQueryBuilder) GetSearchOperator() string {
++	return getSearchOperator(s.Dialect)
++}
++
++// ChainableQueryBuilder allows for method chaining to build complex queries
++type ChainableQueryBuilder struct {
++	*SimpleQueryBuilder
++	joins   []string
++	groupBy []string
++	having  []string
++	selects []string
++}
++
++// NewChainableQueryBuilder creates a new ChainableQueryBuilder
++func NewChainableQueryBuilder(tableName string) *ChainableQueryBuilder {
++	return &ChainableQueryBuilder{
++		SimpleQueryBuilder: NewSimpleQueryBuilder(tableName),
++		joins:              make([]string, 0),
++		groupBy:            make([]string, 0),
++		having:             make([]string, 0),
++		selects:            make([]string, 0),
++	}
++}
++
++// Join adds a JOIN clause to the query
++func (c *ChainableQueryBuilder) Join(join string) *ChainableQueryBuilder {
++	c.joins = append(c.joins, join)
++	return c
++}
++
++// GroupBy adds a GROUP BY clause to the query
++func (c *ChainableQueryBuilder) GroupBy(field string) *ChainableQueryBuilder {
++	c.groupBy = append(c.groupBy, field)
++	return c
++}
++
++// Having adds a HAVING clause to the query
++func (c *ChainableQueryBuilder) Having(condition string) *ChainableQueryBuilder {
++	c.having = append(c.having, condition)
++	return c
++}
++
++// Select adds a SELECT clause to the query
++func (c *ChainableQueryBuilder) Select(fields ...string) *ChainableQueryBuilder {
++	c.selects = append(c.selects, fields...)
++	return c
++}
++
++// ApplyFilters applies all the configured filters including joins, group by, etc.
++func (c *ChainableQueryBuilder) ApplyFilters(query *gorm.DB) *gorm.DB {
++	// Apply base filters first
++	query = c.SimpleQueryBuilder.ApplyFilters(query)
++
++	// Apply selects
++	if len(c.selects) > 0 {
++		query = query.Select(c.selects)
++	}
++
++	// Apply joins
++	for _, join := range c.joins {
++		query = query.Joins(join)
++	}
++
++	// Apply group by
++	for _, groupBy := range c.groupBy {
++		query = query.Group(groupBy)
++	}
++
++	// Apply having
++	for _, having := range c.having {
++		query = query.Having(having)
++	}
++
++	return query
++}
+diff --git a/workflows/create_branch.yml b/workflows/create_branch.yml
+new file mode 100644
+index 0000000..b8d5195
+--- /dev/null
++++ b/workflows/create_branch.yml
+@@ -0,0 +1,14 @@
++name: Create Branch from Issue
++
++on:
++  issues:
++    types: [assigned]
++
++jobs:
++  create_issue_branch_job:
++    runs-on: ubuntu-latest
++    steps:
++      - name: Create Issue Branch
++        uses: robvanderleek/create-issue-branch@main
++        env:
++          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+diff --git a/workflows/go.yml b/workflows/go.yml
+new file mode 100644
+index 0000000..b51a4d4
+--- /dev/null
++++ b/workflows/go.yml
+@@ -0,0 +1,26 @@
++# This workflow will build a golang project
++# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-go
++
++name: Go
++
++on:
++  push:
++    branches: [ "main" ]
++  pull_request:
++    branches: [ "main" ]
++
++jobs:
++
++  build:
++    runs-on: ubuntu-latest
++    steps:
++    - uses: actions/checkout@v3
++
++    - name: Set up Go
++      uses: actions/setup-go@v3
++      with:
++        go-version: 1.26
++
++    - name: Build
++      # run go mod tidy and go build -v ./...
++      run: go mod tidy && go build -v ./...
+diff --git a/workflows/issue-autolink.yml b/workflows/issue-autolink.yml
+new file mode 100644
+index 0000000..398a3ce
+--- /dev/null
++++ b/workflows/issue-autolink.yml
+@@ -0,0 +1,15 @@
++name: "Issue AutoLink"
++
++on: 
++  pull_request:
++    types: [opened]
++
++jobs:
++  issue-links: 
++   runs-on: ubuntu-latest
++   steps:
++     - uses: tkt-actions/add-issue-links@v1.6.0
++       with:
++         repo-token: ${{ secrets.GITHUB_TOKEN }}
++         branch-prefix: "is-"
++         resolve: true
+\ No newline at end of file

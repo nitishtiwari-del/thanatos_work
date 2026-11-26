@@ -1,0 +1,65 @@
+schema_version = "1.4"
+
+[task]
+name = "kurz-infrastructure/demucs-go-port"
+version = "1.0.0"
+description = "Port Hybrid Transformer Demucs (v4) inference from Python to a new standard-library-only Go module at go/, with a library API and a CLI."
+authors = [{ name = "Harsh Gupta", email = "harsh.gupta@ethara.ai" }]
+keywords = ["migration", "python", "go", "language-port", "audio", "source-separation"]
+
+[metadata]
+uuid_v5 = "cf6698da-9c9a-53b3-a979-0c414fd63d1a"
+category = "language"
+repo = "https://github.com/kurz-infrastructure/demucs"
+base_commit = "e976d93ecc3865e5757426930257e200846a520a"
+reference_commit = "7abbac99d3860c8b023199e11ccdaf11e074dbbe"
+evaluation_version = "demucs-python-to-go-rewardkit-1"
+harbor_version = "0.24.0"
+pull_request = "1"
+golden_commit = "7abbac99d3860c8b023199e11ccdaf11e074dbbe"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 6600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# PLACEHOLDER: judge credentials; set OPENAI_API_KEY on the host running harbor.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# Built from tests/Dockerfile (bundles the hidden tests, uv and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 2400
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile (base commit + offline dependency cache).
+[environment]
+# Prebuilt task image, pinned by digest; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:c0c8b89b5caddde58411f5d94aea5c27bdef51a50248e64aa554d66a39df1e35"
+build_timeout_sec = 2400
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["bin", "obj", "TestResults", "__pycache__", ".venv", "node_modules"]
+
+[[artifacts]]
+source = "/logs/agent"

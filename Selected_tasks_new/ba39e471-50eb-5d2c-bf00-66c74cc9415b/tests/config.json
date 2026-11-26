@@ -1,0 +1,164 @@
+{
+  "format_version": 1,
+  "workspace": "/workspace",
+  "native": {
+    "build_cmd": [
+      "uv",
+      "sync",
+      "--offline",
+      "--group",
+      "test"
+    ],
+    "test_cmd": [
+      "uv",
+      "run",
+      "--offline",
+      "python",
+      "-m",
+      "pytest",
+      "tests",
+      "--junitxml",
+      "/tmp/signified-report.xml",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "-o",
+      "addopts=",
+      "--ignore=tests/test_benchmarks.py"
+    ],
+    "test_env": {
+      "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"
+    },
+    "report_glob": "/tmp/signified-report.xml",
+    "report_format": "junit",
+    "bucket_by": "path"
+  },
+  "absent_when": [
+    {
+      "path_glob": "rust/Cargo.toml",
+      "regex": ".",
+      "missing_means_absent": true,
+      "reason": "no rust crate at rust/Cargo.toml"
+    },
+    {
+      "path_glob": "pyproject.toml",
+      "regex": "maturin",
+      "missing_means_absent": true,
+      "reason": "maturin build backend not declared in pyproject.toml"
+    }
+  ],
+  "groups": {
+    "signals": {
+      "description": "Signal creation, reads, writes and notification order behave as the original, and the at() context is exception-safe: when entering raises the previous value is restored, when entering and restoring both raise the signal is still left consistent, and a Binding's at() keeps its source.",
+      "tests": [
+        "tests/test_signals.py"
+      ],
+      "test_paths": [
+        "tests/test_signals.py"
+      ]
+    },
+    "computed": {
+      "description": "Computed values and the computed decorator derive and recompute as the original, and their dependency bookkeeping is exact: repeated reads of one dependency are recorded once, transient dependencies survive garbage collection, a raising computation keeps the dependencies read before the failure, and reads inside a custom equal callback are not tracked.",
+      "tests": [
+        "tests/test_computed.py"
+      ],
+      "test_paths": [
+        "tests/test_computed.py"
+      ]
+    },
+    "plugin_hooks": {
+      "description": "The plugin surface behaves as specified: registering a plugin wires _core.config.hooks and unregistering the last one clears it, hooks such as created fire with no environment switch, and a hook caller that nothing implements is never invoked.",
+      "tests": [
+        "tests/test_plugins.py"
+      ],
+      "test_paths": [
+        "tests/test_plugins.py"
+      ]
+    },
+    "engine_churn": {
+      "description": "Random dependency churn, where dependencies are added and dropped across many generations, keeps every value and every observer count consistent with the original.",
+      "tests": [
+        "tests/engine/test_churn.py"
+      ],
+      "test_paths": [
+        "tests/engine/test_churn.py"
+      ]
+    },
+    "engine_lifetime": {
+      "description": "Observer and effect lifetimes match the original: disposal stops notification, a collected observer releases its subscription and stops being counted by _observer_count(), and a reference cycle that runs through a Signal.at() context is still collectable.",
+      "tests": [
+        "tests/engine/test_lifetime.py"
+      ],
+      "test_paths": [
+        "tests/engine/test_lifetime.py"
+      ]
+    },
+    "engine_reentrancy": {
+      "description": "Re-entrant updates settle as specified: subscribe() observers are deferred until the change has propagated and collapse to one call reading final values, unsubscribing cancels a pending call, a non-settling observer hits the 100-run limit, and an unbalanced untracked() raises without corrupting the enclosing evaluation.",
+      "tests": [
+        "tests/engine/test_reentrancy.py"
+      ],
+      "test_paths": [
+        "tests/engine/test_reentrancy.py"
+      ]
+    },
+    "engine_threads": {
+      "description": "Thread-safe access holds under concurrent use: a cross-thread Computed read reports the another-thread error, and independent graphs built on separate threads stay correct and isolated.",
+      "tests": [
+        "tests/engine/test_threads.py"
+      ],
+      "test_paths": [
+        "tests/engine/test_threads.py"
+      ]
+    },
+    "value_surface": {
+      "description": "The whole user-facing value surface behaves as the original together: reactive methods, operator result types, utility helpers, field access and display.",
+      "tests": [
+        "tests/test_reactive_methods.py",
+        "tests/test_operator_result_types.py",
+        "tests/test_utils.py",
+        "tests/test_fields.py",
+        "tests/test_display.py"
+      ],
+      "test_paths": [
+        "tests/test_reactive_methods.py",
+        "tests/test_operator_result_types.py",
+        "tests/test_utils.py",
+        "tests/test_fields.py",
+        "tests/test_display.py"
+      ]
+    },
+    "propagation": {
+      "description": "The whole propagation surface behaves as the original together: scheduler batching and observer run order, binding, deep reactivity into nested structures, and numpy interoperability.",
+      "tests": [
+        "tests/test_scheduling.py",
+        "tests/test_binding.py",
+        "tests/test_deep.py",
+        "tests/test_numpy_interop.py"
+      ],
+      "test_paths": [
+        "tests/test_scheduling.py",
+        "tests/test_binding.py",
+        "tests/test_deep.py",
+        "tests/test_numpy_interop.py"
+      ]
+    },
+    "engine_foundation": {
+      "description": "The compiled engine foundation is in place together: signified._core is the built extension, the engine core behaves as the original, copying a reactive value is rejected, and overriding an engine member in a subclass is rejected at class creation.",
+      "tests": [
+        "tests/engine/test_engine.py",
+        "tests/engine/test_build.py",
+        "tests/engine/test_copy.py",
+        "tests/engine/test_subclassing.py"
+      ],
+      "test_paths": [
+        "tests/engine/test_engine.py",
+        "tests/engine/test_build.py",
+        "tests/engine/test_copy.py",
+        "tests/engine/test_subclassing.py"
+      ]
+    }
+  },
+  "build_timeout_seconds": 2400,
+  "test_timeout_seconds": 3000
+}

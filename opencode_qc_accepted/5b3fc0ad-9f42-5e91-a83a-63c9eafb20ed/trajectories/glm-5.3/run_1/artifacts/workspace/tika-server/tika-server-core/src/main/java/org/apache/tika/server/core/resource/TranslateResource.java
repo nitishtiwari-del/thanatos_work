@@ -1,0 +1,138 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.apache.tika.server.core.resource;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.util.MultiValueMap;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.apache.tika.server.core.web.TikaAttachment;
+import org.apache.tika.server.core.web.TikaContentDisposition;
+import org.apache.tika.server.core.web.TikaResponse;
+import org.apache.tika.server.core.web.TikaStreamingOutput;
+import org.apache.tika.server.core.web.TikaUriInfo;
+import org.apache.tika.server.core.web.TikaWebException;
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.List;
+
+import org.apache.commons.io.IOUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import org.apache.tika.config.LoadErrorHandler;
+import org.apache.tika.config.ServiceLoader;
+import org.apache.tika.exception.TikaException;
+import org.apache.tika.langdetect.optimaize.OptimaizeLangDetector;
+import org.apache.tika.language.detect.LanguageResult;
+import org.apache.tika.language.translate.Translator;
+import org.apache.tika.server.core.ServerStatus;
+
+@RequestMapping(value = "/translate")
+public class TranslateResource {
+    private static final Logger LOG = LoggerFactory.getLogger(TranslateResource.class);
+    private final ServerStatus serverStatus;
+    private final long timeoutMillis;
+    private Translator defaultTranslator;
+    private ServiceLoader loader;
+
+    public TranslateResource(ServerStatus serverStatus, long timeoutMillis) {
+        this.loader = new ServiceLoader(ServiceLoader.class.getClassLoader(), LoadErrorHandler.WARN);
+        this.defaultTranslator = TikaResource
+                .getConfig()
+                .getTranslator();
+        this.serverStatus = serverStatus;
+        this.timeoutMillis = timeoutMillis;
+    }
+    
+    // TIKA-4526: handle @PUT and @POST separately to avoid nondeterministic failures
+    @PostMapping(value = "/all/{translator}/{src}/{dest}", consumes = {"*/*"}, produces = {"text/plain"})
+    public String translatePost(final InputStream is, @PathVariable("translator") String translator, @PathVariable("src") String sLang, @PathVariable("dest") String dLang)
+            throws TikaException, IOException {
+        return doTranslate(IOUtils.toString(is, UTF_8), translator, sLang, dLang);
+    }
+
+    @PutMapping(value = "/all/{translator}/{src}/{dest}", consumes = {"*/*"}, produces = {"text/plain"})
+    public String translatePut(final InputStream is, @PathVariable("translator") String translator, @PathVariable("src") String sLang, @PathVariable("dest") String dLang)
+            throws TikaException, IOException {
+        return doTranslate(IOUtils.toString(is, UTF_8), translator, sLang, dLang);
+    }
+
+    @PostMapping(value = "/all/{translator}/{dest}", consumes = {"*/*"}, produces = {"text/plain"})
+    public String autoTranslatePost(final InputStream is, @PathVariable("translator") String translator, @PathVariable("dest") String dLang) throws TikaException, IOException {
+        return doAutoTranslate(IOUtils.toString(is, UTF_8), translator, dLang);
+    }
+
+    @PutMapping(value = "/all/{translator}/{dest}", consumes = {"*/*"}, produces = {"text/plain"})
+    public String autoTranslatePut(final InputStream is, @PathVariable("translator") String translator, @PathVariable("dest") String dLang) throws TikaException, IOException {
+        return doAutoTranslate(IOUtils.toString(is, UTF_8), translator, dLang);
+    }
+
+    private String doTranslate(String content, String translator, String sLang, String dLang) throws TikaException, IOException {
+        LOG.info("Using translator: [{}]: src: [{}]: dest: [{}]", translator, sLang, dLang);
+        Translator translate = byClassName(translator);
+        if (translate == null) {
+            translate = this.defaultTranslator;
+            LOG.info("Using default translator");
+        }
+        TikaResource.checkIsOperating();
+        long taskId = serverStatus.start(ServerStatus.TASK.TRANSLATE, null, timeoutMillis);
+        try {
+            return translate.translate(content, sLang, dLang);
+        } catch (OutOfMemoryError e) {
+            serverStatus.setStatus(ServerStatus.STATUS.ERROR);
+            throw e;
+        } finally {
+            serverStatus.complete(taskId);
+        }
+    }
+    
+    private String doAutoTranslate(String content, String translator, String dLang) throws TikaException, IOException {
+        LanguageResult language = new OptimaizeLangDetector()
+                .loadModels()
+                .detect(content);
+        if (language.isUnknown()) {
+            throw new TikaException("Unable to detect language to use for translation of text");
+        }
+
+        String sLang = language.getLanguage();
+        LOG.info("LanguageIdentifier: detected source lang: [{}]", sLang);
+
+        return doTranslate(content, translator, sLang, dLang);
+    }
+
+    private Translator byClassName(String className) {
+        List<Translator> translators = loader.loadStaticServiceProviders(Translator.class);
+        for (Translator t : translators) {
+            if (t
+                    .getClass()
+                    .getName()
+                    .equals(className)) {
+                return t;
+            }
+        }
+        return null;
+    }
+}
+

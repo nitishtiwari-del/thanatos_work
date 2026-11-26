@@ -1,0 +1,59 @@
+# truth.md - RealWorld example service, Spring Boot 2.6 to Micronaut 4
+
+## Provenance
+
+This is the private golden-trajectory projection for bundle `31962208-e598-597f-b626-afe2bba525d8`, the migration of `gothinkster/spring-boot-realworld-example-app` (MIT) from Spring Boot 2.6.3 (Spring MVC on Tomcat, Spring Security with jjwt, MyBatis through mybatis-spring, Flyway on SQLite, Netflix DGS GraphQL) to Micronaut 4 (platform 4.10.22) on Netty with plain MyBatis and graphql-java, from base commit `ee17e31aafe733d98c4853c8b9a74d7f2f6c924a`. The reference commit is filled in by the coordinator from `solution/fix.patch` (`metadata.reference_commit`); the evaluation version is `realworld-spring-boot-to-micronaut-differential-2026-10-27` (Harbor 0.24.0 / harbor-rewardkit 0.2.3). `solution/fix.patch` is `git diff --binary` from the base commit to the completed reference tree: 150 files, 5,937 lines added (4,059 main, 1,748 test, 130 build, configuration and `README.md`) and 1,037 removed. It deletes `MyBatisConfig.java`, `JwtTokenFilter.java` and the Spring `application*.properties`; rewrites every controller, the security layer, the exception handler, the DGS data fetchers and the build; adds the request-handling layer (`api/web`), the security filter and CORS, the GraphQL HTTP endpoint and wiring, the MyBatis session and transaction support, the Flyway startup migration, `application.yml` and `logback.xml`; ports the 23 test files to Micronaut test (68 original test methods under their names) and adds tests for the new layer (141 tests in total), and rewrites `README.md` for the Micronaut service. `LICENSE` is unchanged.
+
+Gold revision 2026-10-30 (judge gate round g62 onward, behaviour unchanged): the GraphQL endpoint's transport errors (no body, a body that is not a JSON object, a non-string `operationName`, graphql-java failing before a result) are raised as `GraphQLRequestException` / `GraphQLExecutionException` and answered by the one shared `CustomizeExceptionHandler`; the DGS-style error type is replaced by `ErrorTypeGraphQLError` (the wire format: `errorType` extension, empty `locations`), the Spring-named body validation exception by `RequestBodyValidationException`, and the custom `@Validated` annotation and interceptor by explicit `ServiceArgumentValidator` calls in the two application services (the same Hibernate Validator method-parameter validation, so the same violations and messages); the media-type rules of the original's negotiation live in `MediaRange` (its own API: `covers`, `overlaps`, `sortByPreference`; the same parsing and ordering), the password interface is the domain's `PasswordHasher` (`BCryptPasswordHasher`, the same `$2a$10$` hashes); the original tests' `prettyPeek()` calls are removed; every catch that answers with a default states why.
+
+This file is private. Nothing here reaches the agent: the corpus lives only in `tests/config.json`, the expected answers exist only inside the verifier image (recorded at build time into the root-only `/opt/rwmn-recordings`), and no value stated here may be restated in `instruction.md`.
+
+## How grading works
+
+`tests/test_outputs.py --record` runs the original service (the base commit's Spring Boot jar, built in the `deps` stage both Dockerfiles share) over every group twice when the verifier image is built, each group on a fresh service in a new working directory (new SQLite `dev.db`) with `SERVER_PORT`, requires the two runs to agree on every normalised answer, stores them root-only, and replaces the jar and `run-original` with traps. `--measure` copies the delivery without `build/`, `.gradle/`, `.git` and `*.db`, builds `./gradlew --offline installDist -x test` as `agent` (uid 1000) with the offline Gradle user home, checks the red lines (source references and packaged jars of Spring, DGS, mybatis-spring and servlet containers, classes of those packages inside any packaged jar, and the presence of `micronaut-http-server-netty-4.*` and `micronaut-inject-4.*`), runs `./gradlew --offline test` and requires all 68 original test methods to be reported and pass, then replays every group (4 in parallel) against `build/install/realworld/bin/realworld` run as `agent` in a fresh directory. A case passes when status, the compared headers and the normalised body equal the recording. The per-case timeout is `VERIFIER_TEST_TIMEOUT` (default 60 s); the reference port's slowest case is 3.5 s in the verifier (see REPORT.md), so 60 s is above 10x. A timed-out case fails itself; after two consecutive timeouts the rest of that group is marked not run (the group has already failed, so no verdict changes). A measurement failure raises and is cached for the remaining criteria.
+
+Normalisation (both sides): JWTs to `<jwt>`; ISO timestamps, epoch milliseconds and UUIDs renamed by first appearance (format must match); the Boot error timestamp; the Whitelabel page date; tag lists sorted (the original joins tags through random-UUID ids without ORDER BY); field-error maps and GraphQL `extensions` compared with sorted keys and messages; class-loader names in exception messages; the DGS exception class before `: Required header '…' was not provided`; the Jackson parse-error column (Jackson 2.13 in the original vs 2.18+ required by Micronaut 4). Headers compared: content-type (lower-cased, parameters kept), allow, accept, vary, access-control-allow-origin/methods/headers/max-age, x-content-type-options, x-xss-protection, cache-control, pragma, expires, x-frame-options, accept-patch, www-authenticate, location. Core groups compare content-type only.
+
+## Scope boundary
+
+Out of scope and absent from the corpus (stated in instruction.md): `TRACE` and `CONNECT` (Tomcat answers them itself), request targets Tomcat rejects before the application (encoded `/` or `\`, dot segments, `;` path parameters, invalid percent-encoding, `"`, `\`, `|` and other refused characters; the replay percent-encodes characters outside RFC 3986 so ordinary unicode and punctuation still reach the service), DGS's `/graphiql` page and federation fields, speed, and transport headers (Date, Content-Length, Connection, Content-Language, Transfer-Encoding, Keep-Alive). Cases dropped while building the corpus because the original is not deterministic on them: REST feeds paged over multi-tag articles (`LIMIT` over joined rows without `ORDER BY`, so tag subsets vary) and GraphQL feed pages selecting `tagList` for the same reason. Also left out: full-schema introspection (`__schema { types }` lists the enums and federation types DGS adds to the schema, close to the declared federation scope; introspection of the application's own types stays in), `/error` itself (Spring's internal error endpoint answers an authenticated GET with status 999), and later uses in a path of a slug containing a raw `%`, which Tomcat rejects as invalid percent-encoding. Every other case agreed between the two recordings and with the reference port.
+
+How the agent observes each graded behaviour: the task image has the original jar and `run-original` (any request can be sent to both services and diffed), the full original source in `/workspace` with its tests, and the offline cache to build and run it with `./gradlew bootRun`. All framework semantics graded (Spring's negotiation, error documents and Whitelabel page, body and parameter parsing, routing, CORS, security headers, DGS transport and error shapes, the original's defects) are observable on the wire.
+
+## Groups
+
+18 groups, 3,184 cases, each group 150-225 cases, all-or-nothing.
+
+| group | kind | cases | covers |
+| :-- | :-- | --: | :-- |
+| rest_core | core | 185 | happy-path REST endpoints, JSON shapes, content-type only |
+| graphql_core | core | 160 | happy-path GraphQL queries and mutations, content-type only |
+| users_validation | deep | 180 | registration/update validation maps, + drift pool, composed |
+| auth_tokens | deep | 198 | Authorization header forms, invalid/expired tokens, 401/403 |
+| login_flows | deep | 151 | login, changed credentials, duplicates |
+| profiles_follow | deep | 151 | profiles, follow/unfollow edge cases |
+| articles_write | deep | 209 | slugs from arbitrary titles, tags, validation, author checks |
+| articles_query | deep | 162 | filters, offset/limit parsing (hex, whitespace, `;`), feeds |
+| comments_favorites | deep | 162 | comments, favorites, rights, counts |
+| request_body_parsing | deep | 160 | JSON errors, charsets, wildcard Content-Type (500), unknown fields |
+| content_negotiation | deep | 225 | Accept media types/charsets/qualities, 406, Whitelabel HTML |
+| routing_methods | deep | 199 | methods x routes, 404/405 + Allow, OPTIONS/HEAD, odd paths |
+| cors | deep | 201 | simple/preflight CORS, same-origin |
+| graphql_transport | deep | 150 | GET/POST, form, application/graphql, malformed bodies |
+| graphql_errors | deep | 172 | validation/auth/not-found errors, DGS classifications, original defects |
+| graphql_pagination | deep | 150 | first/after/last/before over every connection |
+| composed_rest | deep | 201 | composed REST scenarios + the ported test suite |
+| composed_mixed | deep | 168 | composed REST + GraphQL on shared state |
+
+Every deep group carries two rotating drift pools of framework-semantics cases and compares all listed headers; the two core groups carry no drift and compare content-type only. The first pool (32 cases: negotiation, body reading, routing, error documents, CORS and security headers) rotates through every deep group. The second pool (52 cases, one drawn after each first-pool case, each deep group starting at its own offset so groups see different slices) samples every family across the API: repeated slashes (Spring Security's firewall answers a bare 401 without CORS or security headers), trailing slash with a query, suffixes, 405s on `/user`; hex, signed, padded, exponent, repeated and overflowing `limit`/`offset`; charset, `text/json`, form-typed JSON, duplicate keys, BOM and coerced tag types in bodies; Accept qualities, wildcards, charsets, the Whitelabel page and `Accept-Encoding` (the original never compresses, Micronaut's Netty server does by default); CORS on writes and preflights; `Authorization` with trailing space, upper-case scheme, `Bearer`, expired and doubled tokens; GraphQL over GET query strings, `application/graphql`, form bodies with variables and string-encoded variables; GraphQL validation errors, cursor parse defects and variable coercion; HEAD/OPTIONS on secured and collection routes.
+
+## Deliverable manifest
+
+| id | deliverable | established by | graded through |
+| :-- | :-- | :-- | :-- |
+| D1 | Gradle build on Micronaut 4.10.22 (java + application plugins, `realworld` launcher), no Spring/DGS/mybatis-spring/servlet | `build.gradle`, `settings.gradle`, `gradle.properties` | precondition and red lines, every group; judge IF-01 |
+| D2 | REST controllers and the request-handling layer (negotiation, body reading, parameters, error documents, Whitelabel page, routing answers) | `api/*.java`, `api/web/*`, `api/exception/*` | rest_core, users_validation, articles_*, request_body_parsing, content_negotiation, routing_methods |
+| D3 | Security: JWT authentication filter, CORS, security headers, 401/403 | `api/security/*`, `infrastructure/service/DefaultJwtService` | auth_tokens, cors, every deep group (headers) |
+| D4 | Persistence without mybatis-spring; Flyway at startup | `infrastructure/mybatis/*`, `infrastructure/DatabaseMigration` | every group (state), composed_* |
+| D5 | GraphQL endpoint and wiring on graphql-java (transport, data fetchers, pagination, error handler) | `graphql/*` | graphql_core, graphql_transport, graphql_errors, graphql_pagination, composed_mixed |
+| D6 | Ported test suite (23 files, 68 methods) and new tests | `src/test/java/**` | composed_rest (suite check); judge IF-03, IF-06 |

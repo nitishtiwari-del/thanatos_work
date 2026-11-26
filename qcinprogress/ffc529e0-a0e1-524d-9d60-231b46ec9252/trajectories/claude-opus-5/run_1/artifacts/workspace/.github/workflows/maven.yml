@@ -1,0 +1,48 @@
+name: Maven CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+permissions: {}
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.sha }}-${{ matrix.java-version }}
+      cancel-in-progress: false
+
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        java-version: [ 21, 25 ]
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up JDK ${{ matrix.java-version }}
+      uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+      with:
+        distribution: temurin
+        java-version: ${{ matrix.java-version }}
+        cache: maven
+
+    - name: Build and test
+      run: mvn -B verify
+
+    - name: Check the command runs
+      run: |
+        echo '{"op":"parse","xml":"<a>text</a>"}' \
+          | java -jar target/fast-xml-parser.jar

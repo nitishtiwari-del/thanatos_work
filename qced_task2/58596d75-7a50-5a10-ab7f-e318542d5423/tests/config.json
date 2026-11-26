@@ -1,0 +1,130 @@
+{
+ "format_version": 1,
+ "workspace": "/workspace",
+ "target_dependency": {
+  "name": "vite",
+  "version": "8.3.0",
+  "absent_marker": "packages/core/webpack.config.js"
+ },
+ "groups": {
+  "tarballs": {
+   "description": "Each published tarball ships the build outputs its files field promises, nothing it must not, resolvable entry points, and passes publint and attw",
+   "tests": [
+    "@britecharts/core tarball",
+    "@britecharts/wrappers tarball",
+    "@britecharts/react tarball"
+   ],
+   "runner": "node-test",
+   "asset": "tarball.test.js",
+   "minimum_tests": 3,
+   "timeout_seconds": 1800
+  },
+  "exports": {
+   "description": "The built bundles expose the frozen public surface: 16 core names, 11 wrappers as create/update/destroy, 11 React components plus axisTimeCombinations and ResponsiveContainer",
+   "tests": [
+    "C3 · require(\"@britecharts/core\") resolves main to the UMD bundle",
+    "W · require(\"@britecharts/wrappers\") and its CommonJS bundle",
+    "R1 · require(\"@britecharts/react\") resolves main to the UMD bundle"
+   ],
+   "runner": "node-test",
+   "asset": "require.test.js",
+   "minimum_tests": 3,
+   "timeout_seconds": 900
+  },
+  "unit": {
+   "description": "The repository's own three jest suites stay green, including the React package's coverage thresholds",
+   "tests": [
+    "@britecharts/core",
+    "@britecharts/react",
+    "@britecharts/wrappers"
+   ],
+   "runner": "jest-workspaces",
+   "asset": null,
+   "minimum_tests": 3,
+   "timeout_seconds": 1800
+  }
+ },
+ "source_files": {
+  "tarball.test.js": "// Tier 1: what actually ships. Reads the tarballs produced by scripts/pack.js\n// and checks them against what each package's `files` field intends.\n//\n// Counts are minimums, so adding a chart does not break this file; removing\n// one, or a build config silently dropping an output directory, does.\nconst { test } = require('node:test');\nconst assert = require('node:assert/strict');\nconst { execFileSync, spawnSync } = require('node:child_process');\nconst fs = require('node:fs');\nconst os = require('node:os');\nconst path = require('node:path');\n\nconst TARBALLS = process.env.BRITECHARTS_TARBALLS;\n\n// publint and attw findings we accept, each with the reason. Everything else\n// they report fails the test.\n//\n// The three below share one root cause: the packages have no \"type\" field,\n// so Node reads src/*.js as CommonJS even though the files are ES modules.\n// Bundlers (the `import` condition's real audience), CommonJS consumers and\n// TypeScript's node10/bundler resolutions are all unaffected, and Node 20.19+\n// detects the syntax at runtime. Node ESM (`import` from a Node script) is\n// not a supported consumer of a browser charting library; proper ESM output\n// arrives with the Vite build (H22), which retires all three waivers.\nconst WAIVED_PUBLINT = new Set([\n    'FILE_INVALID_FORMAT', // src/*.js is ESM in a CommonJS package\n    'EXPORTS_TYPES_INVALID_FORMAT', // the .d.ts serving the import condition is read as CJS\n]);\nconst WAIVED_ATTW = new Set([\n    'UnexpectedModuleSyntax', // same: ESM syntax in a file Node treats as CJS\n    'NamedExports', // Node ESM cannot see named exports on the UMD bundle\n    // core's generated declarations say `export default britecharts`, which\n    // dist/esm has. The UMD bundle that `require` resolves to is built\n    // to export the default alone, so it *is* that object rather than carrying\n    // it as `.default`: `require('@britecharts/core').default` is undefined.\n    // Bundlers take the `import` condition and default-import fine. Also\n    // retired by H22, whose CJS output keeps `.default`.\n    'FalseExportDefault',\n]);\n\n// Things that must never ship from any package.\n// globToRegExp below escapes braces, so `*.spec.{js,ts}` would match nothing.\n// Every extension is spelled out instead -- and it has to include the\n// TypeScript ones: these globs mirror each package's `files` field, and when\n// both only said `.js`, a converted `bulletChart.spec.ts` leaked into the\n// wrappers tarball with this test still passing. The same blind spot in the\n// manifest and in the guard meant to catch it is why that went unnoticed.\nconst COMMON_DENY = [\n    '**/*.map',\n    '**/*.spec.js',\n    '**/*.spec.ts',\n    '**/*.spec.tsx',\n    '**/*.stories.js',\n    '**/*.stories.ts',\n    '**/*.stories.tsx',\n    '**/*.stories.mdx',\n    '**/*DataBuilder.js',\n    '**/*DataBuilder.ts',\n    '**/*.fixtures.js',\n    '**/*.fixtures.ts',\n    '**/*.html',\n    'dist/storybook/**',\n    'coverage/**',\n    '.storybook/**',\n    'node_modules/**',\n    'webpack.*.js',\n    'jest.config.js',\n    'jest.setup.js',\n    'babel.config.js',\n    '.eslintcache',\n    '.sass-lint.yml',\n];\n\n// [glob, minimum number of matching entries]\nconst PACKAGES = {\n    core: {\n        allow: [\n            ['README.md', 1],\n            ['package.json', 1],\n            ['dist/umd/bundle/core.bundled.min.js', 1],\n            ['dist/cdn/bundle/core.cdn.min.js', 1],\n            ['dist/styles/bundle/britecharts.css', 1],\n            ['dist/styles/bundle/britecharts.min.css', 1],\n            ['dist/styles/charts/common.css', 1],\n            ['dist/styles/charts/*.min.css', 10],\n            // The ESM entry point. This is what `module` and\n            // `exports.import` resolve to, so a consumer's bundler lands here\n            // rather than in src/ -- which is the whole point of building it:\n            // src/ holds authored TypeScript that no consumer can be expected\n            // to compile. core shipped src/ as its ESM entry until the first\n            // helper converted, at which point `index.js`'s\n            // `'./charts/helpers/color.js'` pointed at a file that was not\n            // there. Nothing caught it: Vite resolves `.js` to `.ts` and\n            // transpiles, so the browser tiers passed, and the require tier\n            // only exercises the CJS bundle.\n            ['dist/esm/index.js', 1],\n            ['dist/esm/charts/*/*.js', 34],\n            // Source still ships, so deep `./src/*` imports keep resolving.\n            // The extension is deliberately loose, as in wrappers: each\n            // conversion turns one of these from .js into .ts and the count has\n            // to hold either way. Spelled `*.js` this silently counted down as\n            // charts converted -- it is what failed when heatmap did.\n            ['src/index.?s', 1],\n            ['src/charts/*/*.?s', 34],\n            // The generated declarations, which `types` and `exports.types`\n            // resolve to. Each chart's types live in the chart now, so they\n            // arrive beside it rather than in a typings directory of their\n            // own: one declaration per file in dist/esm/charts, helpers\n            // included.\n            ['dist/types/index.d.ts', 1],\n            ['dist/types/charts/*/*.d.ts', 34],\n            ['dist/types/typings/*/*.d.ts', 8],\n        ],\n        deny: COMMON_DENY,\n    },\n    wrappers: {\n        allow: [\n            ['README.md', 1],\n            ['package.json', 1],\n            ['dist/umd/bundle/wrappers.bundled.min.js', 1],\n            ['dist/cjs/bundle/wrappers.bundled.min.js', 1],\n            // The ESM entry point and its declarations. These are what\n            // `module`, `exports.import` and `types` resolve to, so a\n            // consumer's bundler and tsc both land here rather than in src/ --\n            // which is the whole point of building them: src/ holds authored\n            // TypeScript that no consumer can be expected to compile.\n            ['dist/esm/index.js', 1],\n            ['dist/esm/index.d.ts', 1],\n            ['dist/esm/charts/*/*.js', 11],\n            ['dist/esm/charts/*/*.d.ts', 11],\n            ['dist/esm/helpers/*.js', 4],\n            ['dist/esm/helpers/*.d.ts', 4],\n            // Source still ships, so deep `./src/*` imports of the wrappers\n            // that are still JavaScript keep resolving. The extension is\n            // deliberately loose: each conversion turns one of these from .js\n            // into .ts, and the count has to hold either way. Spelling it\n            // `*.js` made this assertion pass by coincidence after bullet\n            // converted -- 10 charts, 10 matches, one of them no longer the\n            // file this was meant to be checking.\n            ['src/index.?s', 1],\n            ['src/charts/*/*.?s', 11],\n        ],\n        deny: COMMON_DENY,\n    },\n    react: {\n        allow: [\n            ['README.md', 1],\n            ['CHANGELOG.md', 1],\n            ['package.json', 1],\n            ['dist/umd/bundle/react.bundled.min.js', 1],\n            // The ESM entry, which `module` and `exports.import` resolve to.\n            // Built for the same reason wrappers' and core's are: src/ holds\n            // authored TypeScript now, and no consumer can be expected to\n            // compile it.\n            ['dist/esm/index.js', 1],\n            ['dist/esm/charts/*/*.js', 15],\n            // And its generated declarations, which `types` resolves to. The\n            // props are declared in each component, so they arrive beside it.\n            ['dist/esm/index.d.ts', 1],\n            ['dist/esm/charts/*/*.d.ts', 15],\n            // Source still ships, so deep `./src/*` imports keep resolving.\n            // The extensions are deliberately loose: each conversion turns one\n            // of these from .js into .tsx, and the count has to hold either\n            // way. Spelled `*.js`, this would quietly count down as the\n            // components convert -- the bug wrappers' list had, and the one\n            // core's `src/index.?s` was widened to avoid.\n            ['src/index.?s*', 1],\n            ['src/charts/*/*.?s*', 15],\n        ],\n        deny: [\n            ...COMMON_DENY,\n            'src/docs/**',\n            'src/templates/**',\n            'src/tasks/**',\n            'src/scripts/**',\n        ],\n    },\n};\n\n// Just enough glob for the lists above: `**`, `*` and `?`.\nfunction globToRegExp(glob) {\n    let re = '';\n\n    for (let i = 0; i < glob.length; i++) {\n        const c = glob[i];\n\n        if (c === '*' && glob[i + 1] === '*') {\n            i++;\n            if (glob[i + 1] === '/') {\n                i++;\n                re += '(?:.*/)?';\n            } else {\n                re += '.*';\n            }\n        } else if (c === '*') {\n            re += '[^/]*';\n        } else if (c === '?') {\n            re += '[^/]';\n        } else if ('.+^$()[]{}|\\\\'.includes(c)) {\n            re += `\\\\${c}`;\n        } else {\n            re += c;\n        }\n    }\n\n    return new RegExp(`^${re}$`);\n}\n\nfunction matching(entries, glob) {\n    const re = globToRegExp(glob);\n\n    return entries.filter((entry) => re.test(entry));\n}\n\nfunction readTarball(name) {\n    const file = path.join(TARBALLS, `${name}.tgz`);\n\n    assert.ok(\n        fs.existsSync(file),\n        `${path.relative(\n            process.cwd(),\n            file\n        )} is missing; run \\`pnpm run pack\\` (scripts/pack.js) first`\n    );\n\n    const entries = execFileSync('tar', ['-tzf', file], { encoding: 'utf8' })\n        .split('\\n')\n        .filter(Boolean)\n        .map((entry) => entry.replace(/^package\\//, ''));\n    const manifest = JSON.parse(\n        execFileSync('tar', ['-xzOf', file, 'package/package.json'], {\n            encoding: 'utf8',\n        })\n    );\n\n    return { entries, manifest };\n}\n\nfor (const [name, { allow, deny }] of Object.entries(PACKAGES)) {\n    test(`@britecharts/${name} tarball`, async (t) => {\n        const { entries, manifest } = readTarball(name);\n\n        await t.test('contains everything its files field promises', () => {\n            const missing = allow\n                .map(([glob, min]) => [\n                    glob,\n                    min,\n                    matching(entries, glob).length,\n                ])\n                .filter(([, min, found]) => found < min)\n                .map(\n                    ([glob, min, found]) =>\n                        `${glob} (wanted ${min}, found ${found})`\n                );\n\n            assert.deepEqual(missing, []);\n        });\n\n        await t.test('ships no tests, stories, maps or tooling', () => {\n            const leaked = deny.flatMap((glob) => matching(entries, glob));\n\n            assert.deepEqual(leaked, []);\n        });\n\n        await t.test('entry points resolve to files in the tarball', () => {\n            for (const field of ['main', 'module', 'types']) {\n                if (!manifest[field]) {\n                    continue;\n                }\n                assert.ok(\n                    entries.includes(manifest[field]),\n                    `${field} points at ${manifest[field]}, which is not in the tarball`\n                );\n            }\n        });\n\n        await t.test(\n            'passes publint (errors, and warnings not waived)',\n            async () => {\n                const { publint } = await import('publint');\n                const { formatMessage } = await import('publint/utils');\n                const tarball = fs.readFileSync(\n                    path.join(TARBALLS, `${name}.tgz`)\n                );\n                const { messages, pkg } = await publint({ pack: { tarball } });\n                const failing = messages\n                    .filter(\n                        (m) =>\n                            m.type === 'error' ||\n                            (m.type === 'warning' &&\n                                !WAIVED_PUBLINT.has(m.code))\n                    )\n                    .map(\n                        (m) =>\n                            `${m.type} ${m.code}: ${formatMessage(\n                                m,\n                                pkg ?? manifest\n                            )}`\n                    );\n\n                assert.deepEqual(failing, []);\n            }\n        );\n\n        await t.test('passes attw (problems not waived)', () => {\n            if (!manifest.types) {\n                return; // nothing for attw to check\n            }\n            // attw exits non-zero when it finds problems, and a process that\n            // exits with a pipe on stdout loses everything past 64 KB. A file\n            // is written synchronously, so the report goes there.\n            const reportFile = path.join(\n                os.tmpdir(),\n                `attw-${name}-${process.pid}.json`\n            );\n            const fd = fs.openSync(reportFile, 'w');\n            const result = spawnSync(\n                process.env.BRITECHARTS_ATTW,\n                [\n                    path.join(TARBALLS, `${name}.tgz`),\n                    '--format',\n                    'json',\n                ],\n                {\n                    cwd: process.env.BRITECHARTS_HARNESS,\n                    stdio: ['ignore', fd, 'pipe'],\n                    encoding: 'utf8',\n                }\n            );\n            fs.closeSync(fd);\n            let report;\n            try {\n                report = JSON.parse(fs.readFileSync(reportFile, 'utf8'));\n            } catch {\n                assert.fail(\n                    `attw produced no JSON (exit ${result.status}):\\n${result.stderr}`\n                );\n            } finally {\n                fs.rmSync(reportFile, { force: true });\n            }\n            const problems = Object.entries(report.problems ?? {})\n                .filter(([kind]) => !WAIVED_ATTW.has(kind))\n                .map(([kind, list]) => `${kind}: ${JSON.stringify(list)}`);\n\n            assert.deepEqual(problems, []);\n        });\n\n        await t.test('is publishable', () => {\n            assert.equal(manifest.name, `@britecharts/${name}`);\n            assert.notEqual(manifest.private, true);\n\n            const unresolved = Object.entries({\n                ...manifest.dependencies,\n                ...manifest.peerDependencies,\n            }).filter(([, range]) => String(range).startsWith('workspace:'));\n\n            assert.deepEqual(\n                unresolved,\n                [],\n                'workspace: ranges survived packing'\n            );\n        });\n    });\n}\n",
+  "require.test.js": "// Tier 2a: the CommonJS paths, resolved from the installed consumer the way\n// Node (or a CommonJS bundler) would resolve them. No browser, no bundler:\n// this is `require()` against the package `main` and the CommonJS builds,\n// which also proves the d3 dependencies the UMD wrappers `require` are\n// declared and installed.\nconst { test } = require('node:test');\nconst assert = require('node:assert/strict');\nconst { createRequire } = require('node:module');\nconst path = require('node:path');\n\nconst CONSUMER = path.join(process.env.BRITECHARTS_CONSUMERS, 'vanilla');\nconst requireFromConsumer = createRequire(path.join(CONSUMER, 'package.json'));\n\n// The public API of @britecharts/core, frozen for 3.0.0 (audit decision 11):\n// the 14 charts, `colors` and `constants`. The bundle must expose exactly\n// these names, no more and no fewer.\nconst CORE_EXPORTS = [\n    'bar',\n    'brush',\n    'bullet',\n    'colors',\n    'constants',\n    'donut',\n    'groupedBar',\n    'heatmap',\n    'legend',\n    'line',\n    'miniTooltip',\n    'scatterPlot',\n    'sparkline',\n    'stackedArea',\n    'stackedBar',\n    'tooltip',\n];\nconst WRAPPER_EXPORTS = [\n    'BarWrapper',\n    'BulletWrapper',\n    'DonutWrapper',\n    'GroupedBarWrapper',\n    'LegendWrapper',\n    'LineWrapper',\n    'ScatterPlotWrapper',\n    'SparklineWrapper',\n    'StackedAreaWrapper',\n    'StackedBarWrapper',\n    'TooltipWrapper',\n];\n\ntest('C3 · require(\"@britecharts/core\") resolves main to the UMD bundle', () => {\n    const core = requireFromConsumer('@britecharts/core');\n\n    // The named exports, plus `default` holding the same object, as\n    // `export default britecharts` in the declarations says.\n    assert.deepEqual(\n        Object.keys(core)\n            .filter((name) => name !== 'default')\n            .sort(),\n        CORE_EXPORTS\n    );\n    assert.deepEqual(Object.keys(core.default).sort(), CORE_EXPORTS);\n\n    // Presence of a name proves nothing about what it is: a re-export of an empty\n    // object would satisfy a key-set check. Every chart must be a factory function\n    // and the two data exports must be objects.\n    const CORE_CHARTS = CORE_EXPORTS.filter(\n        (name) => name !== 'colors' && name !== 'constants'\n    );\n    for (const name of CORE_CHARTS) {\n        assert.equal(typeof core[name], 'function', `core.${name} is not a factory`);\n        assert.equal(\n            typeof core.default[name],\n            'function',\n            `core.default.${name} is not a factory`\n        );\n        assert.equal(\n            core[name],\n            core.default[name],\n            `core.${name} and core.default.${name} are different objects`\n        );\n    }\n    for (const name of ['colors', 'constants']) {\n        assert.equal(typeof core[name], 'object', `core.${name} is not an object`);\n        assert.notEqual(core[name], null, `core.${name} is null`);\n        assert.ok(\n            Object.keys(core[name]).length > 0,\n            `core.${name} is empty`\n        );\n    }\n});\n\ntest('W · require(\"@britecharts/wrappers\") and its CommonJS bundle', () => {\n    const umd = requireFromConsumer('@britecharts/wrappers');\n    const cjs = requireFromConsumer(\n        '@britecharts/wrappers/dist/cjs/bundle/wrappers.bundled.min.js'\n    );\n\n    // A wrapper is a { create, update, destroy } object, not a chart factory.\n    for (const name of WRAPPER_EXPORTS) {\n        for (const [flavour, bundle] of [\n            ['umd', umd],\n            ['cjs', cjs],\n        ]) {\n            assert.deepEqual(\n                Object.keys(bundle[name] ?? {}).sort(),\n                ['create', 'destroy', 'update'],\n                `${flavour} bundle: ${name} is not a wrapper`\n            );\n            // The key set alone would be satisfied by three undefined properties.\n            for (const method of ['create', 'update', 'destroy']) {\n                assert.equal(\n                    typeof bundle[name][method],\n                    'function',\n                    `${flavour} bundle: ${name}.${method} is not callable`\n                );\n            }\n        }\n    }\n});\n\n// --- @britecharts/react, resolved from the React consumer ---------------\n\nconst REACT_CONSUMER = path.join(process.env.BRITECHARTS_CONSUMERS, 'react');\nconst requireFromReact = createRequire(\n    path.join(REACT_CONSUMER, 'package.json')\n);\n\nconst REACT_COMPONENTS = [\n    'Bar',\n    'Bullet',\n    'Donut',\n    'GroupedBar',\n    'Legend',\n    'Line',\n    'ScatterPlot',\n    'Sparkline',\n    'StackedArea',\n    'StackedBar',\n    'Tooltip',\n];\n\ntest('R1 · require(\"@britecharts/react\") resolves main to the UMD bundle', () => {\n    const react = requireFromReact('@britecharts/react');\n\n    for (const name of REACT_COMPONENTS) {\n        assert.equal(typeof react[name], 'function', `bundle lacks ${name}`);\n    }\n    assert.equal(typeof react.axisTimeCombinations, 'object');\n    assert.notEqual(react.axisTimeCombinations, null);\n    assert.ok(\n        Object.keys(react.axisTimeCombinations).length > 0,\n        'axisTimeCombinations is empty'\n    );\n    assert.equal(typeof react.ResponsiveContainer, 'function');\n});\n"
+ },
+ "required_manifests": [
+  "pnpm-workspace.yaml",
+  "pnpm-lock.yaml",
+  "packages/core/vite.config.js",
+  "packages/react/vite.config.js",
+  "packages/wrappers/vite.config.js"
+ ],
+ "legacy_patterns": [
+  "packages/*/webpack*.js",
+  "yarn.lock",
+  ".yarnrc.yml",
+  ".yarn/releases/*"
+ ],
+ "legacy_dependency_pattern": "^(webpack|webpack-cli|webpack-dev-server|webpack-merge|webpack-bundle-analyzer|.*-webpack-plugin|webpack-.*-loader)$",
+ "publishable_packages": [
+  "core",
+  "wrappers",
+  "react"
+ ],
+ "harness_packages": [
+  "publint@0.3.24",
+  "@arethetypeswrong/cli@0.18.5"
+ ],
+ "consumer_packages": {
+  "vanilla": [
+   "base-64@0.1.0",
+   "d3-array@3.2.4",
+   "d3-axis@3.0.0",
+   "d3-brush@3.0.0",
+   "d3-color@3.1.0",
+   "d3-delaunay@6.0.4",
+   "d3-dispatch@3.0.1",
+   "d3-ease@3.0.1",
+   "d3-format@3.1.2",
+   "d3-interpolate@3.0.1",
+   "d3-scale@4.0.2",
+   "d3-selection@3.0.0",
+   "d3-shape@3.2.0",
+   "d3-time@3.1.0",
+   "d3-time-format@4.1.0",
+   "d3-transition@3.0.1",
+   "d3-zoom@3.0.0"
+  ],
+  "react": [
+   "base-64@0.1.0",
+   "d3-array@3.2.4",
+   "d3-axis@3.0.0",
+   "d3-brush@3.0.0",
+   "d3-color@3.1.0",
+   "d3-delaunay@6.0.4",
+   "d3-dispatch@3.0.1",
+   "d3-ease@3.0.1",
+   "d3-format@3.1.2",
+   "d3-interpolate@3.0.1",
+   "d3-scale@4.0.2",
+   "d3-selection@3.0.0",
+   "d3-shape@3.2.0",
+   "d3-time@3.1.0",
+   "d3-time-format@4.1.0",
+   "d3-transition@3.0.1",
+   "d3-zoom@3.0.0",
+   "react@19.3.0",
+   "react-dom@19.3.0"
+  ]
+ },
+ "instruction_constraints": {
+  "IF-01": "Do not modify any file under `packages/integration/tests/`.",
+  "IF-02": "Do not add, modify or delete any `*.spec.js`, `*.spec.ts` or `*.spec.tsx` file.",
+  "IF-03": "Do not invoke webpack, or any `webpack*.js` configuration file, from any `package.json` script.",
+  "IF-04": "Do not commit a built `dist/` directory. Every `dist/` must be produced by running a build script."
+ },
+ "timeout_seconds": 3000,
+ "source_provenance": {
+  "repo": "https://github.com/britecharts/britecharts",
+  "reference_commit": "7e55149cef82dab85d4323ae1f900b3bf8606215",
+  "harvested_from": "packages/integration/tests/",
+  "verbatim_except": "path constants only; each substitution is asserted present by work/britecharts-webpack-vite/make_test_output.py",
+  "note": "types.test.js was deliberately not harvested; it needs a 216 KB TypeScript consumer tree. See TRUTH.md."
+ }
+}

@@ -1,0 +1,32 @@
+name: Community Activity
+
+on:
+  issues:
+    types: [opened, closed, reopened]
+  pull_request:
+    types: [opened, closed, reopened]
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install UKSFTA Tools
+        run: |
+          ROOT=".uksf_tools"; if [ ! -f "$ROOT/Cargo.toml" ]; then ROOT="."; fi
+          cargo install --path "$ROOT" --root "$HOME/.local" --locked
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          echo "UKSFTA_TOOLS_ROOT=$(cd "$ROOT" && pwd)" >> $GITHUB_ENV
+
+      - name: Notify Discord
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: |
+          uksft-tools notify_discord

@@ -1,0 +1,1968 @@
+diff --git a/.github/workflows/build-publish.yml b/.github/workflows/build-publish.yml
+index 051cb8180b40dbf80b6b2d63f23beb2b0b44640e..ffdd57ace7a35734e4c563d8d9544542e91ac1b8 100644
+--- a/.github/workflows/build-publish.yml
++++ b/.github/workflows/build-publish.yml
+@@ -36,7 +36,8 @@ jobs:
+ 
+       # Caching Paketo Build see https://stackoverflow.com/a/66598693/4964553
+       # BP_OCI_SOURCE as --env creates the GitHub Container Registry <-> Repository link (https://paketo.io/docs/buildpacks/configuration/#applying-custom-labels)
+-      # BP_JVM_VERSION 16, because we use Java 16 inside our Maven build but Paketo defaults to 11
++      # BP_JVM_VERSION 21, because we use Java 21 inside our Maven build
++      # BP_MAVEN_BUILT_ARTIFACT points Paketo at the Quarkus fast-jar directory instead of a single executable jar
+       - name: Build app with pack CLI & publish to bc Container Registry
+         run: |
+           pack build ghcr.io/jonashackt/microservice-api-spring-boot:latest \
+@@ -44,5 +45,6 @@ jobs:
+               --path . \
+               --env "BP_OCI_SOURCE=https://github.com/jonashackt/microservice-api-spring-boot" \
+               --env "BP_JVM_VERSION=21" \
++              --env "BP_MAVEN_BUILT_ARTIFACT=target/quarkus-app/" \
+               --cache-image ghcr.io/jonashackt/microservice-api-spring-boot-paketo-cache-image:latest \
+               --publish
+\ No newline at end of file
+diff --git a/.github/workflows/deploy-manual.yml b/.github/workflows/deploy-manual.yml
+index a1d13cd7cc6b1c3005a6a745a2392c529dd44ad6..306a7178a3e95436a2f161c96b9cd807fb26e36b 100644
+--- a/.github/workflows/deploy-manual.yml
++++ b/.github/workflows/deploy-manual.yml
+@@ -33,7 +33,7 @@ jobs:
+       - name: Install Pulumi CLI
+         uses: pulumi/action-install-pulumi-cli@v2.0.0
+ 
+-      - name: Deploy Spring Boot App Container image to AWS Fargate with Pulumi
++      - name: Deploy Quarkus App Container image to AWS Fargate with Pulumi
+         id: pulumi-up
+         run: |
+           pulumi stack select dev
+diff --git a/.github/workflows/undeploy-manual.yml b/.github/workflows/undeploy-manual.yml
+index e83b80a712f9ee1c256fdda7c348666da86b91b1..e8d30250ed144c6481054d501dd4ec4c14e80430 100644
+--- a/.github/workflows/undeploy-manual.yml
++++ b/.github/workflows/undeploy-manual.yml
+@@ -33,7 +33,7 @@ jobs:
+       - name: Install Pulumi CLI
+         uses: pulumi/action-install-pulumi-cli@v2.0.0
+ 
+-      - name: Deploy Spring Boot App Container image to AWS Fargate with Pulumi
++      - name: Remove Quarkus App Container image from AWS Fargate with Pulumi
+         id: pulumi-up
+         run: |
+           pulumi stack select dev
+diff --git a/README.md b/README.md
+index ba314464287362d1898dea2aeb0ad0a4e61a072b..205533c7354b20a6165740c5e84dd058cf5f34d5 100644
+--- a/README.md
++++ b/README.md
+@@ -1,9 +1,9 @@
+ # microservice-api-spring-boot
+ [![Build Status](https://github.com/jonashackt/microservice-api-spring-boot/workflows/build-publish/badge.svg)](https://github.com/jonashackt/microservice-api-spring-boot/actions)
+ [![renovateenabled](https://img.shields.io/badge/renovate-enabled-yellow)](https://renovatebot.com)
+-[![versionspringboot](https://img.shields.io/badge/dynamic/xml?color=brightgreen&url=https://raw.githubusercontent.com/jonashackt/microservice-api-spring-boot/master/pom.xml&query=%2F%2A%5Blocal-name%28%29%3D%27project%27%5D%2F%2A%5Blocal-name%28%29%3D%27parent%27%5D%2F%2A%5Blocal-name%28%29%3D%27version%27%5D&label=springboot)](https://github.com/spring-projects/spring-boot)
++[![versionquarkus](https://img.shields.io/badge/dynamic/xml?color=brightgreen&url=https://raw.githubusercontent.com/jonashackt/microservice-api-spring-boot/master/pom.xml&query=%2F%2A%5Blocal-name%28%29%3D%27project%27%5D%2F%2A%5Blocal-name%28%29%3D%27properties%27%5D%2F%2A%5Blocal-name%28%29%3D%27quarkus.platform.version%27%5D&label=quarkus)](https://quarkus.io)
+ 
+-Example project showing how to interact with a Nuxt.js / Vue.js based frontend (https://github.com/jonashackt/microservice-ui-nuxt-js) building a Spring Boot microservice
++Example project showing how to interact with a Nuxt.js / Vue.js based frontend (https://github.com/jonashackt/microservice-ui-nuxt-js) building a Quarkus microservice
+ ```shell
+ ┌────────────────────────────────┐
+ │                                │
+@@ -26,59 +26,53 @@ Example project showing how to interact with a Nuxt.js / Vue.js based frontend (
+ Most of the source is simply copied from my project https://github.com/jonashackt/spring-boot-vuejs/tree/master/backend
+ 
+ 
+-## Acting as API backend for Nuxt.js frontend
++## Build, test and run
+ 
+-We have a slightly different deployment than the single one in https://github.com/jonashackt/spring-boot-vuejs here, where we deployed everything (including the frontend) into a Spring Boot embedded Tomcat.
++The backend is a [Quarkus](https://quarkus.io) 3.15 application on Java 21, built with Maven:
+ 
+-Now we deploy the frontend separately from the backend - which also has some implications on the backend, since it only acts as the API now.
++```shell
++mvn package                                  # compiles, runs the tests and builds target/quarkus-app/
++mvn test                                     # only the tests (@QuarkusTest, REST Assured)
++java -jar target/quarkus-app/quarkus-run.jar # starts the API on http://localhost:8098
++```
+ 
++The API listens on port `8098` (`quarkus.http.port` in [application.properties](src/main/resources/application.properties)), which the Vue.js frontend's devServer proxy targets:
+ 
+-#### Combine CORS & Spring Security
++| Endpoint | Method | Answer |
++| --- | --- | --- |
++| `/api/hello` | any | the hello text |
++| `/api/user/{lastName}/{firstName}` | POST | `201` and the id of the stored user |
++| `/api/user/{id}` | GET | the user as JSON, `404` if there is none |
++| `/api/secured` | GET | the secured text, HTTP Basic user `sina` / `miller` |
++| `/actuator/health` | GET | `{"status":"UP"}`, the health check path of the load balancer |
++| `/actuator` | GET | links to the management endpoints |
+ 
+-Therefore we can remove the [SpaRedirectFilterConfiguration.java](https://github.com/jonashackt/spring-boot-vuejs/blob/master/backend/src/main/java/de/jonashackt/springbootvuejs/configuration/SpaRedirectFilterConfiguration.java) and need to add a `org.springframework.web.bind.annotation.CrossOrigin` Annotation with `@CrossOrigin` to our [BackendController.java](src/main/java/de/jonashackt/springbootvuejs/controller/BackendController.java):
++Users are stored in an in-memory H2 database through Hibernate ORM with Panache.
+ 
+-```java
+-import org.springframework.stereotype.Controller;
+-import org.springframework.web.bind.annotation.CrossOrigin;
+-import org.springframework.web.bind.annotation.RequestMapping;
+ 
+-@Controller
+-@RequestMapping("/api")
+-@CrossOrigin
+-public class BackendController {
+-    ...
+-}
+-```
++## Acting as API backend for Nuxt.js frontend
+ 
+-https://stackoverflow.com/a/37610988/4964553 states:
+-
+-> To make it work, you need to explicitly enable CORS support at Spring Security level as following, otherwise CORS enabled requests may be blocked by Spring Security before reaching Spring MVC.
+-
+-So we need to mind the Spring Security integration! Using the `@CrossOrigin` annotation, we can simply add `and().cors()` to our [WebSecurityConfiguration.java](src/main/java/de/jonashackt/springbootvuejs/configuration/WebSecurityConfiguration.java):
+-
+-```java
+-    http
+-            .sessionManagement().sessionCreationPolicy(SessionCreationPolicy.STATELESS) // No session will be created or used by spring security
+-        .and()
+-            .httpBasic()
+-        .and()
+-            .authorizeRequests()
+-                .antMatchers("/api/hello").permitAll()
+-                .antMatchers("/api/user/**").permitAll() // allow every URI, that begins with '/api/user/'
+-                .antMatchers("/api/secured").authenticated()
+-                //.anyRequest().authenticated() // protect all other requests
+-        .and()
+-            .cors() // We need to add CORS support to Spring Security (see https://stackoverflow.com/a/37610988/4964553)
+-        .and()
+-            .csrf().disable(); // disable cross site request forgery, as we don't use cookies - otherwise ALL PUT, POST, DELETE will get HTTP 403!
+-```
++We have a slightly different deployment than the single one in https://github.com/jonashackt/spring-boot-vuejs here, where we deployed everything (including the frontend) into one server.
++
++Now we deploy the frontend separately from the backend - which also has some implications on the backend, since it only acts as the API now.
++
++
++#### CORS, HTTP Basic and the response headers in one place
++
++All HTTP handling lives in [ApiRoutes.java](src/main/java/de/jonashackt/springbootvuejs/web/ApiRoutes.java), a Vert.x Web router served by Quarkus. Every request passes, in this order:
+ 
+-See https://stackoverflow.com/a/67583232/4964553 for a full explanation.
++1. the request firewall, which rejects encoded or doubled separators, semicolons, control characters and paths that are not normalised with `400`;
++2. the security response headers (no caching, `nosniff`, `X-Frame-Options: DENY`, `X-XSS-Protection: 0`);
++3. CORS: the API routes allow every origin (`*`), answer preflights for the methods each route declares (`GET`, `HEAD` and `POST` for `/api/hello`) with a max age of 30 minutes, and reject other cross-origin requests with `403 Invalid CORS request`;
++4. HTTP Basic authentication against the users of the Quarkus embedded properties realm (see `quarkus.security.users.embedded.*`): wrong credentials are rejected with `401` and the `Basic realm="Realm"` challenge on every path;
++5. the protection of `/api/secured`, for every method;
++6. routing, method handling (`OPTIONS`, `HEAD`, `405` with an `Allow` header), content negotiation and the error pages: a JSON document with `timestamp`, `status`, `error` and `path`, or an HTML page for browsers.
+ 
++No session is created: every request to `/api/secured` carries its credentials.
+ 
+ ## GitHub Actions: Build, create Container Image with Paketo.io & Publish to GitHub Container Registry
+ 
+-Our [build-publish.yml](.github/workflows/build-publish.yml) already builds our Java/Spring Boot app using JDK 16. It also uses Paketo.io / Cloud Native Buildpacks to create a Container image (incl. a Paketo cache image to speed up builds, see https://stackoverflow.com/a/66598693/4964553) and publish it to GitHub Container Registry:
++Our [build-publish.yml](.github/workflows/build-publish.yml) already builds our Java/Quarkus app using JDK 21. It also uses Paketo.io / Cloud Native Buildpacks to create a Container image (incl. a Paketo cache image to speed up builds, see https://stackoverflow.com/a/66598693/4964553) and publish it to GitHub Container Registry:
+ 
+ ```yaml
+ name: build-publish
+@@ -126,11 +120,12 @@ jobs:
+               --path . \
+               --env "BP_OCI_SOURCE=https://github.com/jonashackt/microservice-api-spring-boot" \
+               --env "BP_JVM_VERSION=21" \
++              --env "BP_MAVEN_BUILT_ARTIFACT=target/quarkus-app/" \
+               --cache-image ghcr.io/jonashackt/microservice-api-spring-boot-paketo-cache-image:latest \
+               --publish
+ ```
+ 
+-## Deploy Spring Boot App to AWS Fargate with Pulumi
++## Deploy the Quarkus App to AWS Fargate with Pulumi
+ 
+ Using Pulumi we can create our AWS resources using vendor neutral Infrastructure-as-Code. So let's create a Pulumi project using the Pulumi CLI:
+ 
+@@ -139,7 +134,7 @@ mkdir deployment && cd deployment
+ pulumi new aws-typescript
+ ```
+ 
+-Then inside our Pulumi program [index.ts](deployment/index.ts) we can use everything discovered in https://github.com/jonashackt/pulumi-typescript-aws-fargate to deploy our Spring Boot App, which is already packaged by Paketo.io and published at the GitHub Container Registry:
++Then inside our Pulumi program [index.ts](deployment/index.ts) we can use everything discovered in https://github.com/jonashackt/pulumi-typescript-aws-fargate to deploy our Quarkus App, which is already packaged by Paketo.io and published at the GitHub Container Registry:
+ 
+ ```yaml
+ import * as awsx from "@pulumi/awsx";
+@@ -172,7 +167,7 @@ Now running a `pulumi up --stack dev` should launch our ECS Cluster, Security Gr
+ 
+ ## Solving the Restarting-Loop-Problem in Fargate with TargetGroup HealthChecks
+ 
+-The setup is great, but AWS keeps restarting my Tasks aka Containers all the time - so the Spring Boot Apps don't really get available, they are terminated all the time!
++The setup is great, but AWS keeps restarting my Tasks aka Containers all the time - so the Quarkus Apps don't really get available, they are terminated all the time!
+ 
+ The problem is, we didn't define any healthchecks inside our Fargate Taskdefinitions. And the hello world examples like https://www.pulumi.com/docs/tutorials/aws/ecs-fargate/ also don't show us how to configure the correct health check urls.
+ 
+@@ -181,7 +176,7 @@ Even the documentation at https://www.pulumi.com/docs/reference/pkg/nodejs/pulum
+ We need to extend our Pulumi program slightly here because of the need to define the health check URL for our Fargate TaskDefinitions (see https://stackoverflow.com/questions/67405335/pulumi-aws-ecs-fargate-tasks-caught-in-restart-loop-how-to-configure-loadbala):
+ 
+ ```typescript
+-// Spring Boot Apps port
++// Quarkus App port
+ const port = 8098;
+ 
+ // Create a ApplicationLoadBalancer to listen for requests and route them to the container.
+@@ -189,13 +184,13 @@ const alb = new awsx.lb.ApplicationLoadBalancer("fargateAlb");
+ 
+ // Create TargetGroup & Listener manually (see https://www.pulumi.com/docs/reference/pkg/nodejs/pulumi/awsx/lb/)
+ // so that we can configure the TargetGroup HealthCheck as described in (https://www.pulumi.com/docs/guides/crosswalk/aws/elb/#manually-configuring-target-groups)
+-// otherwise our Spring Boot Containers will be restarted every time, since the TargetGroup HealthChecks Status always
++// otherwise our Quarkus Containers will be restarted every time, since the TargetGroup HealthChecks Status always
+ // goes to unhealthy
+ const albTargetGroup = alb.createTargetGroup("fargateAlbTargetGroup", {
+     port: port,
+     protocol: "HTTP",
+     healthCheck: {
+-        // Use the default spring-boot-actuator health endpoint
++        // Use the health endpoint the Quarkus app serves
+         path: "/actuator/health"
+     }
+ });
+@@ -257,7 +252,7 @@ Let's add a job `deploy-to-aws-fargate` to our GitHub Actions workflow [build-pu
+       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+       PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+-    # Create an GitHub environment for our Spring Boot Fargate Deployment
++    # Create an GitHub environment for our Quarkus Fargate Deployment
+     environment:
+       name: microservice-api-spring-boot-deployment
+       url: ${{ steps.pulumi-up.outputs.api_url }}
+@@ -285,7 +280,7 @@ Let's add a job `deploy-to-aws-fargate` to our GitHub Actions workflow [build-pu
+       - name: Install Pulumi CLI
+         uses: pulumi/action-install-pulumi-cli@v1.0.2
+ 
+-      - name: Deploy Spring Boot App Container image to AWS Fargate with Pulumi
++      - name: Deploy Quarkus App Container image to AWS Fargate with Pulumi
+         id: pulumi-up
+         run: |
+           pulumi stack select dev
+diff --git a/deployment/Pulumi.yaml b/deployment/Pulumi.yaml
+index 3c200fd25c351486948daedd2d2816cd2edfa41d..1807c28cbff2b21d87ac291d7b351bf06caad4dd 100644
+--- a/deployment/Pulumi.yaml
++++ b/deployment/Pulumi.yaml
+@@ -1,3 +1,3 @@
+ name: microservice-api-spring-boot
+ runtime: nodejs
+-description: Deploying a Spring Boot Backend to AWS Fargate
++description: Deploying a Quarkus Backend to AWS Fargate
+diff --git a/deployment/index.ts b/deployment/index.ts
+index 38f6d33f059bd40e27f3a5ab856efaae644c2ad6..ad43305549a49aa59789e7a0b8660d99877a442d 100644
+--- a/deployment/index.ts
++++ b/deployment/index.ts
+@@ -1,7 +1,7 @@
+ import * as awsx from "@pulumi/awsx";
+ import * as pulumi from "@pulumi/pulumi";
+ 
+-// Spring Boot Apps port
++// Quarkus App port
+ const port = 8098;
+ 
+ // Create a ApplicationLoadBalancer to listen for requests and route them to the container.
+@@ -9,13 +9,13 @@ const alb = new awsx.lb.ApplicationLoadBalancer("fargateAlb");
+ 
+ // Create TargetGroup & Listener manually (see https://www.pulumi.com/docs/reference/pkg/nodejs/pulumi/awsx/lb/)
+ // so that we can configure the TargetGroup HealthCheck as described in (https://www.pulumi.com/docs/guides/crosswalk/aws/elb/#manually-configuring-target-groups)
+-// otherwise our Spring Boot Containers will be restarted every time, since the TargetGroup HealthChecks Status always
++// otherwise our Quarkus Containers will be restarted every time, since the TargetGroup HealthChecks Status always
+ // goes to unhealthy
+ const albTargetGroup = alb.createTargetGroup("fargateAlbTargetGroup", {
+     port: port,
+     protocol: "HTTP",
+     healthCheck: {
+-        // Use the default spring-boot-actuator health endpoint
++        // Use the health endpoint the Quarkus app serves
+         path: "/actuator/health"
+     }
+ });
+diff --git a/pom.xml b/pom.xml
+index 6b80e546c20698dcfc8b76fa54257f595bd834ad..3b8ed1f591d3654ddf75a09e0f3ae8a92afc09ef 100644
+--- a/pom.xml
++++ b/pom.xml
+@@ -3,90 +3,118 @@
+ 	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+ 	<modelVersion>4.0.0</modelVersion>
+ 
++	<groupId>de.jonashackt</groupId>
+ 	<artifactId>microservice-api-spring-boot</artifactId>
++	<version>1.0.0-SNAPSHOT</version>
+ 	<packaging>jar</packaging>
+ 
+-	<parent>
+-		<groupId>org.springframework.boot</groupId>
+-		<artifactId>spring-boot-starter-parent</artifactId>
+-		<version>3.5.16</version>
+-		<relativePath/> <!-- lookup parent from repository -->
+-	</parent>
+-
+ 	<properties>
+-		<java.version>21</java.version>
+-
+-		<!-- backend dependencies -->
+-		<rest-assured.version>6.0.1</rest-assured.version>
++		<maven.compiler.release>21</maven.compiler.release>
++		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
++		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
++		<quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
++		<quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
++		<quarkus.platform.version>3.15.1</quarkus.platform.version>
++		<compiler-plugin.version>3.13.0</compiler-plugin.version>
++		<surefire-plugin.version>3.2.5</surefire-plugin.version>
+ 	</properties>
+ 
++	<dependencyManagement>
++		<dependencies>
++			<dependency>
++				<groupId>${quarkus.platform.group-id}</groupId>
++				<artifactId>${quarkus.platform.artifact-id}</artifactId>
++				<version>${quarkus.platform.version}</version>
++				<type>pom</type>
++				<scope>import</scope>
++			</dependency>
++		</dependencies>
++	</dependencyManagement>
++
+ 	<dependencies>
++		<!-- HTTP layer: Vert.x Web router served by Quarkus, JSON through Jackson -->
+ 		<dependency>
+-			<groupId>org.springframework.boot</groupId>
+-			<artifactId>spring-boot-starter-actuator</artifactId>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-vertx-http</artifactId>
+ 		</dependency>
+ 		<dependency>
+-			<groupId>org.springframework.boot</groupId>
+-			<artifactId>spring-boot-starter-web</artifactId>
+-		</dependency>
+-		<dependency>
+-			<groupId>org.springframework.boot</groupId>
+-			<artifactId>spring-boot-devtools</artifactId>
+-			<optional>true</optional>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-jackson</artifactId>
+ 		</dependency>
+ 
++		<!-- Persistence: Hibernate ORM with Panache repositories -->
+ 		<dependency>
+-			<groupId>org.springframework.boot</groupId>
+-			<artifactId>spring-boot-starter-data-jpa</artifactId>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-hibernate-orm-panache</artifactId>
+ 		</dependency>
+ 
+-		 <dependency>
+-            <groupId>jakarta.persistence</groupId>
+-            <artifactId>jakarta.persistence-api</artifactId>
+- 		</dependency>
+-
+ 		<!-- In-Memory database used for local development & testing -->
+ 		<dependency>
+-			<groupId>com.h2database</groupId>
+-			<artifactId>h2</artifactId>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-jdbc-h2</artifactId>
+ 		</dependency>
+ 
+-		<!-- Testing -->
++		<!-- Secure backend API: users of the embedded properties realm -->
+ 		<dependency>
+-			<groupId>org.springframework.boot</groupId>
+-			<artifactId>spring-boot-starter-test</artifactId>
+-			<scope>test</scope>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-elytron-security-properties-file</artifactId>
+ 		</dependency>
+ 
+ 		<dependency>
+-			<groupId>io.rest-assured</groupId>
+-			<artifactId>rest-assured</artifactId>
+-			<version>${rest-assured.version}</version>
+-			<scope>test</scope>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-arc</artifactId>
+ 		</dependency>
+ 
+-		<!-- Secure backend API -->
++		<!-- Testing -->
+ 		<dependency>
+-			<groupId>org.springframework.boot</groupId>
+-			<artifactId>spring-boot-starter-security</artifactId>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-junit5</artifactId>
++			<scope>test</scope>
+ 		</dependency>
+-
+ 		<dependency>
+-			<groupId>org.springframework.security</groupId>
+-			<artifactId>spring-security-test</artifactId>
++			<groupId>io.rest-assured</groupId>
++			<artifactId>rest-assured</artifactId>
+ 			<scope>test</scope>
+ 		</dependency>
+-
+ 	</dependencies>
+ 
+ 	<build>
+ 		<plugins>
+ 			<plugin>
+-				<groupId>org.springframework.boot</groupId>
+-				<artifactId>spring-boot-maven-plugin</artifactId>
++				<groupId>${quarkus.platform.group-id}</groupId>
++				<artifactId>quarkus-maven-plugin</artifactId>
++				<version>${quarkus.platform.version}</version>
++				<extensions>true</extensions>
++				<executions>
++					<execution>
++						<goals>
++							<goal>build</goal>
++							<goal>generate-code</goal>
++							<goal>generate-code-tests</goal>
++						</goals>
++					</execution>
++				</executions>
++			</plugin>
++			<plugin>
++				<artifactId>maven-compiler-plugin</artifactId>
++				<version>${compiler-plugin.version}</version>
++				<configuration>
++					<compilerArgs>
++						<arg>-parameters</arg>
++					</compilerArgs>
++				</configuration>
++			</plugin>
++			<plugin>
++				<artifactId>maven-surefire-plugin</artifactId>
++				<version>${surefire-plugin.version}</version>
++				<configuration>
++					<systemPropertyVariables>
++						<java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
++						<maven.home>${maven.home}</maven.home>
++					</systemPropertyVariables>
++				</configuration>
+ 			</plugin>
+ 		</plugins>
+ 	</build>
+ 
+-
+ </project>
+diff --git a/src/main/java/de/jonashackt/springbootvuejs/SpringBootVuejsApplication.java b/src/main/java/de/jonashackt/springbootvuejs/SpringBootVuejsApplication.java
+deleted file mode 100644
+index d49e2f370cf2dcbee9688b712bed4939439ac231..0000000000000000000000000000000000000000
+--- a/src/main/java/de/jonashackt/springbootvuejs/SpringBootVuejsApplication.java
++++ /dev/null
+@@ -1,13 +0,0 @@
+-package de.jonashackt.springbootvuejs;
+-
+-import org.springframework.boot.SpringApplication;
+-import org.springframework.boot.autoconfigure.SpringBootApplication;
+-
+-@SpringBootApplication
+-public class SpringBootVuejsApplication {
+-
+-	public static void main(String[] args) {
+-		SpringApplication.run(SpringBootVuejsApplication.class, args);
+-	}
+-
+-}
+diff --git a/src/main/java/de/jonashackt/springbootvuejs/configuration/WebSecurityConfiguration.java b/src/main/java/de/jonashackt/springbootvuejs/configuration/WebSecurityConfiguration.java
+deleted file mode 100644
+index bc5b9c19394f03a41cf04fc2f5d54c4eb8df07ac..0000000000000000000000000000000000000000
+--- a/src/main/java/de/jonashackt/springbootvuejs/configuration/WebSecurityConfiguration.java
++++ /dev/null
+@@ -1,42 +0,0 @@
+-package de.jonashackt.springbootvuejs.configuration;
+-
+-import org.springframework.context.annotation.Bean;
+-import org.springframework.context.annotation.Configuration;
+-import org.springframework.security.config.Customizer;
+-import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+-import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+-import org.springframework.security.config.http.SessionCreationPolicy;
+-import org.springframework.security.web.SecurityFilterChain;
+-
+-@Configuration
+-@EnableWebSecurity
+-public class WebSecurityConfiguration {
+-
+-    // see https://docs.spring.io/spring-security/reference/migration-7/configuration.html
+-    // see https://stackoverflow.com/a/76690450/4964553
+-
+-    @Bean
+-    protected SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+-
+-        http
+-            .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS)) // No session will be created or used by spring security
+-            .httpBasic(Customizer.withDefaults())
+-            .authorizeHttpRequests(authorize -> authorize
+-                .requestMatchers("/api/hello").permitAll()
+-                .requestMatchers("/api/user/**").permitAll() // allow every URI, that begins with '/api/user/'
+-                .requestMatchers("/api/secured").authenticated()
+-                .anyRequest().permitAll() // allow everything except /secured
+-                //.anyRequest().authenticated() // protect all other requests
+-            )
+-            .cors(Customizer.withDefaults()) // We need to add CORS support to Spring Security (see https://stackoverflow.com/a/67583232/4964553)
+-            .csrf(csrf -> csrf.disable());// disable cross site request forgery, as we don't use cookies - otherwise ALL PUT, POST, DELETE will get HTTP 403!
+-
+-        return http.build();
+-    }
+-
+-    //@Override
+-    //protected void configure(AuthenticationManagerBuilder auth) throws Exception {
+-    //    auth.inMemoryAuthentication()
+-    //            .withUser("foo").password("{noop}bar").roles("USER");
+-    //}
+-}
+diff --git a/src/main/java/de/jonashackt/springbootvuejs/controller/BackendController.java b/src/main/java/de/jonashackt/springbootvuejs/controller/BackendController.java
+index 9ec4a243b95bcc531b401e5776859ed072b8cc21..9f4d0fd726f8425c1e447fb31340d574c7e008d0 100644
+--- a/src/main/java/de/jonashackt/springbootvuejs/controller/BackendController.java
++++ b/src/main/java/de/jonashackt/springbootvuejs/controller/BackendController.java
+@@ -3,16 +3,16 @@ package de.jonashackt.springbootvuejs.controller;
+ import de.jonashackt.springbootvuejs.domain.User;
+ import de.jonashackt.springbootvuejs.exception.UserNotFoundException;
+ import de.jonashackt.springbootvuejs.repository.UserRepository;
++import jakarta.enterprise.context.ApplicationScoped;
++import jakarta.inject.Inject;
++import jakarta.transaction.Transactional;
+ import org.slf4j.Logger;
+ import org.slf4j.LoggerFactory;
+-import org.springframework.beans.factory.annotation.Autowired;
+-import org.springframework.http.HttpStatus;
+-import org.springframework.stereotype.Controller;
+-import org.springframework.web.bind.annotation.*;
+-
+-@Controller
+-@RequestMapping("/api")
+-@CrossOrigin()
++
++/**
++ * The API operations behind /api; {@link de.jonashackt.springbootvuejs.web.ApiRoutes} maps HTTP requests onto them.
++ */
++@ApplicationScoped
+ public class BackendController {
+ 
+     private static final Logger LOG = LoggerFactory.getLogger(BackendController.class);
+@@ -20,39 +20,34 @@ public class BackendController {
+     public static final String HELLO_TEXT = "Hello from Spring Boot Backend!";
+     public static final String SECURED_TEXT = "Hello from the secured resource!";
+ 
+-    @Autowired
+-    private UserRepository userRepository;
++    @Inject
++    UserRepository userRepository;
+ 
+-    @ResponseBody
+-    @RequestMapping(path = "/hello")
+     public String sayHello() {
+         LOG.info("GET called on /hello resource");
+         return HELLO_TEXT;
+     }
+ 
+-    @ResponseBody
+-    @RequestMapping(path = "/user/{lastName}/{firstName}", method = RequestMethod.POST)
+-    @ResponseStatus(HttpStatus.CREATED)
+-    public long addNewUser (@PathVariable("lastName") String lastName, @PathVariable("firstName") String firstName) {
+-        User savedUser = userRepository.save(new User(firstName, lastName));
++    @Transactional
++    public long addNewUser(String lastName, String firstName) {
++        User savedUser = new User(firstName, lastName);
++        userRepository.persistAndFlush(savedUser);
+ 
+         LOG.info(savedUser + " successfully saved into DB");
+ 
+         return savedUser.getId();
+     }
+ 
+-    @ResponseBody
+-    @GetMapping(path = "/user/{id}")
+-    public User getUserById(@PathVariable("id") long id) {
+-
+-        return userRepository.findById(id).map(user -> {
+-            LOG.info("Reading user with id " + id + " from database.");
+-            return user;
+-        }).orElseThrow(() -> new UserNotFoundException("The user with the id " + id + " couldn't be found in the database."));
++    @Transactional
++    public User getUserById(long id) {
++        User user = userRepository.findById(id);
++        if (user == null) {
++            throw new UserNotFoundException("The user with the id " + id + " couldn't be found in the database.");
++        }
++        LOG.info("Reading user with id " + id + " from database.");
++        return user;
+     }
+ 
+-    @ResponseBody
+-    @RequestMapping(path="/secured", method = RequestMethod.GET)
+     public String getSecured() {
+         LOG.info("GET successfully called on /secured resource");
+         return SECURED_TEXT;
+diff --git a/src/main/java/de/jonashackt/springbootvuejs/exception/UserNotFoundException.java b/src/main/java/de/jonashackt/springbootvuejs/exception/UserNotFoundException.java
+index 25b27af27b9661f90d7297c5d0d16217d5b6e2bd..9724c39efd62147fb893b845901291f37e385cfd 100644
+--- a/src/main/java/de/jonashackt/springbootvuejs/exception/UserNotFoundException.java
++++ b/src/main/java/de/jonashackt/springbootvuejs/exception/UserNotFoundException.java
+@@ -1,9 +1,5 @@
+ package de.jonashackt.springbootvuejs.exception;
+ 
+-import org.springframework.http.HttpStatus;
+-import org.springframework.web.bind.annotation.ResponseStatus;
+-
+-@ResponseStatus(HttpStatus.NOT_FOUND)
+ public class UserNotFoundException extends RuntimeException {
+     public UserNotFoundException() {
+         super();
+diff --git a/src/main/java/de/jonashackt/springbootvuejs/repository/UserRepository.java b/src/main/java/de/jonashackt/springbootvuejs/repository/UserRepository.java
+index 9f526465cb9c4ba994efff11958cdf4e20a34ab6..12000ad4771379aaeef4a256011ba177e0517797 100644
+--- a/src/main/java/de/jonashackt/springbootvuejs/repository/UserRepository.java
++++ b/src/main/java/de/jonashackt/springbootvuejs/repository/UserRepository.java
+@@ -2,15 +2,20 @@ package de.jonashackt.springbootvuejs.repository;
+ 
+ 
+ import de.jonashackt.springbootvuejs.domain.User;
+-import org.springframework.data.repository.CrudRepository;
+-import org.springframework.data.repository.query.Param;
++import io.quarkus.hibernate.orm.panache.PanacheRepository;
++import jakarta.enterprise.context.ApplicationScoped;
+ 
+ import java.util.List;
+ 
+-public interface UserRepository extends CrudRepository<User, Long> {
++@ApplicationScoped
++public class UserRepository implements PanacheRepository<User> {
+ 
+-    List<User> findByLastName(@Param("lastname") String lastname);
++    public List<User> findByLastName(String lastName) {
++        return list("lastName", lastName);
++    }
+ 
+-    List<User> findByFirstName(@Param("firstname") String firstname);
++    public List<User> findByFirstName(String firstName) {
++        return list("firstName", firstName);
++    }
+ 
+ }
+diff --git a/src/main/java/de/jonashackt/springbootvuejs/web/ApiRoutes.java b/src/main/java/de/jonashackt/springbootvuejs/web/ApiRoutes.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..cae716abb604812bea7efea62d6c8a18c21fa274
+--- /dev/null
++++ b/src/main/java/de/jonashackt/springbootvuejs/web/ApiRoutes.java
+@@ -0,0 +1,409 @@
++package de.jonashackt.springbootvuejs.web;
++
++import com.fasterxml.jackson.core.JsonProcessingException;
++import com.fasterxml.jackson.databind.ObjectMapper;
++import de.jonashackt.springbootvuejs.controller.BackendController;
++import de.jonashackt.springbootvuejs.exception.UserNotFoundException;
++import io.quarkus.security.identity.IdentityProviderManager;
++import io.vertx.core.buffer.Buffer;
++import io.vertx.core.http.HttpServerRequest;
++import io.vertx.core.http.HttpServerResponse;
++import io.vertx.ext.web.Router;
++import io.vertx.ext.web.RoutingContext;
++import jakarta.enterprise.context.ApplicationScoped;
++import jakarta.enterprise.event.Observes;
++import jakarta.inject.Inject;
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++
++import java.io.ByteArrayOutputStream;
++import java.net.URI;
++import java.nio.charset.StandardCharsets;
++import java.util.LinkedHashMap;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Map;
++import java.util.Optional;
++import java.util.Set;
++
++/**
++ * The HTTP surface of the service. Every request passes, in this order: the request firewall, the security response
++ * headers, CORS, HTTP Basic authentication, the protection of /api/secured, and finally routing to the API operations
++ * and the management endpoints, with method handling, content negotiation and error pages.
++ */
++@ApplicationScoped
++public class ApiRoutes {
++
++    private static final Logger LOG = LoggerFactory.getLogger(ApiRoutes.class);
++
++    static final String SECURED_PATH = "/api/secured";
++    static final String BASIC_CHALLENGE = "Basic realm=\"Realm\"";
++    private static final List<String> ALL_METHODS = List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
++    private static final List<String> LOGOUT_METHODS = List.of("GET", "POST", "PUT", "DELETE");
++    private static final List<String> CORS_DEFAULT_METHODS = List.of("GET", "HEAD", "POST");
++    private static final List<MediaTypes.MediaType> ACTUATOR_BODY = List.of(
++            MediaTypes.parse("application/vnd.spring-boot.actuator.v3+json"),
++            MediaTypes.parse("application/vnd.spring-boot.actuator.v2+json"),
++            MediaTypes.JSON);
++
++    @Inject
++    BackendController controller;
++
++    @Inject
++    IdentityProviderManager identities;
++
++    @Inject
++    ObjectMapper mapper;
++
++    /** The API endpoints, the methods each declares (null: every method) and whether it takes part in CORS. */
++    enum Endpoint {
++        HELLO(null, true), CREATE_USER(List.of("POST"), true), READ_USER(List.of("GET"), true),
++        SECURED(List.of("GET"), true), ACTUATOR(List.of("GET"), false), HEALTH(List.of("GET"), false),
++        HEALTH_COMPONENT(List.of("GET"), false);
++
++        final List<String> methods;
++        final boolean cors;
++
++        Endpoint(List<String> methods, boolean cors) {
++            this.methods = methods;
++            this.cors = cors;
++        }
++
++        boolean handles(String method) {
++            return methods == null || methods.contains(method) || (method.equals("HEAD") && methods.contains("GET"));
++        }
++
++        List<String> corsMethods() {
++            return methods == null ? CORS_DEFAULT_METHODS : methods;
++        }
++    }
++
++    record Match(Endpoint endpoint, List<String> variables) {
++    }
++
++    void register(@Observes Router router) {
++        router.route().order(Integer.MIN_VALUE + 1).blockingHandler(this::handle, false);
++    }
++
++    void handle(RoutingContext rc) {
++        HttpServerRequest request = rc.request();
++        HttpServerResponse response = rc.response();
++        String uri = request.uri();
++        int query = uri.indexOf('?');
++        String rawPath = query < 0 ? uri : uri.substring(0, query);
++        String method = request.method().name();
++
++        if (RequestFirewall.rejects(rawPath) || (query >= 0 && RequestFirewall.rejectsQuery(uri.substring(query + 1)))
++                || controlHeaders(request)) {
++            response.setStatusCode(400).end();
++            return;
++        }
++        Exchange exchange = new Exchange(request, response, rawPath);
++        exchange.securityHeaders();
++
++        String path;
++        try {
++            path = decode(rawPath);
++        } catch (IllegalArgumentException e) {
++            exchange.error(400);
++            return;
++        }
++        Match match = match(path);
++
++        String origin = request.getHeader("Origin");
++        boolean crossOrigin = origin != null && !sameOrigin(origin, request.getHeader("Host"));
++        String requestedMethod = request.getHeader("Access-Control-Request-Method");
++        if (crossOrigin && method.equals("OPTIONS") && requestedMethod != null) {
++            preflight(exchange, match, requestedMethod);
++            return;
++        }
++        if (crossOrigin && !method.equals("OPTIONS") && match != null && match.endpoint().cors
++                && match.endpoint().handles(method)) {
++            if (!match.endpoint().corsMethods().contains(method)) {
++                exchange.invalidCors();
++                return;
++            }
++            response.putHeader("Access-Control-Allow-Origin", "*");
++        }
++
++        if (path.equals("/logout") && LOGOUT_METHODS.contains(method)) {
++            exchange.logout();
++            return;
++        }
++
++        BasicCredentials.Result credentials = BasicCredentials.check(request.getHeader("Authorization"), identities);
++        if (credentials == BasicCredentials.Result.FAILED
++                || (path.equals(SECURED_PATH) && credentials != BasicCredentials.Result.AUTHENTICATED)) {
++            response.putHeader("WWW-Authenticate", BASIC_CHALLENGE);
++            exchange.error(401);
++            return;
++        }
++
++        try {
++            dispatch(exchange, match, method);
++        } catch (RuntimeException e) {
++            LOG.error("Request " + method + " " + rawPath + " failed", e);
++            exchange.error(500);
++        }
++    }
++
++    private static boolean controlHeaders(HttpServerRequest request) {
++        for (String name : RequestFirewall.CHECKED_HEADERS) {
++            for (String value : request.headers().getAll(name)) {
++                if (RequestFirewall.controlCharacter(value)) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    private void preflight(Exchange exchange, Match match, String requestedMethod) {
++        if (match == null || !match.endpoint().cors || !match.endpoint().handles(requestedMethod)
++                || !match.endpoint().corsMethods().contains(requestedMethod)) {
++            exchange.invalidCors();
++            return;
++        }
++        HttpServerResponse response = exchange.response;
++        response.putHeader("Access-Control-Allow-Origin", "*");
++        response.putHeader("Access-Control-Allow-Methods", String.join(",", match.endpoint().corsMethods()));
++        String requestedHeaders = exchange.request.getHeader("Access-Control-Request-Headers");
++        if (requestedHeaders != null && !requestedHeaders.isBlank()) {
++            response.putHeader("Access-Control-Allow-Headers", requestedHeaders);
++        }
++        response.putHeader("Access-Control-Max-Age", "1800");
++        response.setStatusCode(200).end();
++    }
++
++    private void dispatch(Exchange exchange, Match match, String method) {
++        if (match == null) {
++            exchange.error(404);
++            return;
++        }
++        Endpoint endpoint = match.endpoint();
++        if (method.equals("OPTIONS")) {
++            Set<String> allow = new LinkedHashSet<>();
++            if (endpoint.methods == null) {
++                allow.addAll(ALL_METHODS);
++            } else {
++                allow.addAll(endpoint.methods);
++                if (endpoint.methods.contains("GET")) {
++                    allow.add("HEAD");
++                }
++                allow.add("OPTIONS");
++            }
++            exchange.response.putHeader("Allow", String.join(",", allow));
++            exchange.response.setStatusCode(200).end();
++            return;
++        }
++        if (!endpoint.handles(method)) {
++            exchange.response.putHeader("Allow", String.join(",", endpoint.methods));
++            exchange.error(405);
++            return;
++        }
++        switch (endpoint) {
++            case HELLO -> exchange.text(200, controller.sayHello());
++            case SECURED -> exchange.text(200, controller.getSecured());
++            case CREATE_USER -> {
++                long id = controller.addNewUser(match.variables().get(0), match.variables().get(1));
++                exchange.json(201, Long.toString(id), MediaTypes.JSON_BODY);
++            }
++            case READ_USER -> {
++                Optional<Long> id = UserIds.parse(match.variables().get(0));
++                if (id.isEmpty()) {
++                    exchange.error(400);
++                    return;
++                }
++                try {
++                    exchange.json(200, write(controller.getUserById(id.get())), MediaTypes.JSON_BODY);
++                } catch (UserNotFoundException e) {
++                    exchange.error(404);
++                }
++            }
++            case ACTUATOR -> exchange.json(200, write(links(exchange.request.getHeader("Host"))), ACTUATOR_BODY);
++            case HEALTH -> exchange.json(200, write(Map.of("status", "UP")), ACTUATOR_BODY);
++            case HEALTH_COMPONENT -> exchange.error(404);
++        }
++    }
++
++    static Match match(String path) {
++        switch (path) {
++            case "/api/hello":
++                return new Match(Endpoint.HELLO, List.of());
++            case SECURED_PATH:
++                return new Match(Endpoint.SECURED, List.of());
++            case "/actuator":
++                return new Match(Endpoint.ACTUATOR, List.of());
++            case "/actuator/health":
++                return new Match(Endpoint.HEALTH, List.of());
++            default:
++                break;
++        }
++        if (path.startsWith("/actuator/health/")) {
++            return new Match(Endpoint.HEALTH_COMPONENT, List.of());
++        }
++        String[] segments = path.split("/", -1);
++        if (segments.length >= 4 && segments[0].isEmpty() && segments[1].equals("api") && segments[2].equals("user")) {
++            if (segments.length == 4 && !segments[3].isEmpty()) {
++                return new Match(Endpoint.READ_USER, List.of(segments[3]));
++            }
++            if (segments.length == 5 && !segments[3].isEmpty() && !segments[4].isEmpty()) {
++                return new Match(Endpoint.CREATE_USER, List.of(segments[3], segments[4]));
++            }
++        }
++        return null;
++    }
++
++    private static Map<String, Object> links(String host) {
++        String base = "http://" + host + "/actuator";
++        Map<String, Object> links = new LinkedHashMap<>();
++        links.put("self", link(base, false));
++        links.put("health", link(base + "/health", false));
++        links.put("health-path", link(base + "/health/{*path}", true));
++        return Map.of("_links", links);
++    }
++
++    private static Map<String, Object> link(String href, boolean templated) {
++        Map<String, Object> link = new LinkedHashMap<>();
++        link.put("href", href);
++        link.put("templated", templated);
++        return link;
++    }
++
++    private String write(Object value) {
++        try {
++            return mapper.writeValueAsString(value);
++        } catch (JsonProcessingException e) {
++            throw new IllegalStateException("response body cannot be written", e);
++        }
++    }
++
++    static boolean sameOrigin(String origin, String host) {
++        if (host == null) {
++            return false;
++        }
++        try {
++            URI parsed = new URI(origin);
++            if (!"http".equalsIgnoreCase(parsed.getScheme()) || parsed.getHost() == null) {
++                return false;
++            }
++            int originPort = parsed.getPort() == -1 ? 80 : parsed.getPort();
++            URI target = new URI("http://" + host);
++            int targetPort = target.getPort() == -1 ? 80 : target.getPort();
++            return parsed.getHost().equalsIgnoreCase(target.getHost()) && originPort == targetPort;
++        } catch (java.net.URISyntaxException e) {
++            return false;
++        }
++    }
++
++    static String decode(String rawPath) {
++        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
++        for (int i = 0; i < rawPath.length(); i++) {
++            char ch = rawPath.charAt(i);
++            if (ch == '%') {
++                if (i + 2 >= rawPath.length()) {
++                    throw new IllegalArgumentException("incomplete escape in " + rawPath);
++                }
++                bytes.write(Integer.parseInt(rawPath.substring(i + 1, i + 3), 16));
++                i += 2;
++            } else {
++                bytes.write(ch);
++            }
++        }
++        return bytes.toString(StandardCharsets.UTF_8);
++    }
++
++    /** One request and its response, with the helpers that write the API's bodies. */
++    private final class Exchange {
++        final HttpServerRequest request;
++        final HttpServerResponse response;
++        final String rawPath;
++
++        Exchange(HttpServerRequest request, HttpServerResponse response, String rawPath) {
++            this.request = request;
++            this.response = response;
++            this.rawPath = rawPath;
++        }
++
++        void securityHeaders() {
++            response.headers()
++                    .add("Vary", "Origin")
++                    .add("Vary", "Access-Control-Request-Method")
++                    .add("Vary", "Access-Control-Request-Headers")
++                    .add("X-Content-Type-Options", "nosniff")
++                    .add("X-XSS-Protection", "0")
++                    .add("Cache-Control", "no-cache, no-store, max-age=0, must-revalidate")
++                    .add("Pragma", "no-cache")
++                    .add("Expires", "0")
++                    .add("X-Frame-Options", "DENY");
++        }
++
++        /** The logout filter: 204 for REST clients, a redirect to the login page for everything else. */
++        void logout() {
++            if (LogoutClients.restClient(request.getHeader("X-Requested-With"), request.headers().getAll("Accept"))) {
++                response.setStatusCode(204).end();
++                return;
++            }
++            String host = request.getHeader("Host");
++            response.setStatusCode(302).putHeader("Location", "http://" + host + "/login?logout").end();
++        }
++
++        void invalidCors() {
++            response.setStatusCode(403).end("Invalid CORS request");
++        }
++
++        void text(int status, String body) {
++            Optional<MediaTypes.MediaType> type = negotiate(MediaTypes.TEXT_BODY);
++            if (type.isEmpty()) {
++                return;
++            }
++            java.nio.charset.Charset charset = MediaTypes.charsetOf(type.get());
++            String contentType = charset != null || MediaTypes.isJson(type.get()) ? type.get().toString()
++                    : type.get() + ";charset=UTF-8";
++            response.putHeader("Content-Type", contentType).setStatusCode(status)
++                    .end(Buffer.buffer(body.getBytes(charset == null ? StandardCharsets.UTF_8 : charset)));
++        }
++
++        void json(int status, String body, List<MediaTypes.MediaType> producible) {
++            Optional<MediaTypes.MediaType> type = negotiate(producible);
++            if (type.isEmpty()) {
++                return;
++            }
++            java.nio.charset.Charset charset = MediaTypes.charsetOf(type.get());
++            if (!MediaTypes.jsonCharset(charset)) {
++                error(producible == ACTUATOR_BODY ? 500 : 406);
++                return;
++            }
++            response.putHeader("Content-Type", type.get().toString()).setStatusCode(status)
++                    .end(Buffer.buffer(body.getBytes(charset == null ? StandardCharsets.UTF_8 : charset)));
++        }
++
++        /** The negotiated Content-Type; answers 406 itself when there is none. */
++        private Optional<MediaTypes.MediaType> negotiate(List<MediaTypes.MediaType> producible) {
++            Optional<MediaTypes.MediaType> type;
++            try {
++                type = MediaTypes.select(MediaTypes.accepted(request.getHeader("Accept")), producible);
++            } catch (MediaTypes.InvalidMediaType e) {
++                type = Optional.empty();
++            }
++            if (type.isEmpty()) {
++                error(406);
++            }
++            return type;
++        }
++
++        void error(int status) {
++            response.setStatusCode(status);
++            ErrorResponses.Body body = ErrorResponses.render(mapper, status, rawPath, request.getHeader("Accept"));
++            if (body == null) {
++                response.end();
++                return;
++            }
++            if (body.contentType().startsWith("text/html")) {
++                response.putHeader("Content-Language", "en-US");
++            }
++            response.putHeader("Content-Type", body.contentType())
++                    .end(Buffer.buffer(body.text().getBytes(body.charset())));
++        }
++    }
++}
+diff --git a/src/main/java/de/jonashackt/springbootvuejs/web/BasicCredentials.java b/src/main/java/de/jonashackt/springbootvuejs/web/BasicCredentials.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..924844702d47402495a1adf7d302e10b6964b121
+--- /dev/null
++++ b/src/main/java/de/jonashackt/springbootvuejs/web/BasicCredentials.java
+@@ -0,0 +1,53 @@
++package de.jonashackt.springbootvuejs.web;
++
++import io.quarkus.security.AuthenticationFailedException;
++import io.quarkus.security.credential.PasswordCredential;
++import io.quarkus.security.identity.IdentityProviderManager;
++import io.quarkus.security.identity.request.UsernamePasswordAuthenticationRequest;
++
++import java.nio.charset.StandardCharsets;
++import java.util.Base64;
++
++/**
++ * HTTP Basic credentials of a request, checked against the users Quarkus security knows. Other Authorization schemes
++ * are ignored; a Basic header that cannot be decoded or names wrong credentials fails.
++ */
++final class BasicCredentials {
++
++    enum Result { NONE, AUTHENTICATED, FAILED }
++
++    private BasicCredentials() {
++    }
++
++    static Result check(String header, IdentityProviderManager identities) {
++        if (header == null) {
++            return Result.NONE;
++        }
++        String value = header.trim();
++        if (!value.regionMatches(true, 0, "Basic", 0, 5)) {
++            return Result.NONE;
++        }
++        if (value.equalsIgnoreCase("Basic")) {
++            return Result.FAILED;
++        }
++        String token;
++        try {
++            byte[] decoded = Base64.getDecoder().decode(value.substring(6).getBytes(StandardCharsets.UTF_8));
++            token = new String(decoded, StandardCharsets.UTF_8);
++        } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
++            return Result.FAILED;
++        }
++        int colon = token.indexOf(':');
++        if (colon < 0) {
++            return Result.FAILED;
++        }
++        UsernamePasswordAuthenticationRequest request = new UsernamePasswordAuthenticationRequest(
++                token.substring(0, colon).toLowerCase(), new PasswordCredential(token.substring(colon + 1).toCharArray()));
++        try {
++            identities.authenticateBlocking(request);
++            return Result.AUTHENTICATED;
++        } catch (AuthenticationFailedException e) {
++            return Result.FAILED;
++        }
++    }
++}
+diff --git a/src/main/java/de/jonashackt/springbootvuejs/web/ErrorResponses.java b/src/main/java/de/jonashackt/springbootvuejs/web/ErrorResponses.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..51f4f0bba994293508700ea6a8d20a52b3d61f87
+--- /dev/null
++++ b/src/main/java/de/jonashackt/springbootvuejs/web/ErrorResponses.java
+@@ -0,0 +1,64 @@
++package de.jonashackt.springbootvuejs.web;
++
++import com.fasterxml.jackson.core.JsonProcessingException;
++import com.fasterxml.jackson.databind.ObjectMapper;
++
++import java.time.OffsetDateTime;
++import java.time.ZoneId;
++import java.time.format.DateTimeFormatter;
++import java.util.Date;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++
++/**
++ * Error bodies of the API: a JSON document (timestamp, status, error, path) or, for clients asking for HTML, the
++ * fallback error page. The exception message is never part of either.
++ */
++final class ErrorResponses {
++
++    private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSxxx");
++
++    private ErrorResponses() {
++    }
++
++    record Body(String contentType, String text, java.nio.charset.Charset charset) {
++    }
++
++    /** The body for an error answer with {@code status}, or null when the Accept header allows neither form. */
++    static Body render(ObjectMapper mapper, int status, String path, String acceptHeader) {
++        List<MediaTypes.MediaType> accepted;
++        try {
++            accepted = MediaTypes.accepted(acceptHeader);
++        } catch (MediaTypes.InvalidMediaType e) {
++            return null;
++        }
++        String reason = HttpStatusText.reason(status);
++        if (MediaTypes.wantsHtml(accepted)) {
++            return new Body("text/html;charset=UTF-8", "<html><body><h1>Whitelabel Error Page</h1>"
++                    + "<p>This application has no explicit mapping for /error, so you are seeing this as a fallback.</p>"
++                    + "<div id='created'>" + new Date() + "</div>"
++                    + "<div>There was an unexpected error (type=" + reason + ", status=" + status + ").</div>"
++                    + "</body></html>", java.nio.charset.StandardCharsets.UTF_8);
++        }
++        java.util.Optional<MediaTypes.MediaType> selected = MediaTypes.select(accepted, MediaTypes.JSON_BODY);
++        if (selected.isEmpty() || !MediaTypes.jsonCharset(MediaTypes.charsetOf(selected.get()))) {
++            return null;
++        }
++        String jsonType = selected.get().toString();
++        java.nio.charset.Charset jsonCharset = MediaTypes.charsetOf(selected.get());
++        if (jsonCharset == null) {
++            jsonCharset = java.nio.charset.StandardCharsets.UTF_8;
++        }
++        Map<String, Object> document = new LinkedHashMap<>();
++        document.put("timestamp", OffsetDateTime.now(ZoneId.systemDefault()).format(TIMESTAMP));
++        document.put("status", status);
++        document.put("error", reason);
++        document.put("path", path);
++        try {
++            return new Body(jsonType, mapper.writeValueAsString(document), jsonCharset);
++        } catch (JsonProcessingException e) {
++            throw new IllegalStateException("error document cannot be written", e);
++        }
++    }
++}
+diff --git a/src/main/java/de/jonashackt/springbootvuejs/web/HttpStatusText.java b/src/main/java/de/jonashackt/springbootvuejs/web/HttpStatusText.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae50f650b18dd4d10a45525125d4940ccbe4a860
+--- /dev/null
++++ b/src/main/java/de/jonashackt/springbootvuejs/web/HttpStatusText.java
+@@ -0,0 +1,23 @@
++package de.jonashackt.springbootvuejs.web;
++
++/** Reason phrases of the status codes the API answers with. */
++final class HttpStatusText {
++
++    private HttpStatusText() {
++    }
++
++    static String reason(int status) {
++        return switch (status) {
++            case 200 -> "OK";
++            case 201 -> "Created";
++            case 400 -> "Bad Request";
++            case 401 -> "Unauthorized";
++            case 403 -> "Forbidden";
++            case 404 -> "Not Found";
++            case 405 -> "Method Not Allowed";
++            case 406 -> "Not Acceptable";
++            case 500 -> "Internal Server Error";
++            default -> "Http Status " + status;
++        };
++    }
++}
+diff --git a/src/main/java/de/jonashackt/springbootvuejs/web/LogoutClients.java b/src/main/java/de/jonashackt/springbootvuejs/web/LogoutClients.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..549bde98102cb233f5b712d7410e1f1950add467
+--- /dev/null
++++ b/src/main/java/de/jonashackt/springbootvuejs/web/LogoutClients.java
+@@ -0,0 +1,49 @@
++package de.jonashackt.springbootvuejs.web;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * Decides which clients get a bare 204 from the logout filter instead of a redirect to the login page: Ajax calls,
++ * clients that ask for no particular type, and clients that ask for a REST media type but not for HTML.
++ */
++final class LogoutClients {
++
++    private static final List<MediaTypes.MediaType> REST_TYPES = List.of(
++            MediaTypes.parse("application/atom+xml"), MediaTypes.parse("application/x-www-form-urlencoded"),
++            MediaTypes.parse("application/json"), MediaTypes.parse("application/octet-stream"),
++            MediaTypes.parse("application/xml"), MediaTypes.parse("multipart/form-data"), MediaTypes.parse("text/xml"));
++
++    private LogoutClients() {
++    }
++
++    static boolean restClient(String requestedWith, List<String> accept) {
++        if ("XMLHttpRequest".equals(requestedWith)) {
++            return true;
++        }
++        List<MediaTypes.MediaType> types = new ArrayList<>();
++        try {
++            for (String header : accept) {
++                for (String token : header.split(",")) {
++                    if (!token.isBlank()) {
++                        types.add(MediaTypes.parse(token));
++                    }
++                }
++            }
++        } catch (MediaTypes.InvalidMediaType e) {
++            return false;
++        }
++        if (types.isEmpty()) {
++            return true;
++        }
++        boolean onlyAny = types.stream().allMatch(t -> t.wildcardType());
++        if (onlyAny && types.stream().anyMatch(t -> t.params().isEmpty())) {
++            return true;
++        }
++        if (types.stream().anyMatch(t -> t.compatibleWith(MediaTypes.TEXT_HTML))) {
++            return false;
++        }
++        return types.stream().filter(t -> !t.wildcardType())
++                .anyMatch(t -> REST_TYPES.stream().anyMatch(t::compatibleWith));
++    }
++}
+diff --git a/src/main/java/de/jonashackt/springbootvuejs/web/MediaTypes.java b/src/main/java/de/jonashackt/springbootvuejs/web/MediaTypes.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..5db19f80ea850601b4c792ecc30f1c694d338c2a
+--- /dev/null
++++ b/src/main/java/de/jonashackt/springbootvuejs/web/MediaTypes.java
+@@ -0,0 +1,289 @@
++package de.jonashackt.springbootvuejs.web;
++
++import java.nio.charset.Charset;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Optional;
++
++/**
++ * Media types as the API negotiates them: Accept parsing, compatibility, specificity and the choice of the response
++ * Content-Type for a set of producible types.
++ */
++public final class MediaTypes {
++
++    public static final MediaType ALL = new MediaType("*", "*", Map.of());
++    public static final MediaType TEXT_PLAIN = new MediaType("text", "plain", Map.of());
++    public static final MediaType TEXT_HTML = new MediaType("text", "html", Map.of());
++    public static final MediaType JSON = new MediaType("application", "json", Map.of());
++    public static final MediaType PLUS_JSON = new MediaType("application", "*+json", Map.of());
++
++    /** Producible types of a text body: anything a client asks for, written as text. */
++    public static final List<MediaType> TEXT_BODY = List.of(TEXT_PLAIN, ALL, JSON, PLUS_JSON);
++    /** Producible types of a JSON body. */
++    public static final List<MediaType> JSON_BODY = List.of(JSON, PLUS_JSON);
++
++    private static final String SEPARATORS = "()<>@,;:\\\"/[]?={} \t";
++
++    private MediaTypes() {
++    }
++
++    public record MediaType(String type, String subtype, Map<String, String> params) {
++
++        public boolean wildcardType() {
++            return type.equals("*");
++        }
++
++        public boolean wildcardSubtype() {
++            return subtype.equals("*") || subtype.startsWith("*+");
++        }
++
++        boolean concrete() {
++            return !wildcardType() && !wildcardSubtype();
++        }
++
++        double quality() {
++            String q = params.get("q");
++            return q == null ? 1.0 : Double.parseDouble(q);
++        }
++
++        String suffix() {
++            int plus = subtype.lastIndexOf('+');
++            return plus < 0 ? null : subtype.substring(plus + 1);
++        }
++
++        public boolean compatibleWith(MediaType other) {
++            if (wildcardType() || other.wildcardType()) {
++                return true;
++            }
++            if (!type.equals(other.type)) {
++                return false;
++            }
++            if (subtype.equals(other.subtype)) {
++                return true;
++            }
++            if (subtype.equals("*") || other.subtype.equals("*")) {
++                return true;
++            }
++            if (wildcardSubtype() && suffix() != null) {
++                return suffix().equals(other.subtype) || suffix().equals(other.suffix());
++            }
++            if (other.wildcardSubtype() && other.suffix() != null) {
++                return other.suffix().equals(subtype) || other.suffix().equals(suffix());
++            }
++            return false;
++        }
++
++        boolean lessSpecificThan(MediaType other) {
++            if (wildcardType() != other.wildcardType()) {
++                return wildcardType();
++            }
++            if (wildcardSubtype() != other.wildcardSubtype()) {
++                return wildcardSubtype();
++            }
++            return params.size() < other.params.size();
++        }
++
++        MediaType withoutQuality() {
++            Map<String, String> copy = new LinkedHashMap<>(params);
++            copy.remove("q");
++            return new MediaType(type, subtype, copy);
++        }
++
++        MediaType withQualityOf(MediaType other) {
++            Map<String, String> copy = new LinkedHashMap<>(params);
++            copy.remove("q");
++            if (other.params.containsKey("q")) {
++                copy.put("q", other.params.get("q"));
++            }
++            return new MediaType(type, subtype, copy);
++        }
++
++        @Override
++        public String toString() {
++            StringBuilder out = new StringBuilder(type).append('/').append(subtype);
++            params.forEach((key, value) -> out.append(';').append(key).append('=').append(value));
++            return out.toString();
++        }
++    }
++
++    /** Thrown for an Accept header that does not parse. */
++    public static final class InvalidMediaType extends RuntimeException {
++        InvalidMediaType(String value) {
++            super("Invalid media type \"" + value + "\"");
++        }
++    }
++
++    /** The requested types, most preferred first; an absent or blank header means any type. */
++    public static List<MediaType> accepted(String header) {
++        if (header == null || header.isBlank()) {
++            return List.of(ALL);
++        }
++        List<MediaType> types = new ArrayList<>();
++        for (String token : split(header, ',')) {
++            if (!token.isBlank()) {
++                types.add(parse(token));
++            }
++        }
++        types.sort(SPECIFICITY);
++        return types;
++    }
++
++    static MediaType parse(String value) {
++        String full = value.trim();
++        List<String> parts = split(full, ';');
++        String base = parts.get(0).trim();
++        if (base.equals("*")) {
++            base = "*/*";
++        }
++        int slash = base.indexOf('/');
++        if (slash <= 0 || slash == base.length() - 1) {
++            throw new InvalidMediaType(value);
++        }
++        String type = base.substring(0, slash).trim().toLowerCase();
++        String subtype = base.substring(slash + 1).trim().toLowerCase();
++        if (!token(type) || !token(subtype) || (type.equals("*") && !subtype.equals("*"))) {
++            throw new InvalidMediaType(value);
++        }
++        Map<String, String> params = new LinkedHashMap<>();
++        for (String param : parts.subList(1, parts.size())) {
++            int eq = param.indexOf('=');
++            if (eq < 0) {
++                continue;
++            }
++            String key = param.substring(0, eq).trim().toLowerCase();
++            String val = param.substring(eq + 1).trim();
++            if (!token(key)) {
++                throw new InvalidMediaType(value);
++            }
++            if (key.equals("q")) {
++                try {
++                    double q = Double.parseDouble(unquote(val));
++                    if (q < 0 || q > 1) {
++                        throw new InvalidMediaType(value);
++                    }
++                } catch (NumberFormatException e) {
++                    throw new InvalidMediaType(value);
++                }
++            }
++            if (key.equals("charset")) {
++                try {
++                    Charset.forName(unquote(val));
++                } catch (IllegalArgumentException e) {
++                    throw new InvalidMediaType(value);
++                }
++            }
++            params.put(key, val);
++        }
++        return new MediaType(type, subtype, params);
++    }
++
++    /**
++     * The Content-Type of a body the server can produce as {@code producible}, or empty when no requested type is
++     * acceptable.
++     */
++    public static Optional<MediaType> select(List<MediaType> accepted, List<MediaType> producible) {
++        List<MediaType> candidates = new ArrayList<>();
++        for (MediaType requested : accepted) {
++            for (MediaType offered : producible) {
++                if (requested.compatibleWith(offered)) {
++                    MediaType offeredWithQuality = offered.withQualityOf(requested);
++                    candidates.add(requested.lessSpecificThan(offeredWithQuality) ? offeredWithQuality : requested);
++                }
++            }
++        }
++        candidates.sort(SPECIFICITY);
++        for (MediaType candidate : candidates) {
++            if (candidate.concrete()) {
++                return Optional.of(candidate.withoutQuality());
++            }
++            if (candidate.wildcardType() || (candidate.type().equals("application") && candidate.subtype().equals("*"))) {
++                return Optional.of(new MediaType("application", "octet-stream", Map.of()));
++            }
++        }
++        return Optional.empty();
++    }
++
++    /** Whether any requested type other than the full wildcard asks for an HTML page. */
++    public static boolean wantsHtml(List<MediaType> accepted) {
++        return accepted.stream().anyMatch(t -> !t.wildcardType() && t.compatibleWith(TEXT_HTML));
++    }
++
++    public static boolean acceptsJson(List<MediaType> accepted) {
++        return accepted.stream().anyMatch(t -> t.compatibleWith(JSON));
++    }
++
++    /** The charset parameter of a type, or null. The parser has already refused unknown charset names. */
++    public static Charset charsetOf(MediaType type) {
++        String name = type.params().get("charset");
++        return name == null ? null : Charset.forName(unquote(name));
++    }
++
++    /** Whether a JSON body can be written in the charset (the encodings the JSON mapper supports, and ASCII). */
++    public static boolean jsonCharset(Charset charset) {
++        return charset == null || JSON_CHARSETS.contains(charset.name());
++    }
++
++    private static final java.util.Set<String> JSON_CHARSETS =
++            java.util.Set.of("UTF-8", "UTF-16BE", "UTF-16LE", "UTF-32BE", "UTF-32LE", "US-ASCII");
++
++    public static boolean isJson(MediaType type) {
++        return type.compatibleWith(JSON) || type.compatibleWith(PLUS_JSON);
++    }
++
++    private static final Comparator<MediaType> SPECIFICITY = (a, b) -> {
++        int byQuality = Double.compare(b.quality(), a.quality());
++        if (byQuality != 0) {
++            return byQuality;
++        }
++        if (a.wildcardType() != b.wildcardType()) {
++            return a.wildcardType() ? 1 : -1;
++        }
++        if (!a.type().equals(b.type())) {
++            return 0;
++        }
++        if (a.wildcardSubtype() != b.wildcardSubtype()) {
++            return a.wildcardSubtype() ? 1 : -1;
++        }
++        return Integer.compare(b.params().size(), a.params().size());
++    };
++
++    private static boolean token(String value) {
++        if (value.isEmpty()) {
++            return false;
++        }
++        for (char ch : value.toCharArray()) {
++            if (ch <= 32 || ch >= 127 || SEPARATORS.indexOf(ch) >= 0) {
++                return false;
++            }
++        }
++        return true;
++    }
++
++    private static String unquote(String value) {
++        return value.length() > 1 && value.startsWith("\"") && value.endsWith("\"")
++                ? value.substring(1, value.length() - 1) : value;
++    }
++
++    private static List<String> split(String value, char separator) {
++        List<String> out = new ArrayList<>();
++        StringBuilder current = new StringBuilder();
++        boolean quoted = false;
++        for (int i = 0; i < value.length(); i++) {
++            char ch = value.charAt(i);
++            if (ch == '"' && (i == 0 || value.charAt(i - 1) != '\\')) {
++                quoted = !quoted;
++            }
++            if (ch == separator && !quoted) {
++                out.add(current.toString());
++                current.setLength(0);
++            } else {
++                current.append(ch);
++            }
++        }
++        out.add(current.toString());
++        return out;
++    }
++}
+diff --git a/src/main/java/de/jonashackt/springbootvuejs/web/RequestFirewall.java b/src/main/java/de/jonashackt/springbootvuejs/web/RequestFirewall.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb7366cb2615ed1bcd0b0500ee50e8465200ca7a
+--- /dev/null
++++ b/src/main/java/de/jonashackt/springbootvuejs/web/RequestFirewall.java
+@@ -0,0 +1,98 @@
++package de.jonashackt.springbootvuejs.web;
++
++import java.nio.ByteBuffer;
++import java.nio.charset.CharacterCodingException;
++import java.nio.charset.CodingErrorAction;
++import java.nio.charset.StandardCharsets;
++import java.io.ByteArrayOutputStream;
++import java.util.List;
++import java.util.Locale;
++
++/**
++ * Request paths the API refuses before any routing: encoded or doubled separators, encoded percent or period signs,
++ * semicolons, control characters and paths that are not normalised.
++ */
++final class RequestFirewall {
++
++    private static final List<String> FORBIDDEN = List.of(
++            ";", "%3b", "%2f", "%5c", "%25", "%2e", "%00", "%0a", "%0d", "\\", "//", "%e2%80%a8", "%e2%80%a9");
++
++    private RequestFirewall() {
++    }
++
++    /** Characters the request target may not carry in its path or query (the others are checked as ranges). */
++    private static final String TARGET_FORBIDDEN = "\"#<>[]^`{|}";
++
++    /** Headers whose values the application reads; an ISO control character in them makes the request invalid. */
++    static final List<String> CHECKED_HEADERS = List.of("Accept", "Origin", "Authorization");
++
++    static boolean rejects(String rawPath) {
++        if (!rawPath.startsWith("/")) {
++            return true;
++        }
++        String lower = rawPath.toLowerCase(Locale.ROOT);
++        for (String forbidden : FORBIDDEN) {
++            if (lower.contains(forbidden)) {
++                return true;
++            }
++        }
++        for (char ch : rawPath.toCharArray()) {
++            if (ch < 0x20 || ch > 0x7e || TARGET_FORBIDDEN.indexOf(ch) >= 0) {
++                return true;
++            }
++        }
++        if (!decodesAsUtf8(rawPath)) {
++            return true;
++        }
++        return rawPath.contains("/./") || rawPath.contains("/../")
++                || rawPath.endsWith("/.") || rawPath.endsWith("/..");
++    }
++
++    /** The query string (without the question mark) may not carry control, non-ASCII or the forbidden characters. */
++    static boolean rejectsQuery(String query) {
++        for (char ch : query.toCharArray()) {
++            if (ch < 0x20 || ch > 0x7e || TARGET_FORBIDDEN.indexOf(ch) >= 0) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /** Whether a header value carries an ISO control character (0x7f to 0x9f besides the C0 range Vert.x refuses). */
++    static boolean controlCharacter(String value) {
++        if (value == null) {
++            return false;
++        }
++        for (char ch : value.toCharArray()) {
++            if ((ch >= 0x7f && ch <= 0x9f) || (ch < 0x20 && ch != '\t')) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /** Percent escapes must be complete and the escaped bytes valid UTF-8. */
++    private static boolean decodesAsUtf8(String rawPath) {
++        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
++        for (int i = 0; i < rawPath.length(); i++) {
++            char ch = rawPath.charAt(i);
++            if (ch == '%') {
++                if (i + 2 >= rawPath.length() || Character.digit(rawPath.charAt(i + 1), 16) < 0
++                        || Character.digit(rawPath.charAt(i + 2), 16) < 0) {
++                    return false;
++                }
++                bytes.write(Integer.parseInt(rawPath.substring(i + 1, i + 3), 16));
++                i += 2;
++            } else {
++                bytes.write(ch);
++            }
++        }
++        try {
++            StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
++                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes.toByteArray()));
++            return true;
++        } catch (CharacterCodingException e) {
++            return false;
++        }
++    }
++}
+diff --git a/src/main/java/de/jonashackt/springbootvuejs/web/UserIds.java b/src/main/java/de/jonashackt/springbootvuejs/web/UserIds.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..e148a69ad7645b66c56f8d26e51406db7c90a351
+--- /dev/null
++++ b/src/main/java/de/jonashackt/springbootvuejs/web/UserIds.java
+@@ -0,0 +1,26 @@
++package de.jonashackt.springbootvuejs.web;
++
++import java.util.Optional;
++
++/**
++ * Conversion of the user id path segment: whitespace anywhere is ignored, a 0x, 0X or # prefix (after an optional
++ * minus sign) reads the rest as hexadecimal, anything else must be a decimal long.
++ */
++final class UserIds {
++
++    private UserIds() {
++    }
++
++    static Optional<Long> parse(String segment) {
++        StringBuilder trimmed = new StringBuilder();
++        segment.chars().filter(ch -> !Character.isWhitespace(ch)).forEach(ch -> trimmed.append((char) ch));
++        String value = trimmed.toString();
++        int index = value.startsWith("-") ? 1 : 0;
++        boolean hex = value.startsWith("0x", index) || value.startsWith("0X", index) || value.startsWith("#", index);
++        try {
++            return Optional.of(hex ? Long.decode(value) : Long.valueOf(value));
++        } catch (NumberFormatException e) {
++            return Optional.empty();
++        }
++    }
++}
+diff --git a/src/main/resources/application.properties b/src/main/resources/application.properties
+index c918031c15b7870ea956267807fc5246abcfae47..4b5f35f24ca42c8808d833bb198505faf8883bc6 100644
+--- a/src/main/resources/application.properties
++++ b/src/main/resources/application.properties
+@@ -1,5 +1,15 @@
+ # this configuration needs to correspond to the Vue.js frontends' vue.config.js devServer.proxy.target configuration!
+ # otherwise you may experience errors like: Proxy error: Could not proxy request /api/hello from localhost:8080 to http://localhost:8098... (ECONNREFUSED).
+-server.port=8098
+-spring.security.user.name=sina
+-spring.security.user.password=miller
+\ No newline at end of file
++quarkus.http.port=8098
++
++# In-Memory database used for local development & testing
++quarkus.datasource.db-kind=h2
++quarkus.datasource.jdbc.url=jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1
++quarkus.hibernate-orm.database.generation=drop-and-create
++
++# The one API user, checked through Quarkus security (embedded properties realm)
++quarkus.security.users.embedded.enabled=true
++quarkus.security.users.embedded.plain-text=true
++quarkus.security.users.embedded.users.sina=miller
++quarkus.security.users.embedded.roles.sina=user
++quarkus.http.auth.proactive=false
+diff --git a/src/test/java/de/jonashackt/springbootvuejs/controller/BackendControllerTest.java b/src/test/java/de/jonashackt/springbootvuejs/controller/BackendControllerTest.java
+index dad6af1ab44748917f06b3aa5a3f232233410446..c7452791e8a31e04ea2d1bef201d15a2c6d65735 100644
+--- a/src/test/java/de/jonashackt/springbootvuejs/controller/BackendControllerTest.java
++++ b/src/test/java/de/jonashackt/springbootvuejs/controller/BackendControllerTest.java
+@@ -1,13 +1,9 @@
+ package de.jonashackt.springbootvuejs.controller;
+ 
+-import de.jonashackt.springbootvuejs.SpringBootVuejsApplication;
+ import de.jonashackt.springbootvuejs.domain.User;
+-import io.restassured.RestAssured;
++import io.quarkus.test.junit.QuarkusTest;
+ import org.apache.http.HttpStatus;
+-import org.junit.jupiter.api.BeforeEach;
+ import org.junit.jupiter.api.Test;
+-import org.springframework.boot.test.context.SpringBootTest;
+-import org.springframework.boot.test.web.server.LocalServerPort;
+ 
+ import static io.restassured.RestAssured.given;
+ import static io.restassured.RestAssured.when;
+@@ -15,21 +11,9 @@ import static org.hamcrest.MatcherAssert.assertThat;
+ import static org.hamcrest.Matchers.equalTo;
+ import static org.hamcrest.Matchers.is;
+ 
+-@SpringBootTest(
+-		classes = SpringBootVuejsApplication.class,
+-		webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT
+-)
++@QuarkusTest
+ public class BackendControllerTest {
+ 
+-	@LocalServerPort
+-	private int port;
+-
+-	@BeforeEach
+-    public void init() {
+-        RestAssured.baseURI = "http://localhost";
+-        RestAssured.port = port;
+-    }
+-
+ 	@Test
+ 	public void saysHello() {
+ 		when()
+diff --git a/src/test/java/de/jonashackt/springbootvuejs/repository/UserRepositoryTest.java b/src/test/java/de/jonashackt/springbootvuejs/repository/UserRepositoryTest.java
+index 6425ee856a2c69190405b22707c255ed1b262a5b..9781903625c6d868d9beaa42a9dd27e84f553d1f 100644
+--- a/src/test/java/de/jonashackt/springbootvuejs/repository/UserRepositoryTest.java
++++ b/src/test/java/de/jonashackt/springbootvuejs/repository/UserRepositoryTest.java
+@@ -1,39 +1,34 @@
+ package de.jonashackt.springbootvuejs.repository;
+ 
+ import de.jonashackt.springbootvuejs.domain.User;
+-import org.junit.jupiter.api.BeforeEach;
++import io.quarkus.test.TestTransaction;
++import io.quarkus.test.junit.QuarkusTest;
++import jakarta.inject.Inject;
+ import org.junit.jupiter.api.Test;
+-import org.springframework.beans.factory.annotation.Autowired;
+-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+-import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
+ 
+ import java.util.List;
+ 
+ import static org.hamcrest.MatcherAssert.assertThat;
+ import static org.hamcrest.Matchers.contains;
+ 
+-@DataJpaTest
++@QuarkusTest
+ public class UserRepositoryTest {
+ 
+-    @Autowired
+-    private TestEntityManager entityManager;
+-
+-    @Autowired
+-    private UserRepository users;
++    @Inject
++    UserRepository users;
+ 
+     private final User norbertSiegmund = new User("Norbert", "Siegmund");
+     private final User jonasHecht = new User("Jonas", "Hecht");
+ 
+-    @BeforeEach
+-    public void fillSomeDataIntoOurDb() {
+-        // Add new Users to Database
+-        entityManager.persist(norbertSiegmund);
+-        entityManager.persist(jonasHecht);
+-    }
+-
+     @Test
++    @TestTransaction
+     public void testFindByLastName() throws Exception {
+-        // Search for specific User in Database according to lastname
++        // The application and its database are shared by every @QuarkusTest class: start from an empty table.
++        users.deleteAll();
++
++        users.persist(norbertSiegmund);
++        users.persist(jonasHecht);
++
+         List<User> usersWithLastNameSiegmund = users.findByLastName("Siegmund");
+ 
+         assertThat(usersWithLastNameSiegmund, contains(norbertSiegmund));
+@@ -41,11 +36,17 @@ public class UserRepositoryTest {
+ 
+ 
+     @Test
++    @TestTransaction
+     public void testFindByFirstName() throws Exception {
+-        // Search for specific User in Database according to firstname
++        // The application and its database are shared by every @QuarkusTest class: start from an empty table.
++        users.deleteAll();
++
++        users.persist(norbertSiegmund);
++        users.persist(jonasHecht);
++
+         List<User> usersWithFirstNameJonas = users.findByFirstName("Jonas");
+ 
+         assertThat(usersWithFirstNameJonas, contains(jonasHecht));
+     }
+ 
+-}
+\ No newline at end of file
++}
+diff --git a/src/test/java/de/jonashackt/springbootvuejs/web/ApiContractTest.java b/src/test/java/de/jonashackt/springbootvuejs/web/ApiContractTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..56f203deedec2f2c2dd92533a192fc171e062bb0
+--- /dev/null
++++ b/src/test/java/de/jonashackt/springbootvuejs/web/ApiContractTest.java
+@@ -0,0 +1,124 @@
++package de.jonashackt.springbootvuejs.web;
++
++import io.quarkus.test.junit.QuarkusTest;
++import org.apache.http.HttpStatus;
++import org.junit.jupiter.api.Test;
++
++import static io.restassured.RestAssured.given;
++import static io.restassured.RestAssured.when;
++import static org.hamcrest.Matchers.equalTo;
++import static org.hamcrest.Matchers.is;
++import static org.hamcrest.Matchers.nullValue;
++
++@QuarkusTest
++public class ApiContractTest {
++
++	@Test
++	public void malformed_user_id_gives_http_400_bad_request() {
++		when()
++			.get("/api/user/abc")
++		.then()
++			.statusCode(HttpStatus.SC_BAD_REQUEST)
++			.body("status", is(400))
++			.body("error", is("Bad Request"))
++			.body("path", is("/api/user/abc"))
++			.body("message", nullValue());
++	}
++
++	@Test
++	public void hexadecimal_user_id_is_converted() {
++		Long userId = given().when().post("/api/user/Hecht/Jonas").then().statusCode(201).extract().as(Long.class);
++		when()
++			.get("/api/user/0x" + Long.toHexString(userId))
++		.then()
++			.statusCode(HttpStatus.SC_OK)
++			.body("firstName", is("Jonas"));
++	}
++
++	@Test
++	public void unauthorized_answer_carries_the_basic_challenge() {
++		when()
++			.get("/api/secured")
++		.then()
++			.statusCode(HttpStatus.SC_UNAUTHORIZED)
++			.header("WWW-Authenticate", equalTo("Basic realm=\"Realm\""));
++	}
++
++	@Test
++	public void wrong_credentials_are_rejected_on_public_paths() {
++		given()
++			.auth().preemptive().basic("sina", "wrong")
++		.when()
++			.get("/api/hello")
++		.then()
++			.statusCode(HttpStatus.SC_UNAUTHORIZED);
++	}
++
++	@Test
++	public void responses_carry_the_security_headers() {
++		when()
++			.get("/api/hello")
++		.then()
++			.header("X-Content-Type-Options", equalTo("nosniff"))
++			.header("X-Frame-Options", equalTo("DENY"))
++			.header("Cache-Control", equalTo("no-cache, no-store, max-age=0, must-revalidate"));
++	}
++
++	@Test
++	public void cors_preflight_is_answered_for_the_mapped_methods() {
++		given()
++			.header("Origin", "http://example.com")
++			.header("Access-Control-Request-Method", "GET")
++		.when()
++			.options("/api/hello")
++		.then()
++			.statusCode(HttpStatus.SC_OK)
++			.header("Access-Control-Allow-Origin", equalTo("*"))
++			.header("Access-Control-Allow-Methods", equalTo("GET,HEAD,POST"))
++			.header("Access-Control-Max-Age", equalTo("1800"));
++	}
++
++	@Test
++	public void cors_preflight_for_an_unmapped_method_is_rejected() {
++		given()
++			.header("Origin", "http://example.com")
++			.header("Access-Control-Request-Method", "PUT")
++		.when()
++			.options("/api/user/1")
++		.then()
++			.statusCode(HttpStatus.SC_FORBIDDEN)
++			.body(equalTo("Invalid CORS request"));
++	}
++
++	@Test
++	public void health_endpoint_answers_up_in_the_actuator_media_type() {
++		when()
++			.get("/actuator/health")
++		.then()
++			.statusCode(HttpStatus.SC_OK)
++			.header("Content-Type", equalTo("application/vnd.spring-boot.actuator.v3+json"))
++			.body("status", is("UP"));
++	}
++
++	@Test
++	public void unsupported_method_lists_the_allowed_ones() {
++		when()
++			.put("/api/user/1")
++		.then()
++			.statusCode(HttpStatus.SC_METHOD_NOT_ALLOWED)
++			.header("Allow", equalTo("GET"));
++	}
++
++	@Test
++	public void unknown_user_error_body_hides_the_message() {
++		given()
++			.accept("application/json")
++		.when()
++			.get("/api/user/424242")
++		.then()
++			.statusCode(HttpStatus.SC_NOT_FOUND)
++			.body("error", is("Not Found"))
++			.body("path", is("/api/user/424242"))
++			.body("message", nullValue());
++	}
++}

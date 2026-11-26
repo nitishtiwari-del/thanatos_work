@@ -1,0 +1,265 @@
+#!/usr/bin/env node
+'use strict';
+
+// The jHiccup wrapper: parses its own options exactly as the original jHiccup
+// launcher script does, then runs the command with the agent loaded (and the
+// derived HiccupMeter options), exiting with the command's exit status.
+// With -p <pid> and no command, it attaches to the given process instead.
+
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+
+const JHICCUP_Version = '2.0.10';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const agentFile = path.join(here, '..', 'src', 'agent.js');
+const preloadFile = path.join(here, '..', 'src', 'preload.js');
+const attacherBin = path.join(here, 'jhiccup-attach');
+
+const args = process.argv.slice(2);
+
+function usageAndExit() {
+  process.stdout.write(args.join(' ') + '\n');
+  process.stdout.write('jHiccup version ' + JHICCUP_Version + '\n');
+  process.stdout.write('Usage:\n');
+  process.stdout.write('  jHiccup [-d startupDelayMsec] [-t runTimeMsec] [-i recordingIntervalMsec] [-l logname]');
+  process.stdout.write('               [-r sampleResolutionMsec] [-c] [-p pidOfProcessToAttachTo]\n');
+  process.stdout.write('  or:\n');
+  process.stdout.write('  jHiccup [-d startupDelayMsec] [-t runTimeMsec] [-i recordingIntervalMsec] [-l logname]');
+  process.stdout.write('               [-r sampleResolutionMsec] [-c] <node command line>\n');
+  process.stdout.write('Where:\n');
+  process.stdout.write(' -l logname                Sets the log files to <logname> and <logname>.hgrm\n');
+  process.stdout.write('                           (default <logname> is "hiccup.yymmdd.hhmm.pid") \n');
+  process.stdout.write('                           (replaces occurrences of %pid and %date with appropriate info)\n');
+  process.stdout.write(' -o                        Output log files in CSV format\n');
+  process.stdout.write(' -c                        Concurrently start a control process to record hiccups\n');
+  process.stdout.write('                           experienced by an Idle load running on a separate jvm\n');
+  process.stdout.write('                           in log files <logname>.c and <logname>.c.hgrm\n');
+  process.stdout.write(' -p pidOfProcessToAttachTo Attach to the process with given pid and inject jHiccup as an agent\n');
+  process.stdout.write('                           (no default)\n');
+  process.stdout.write(' -d startupDelayMsec       Sets the delay, in milliseconds before sampling starts\n');
+  process.stdout.write('                           (default 0)\n');
+  process.stdout.write(' -t runTimeMsec            Limit measurement and logging time\n');
+  process.stdout.write('                           (default 0, for infinite)\n');
+  process.stdout.write(' -0                        Start logfile timestamps at 0 (as opposed to JVM uptime at start point)\n');
+  process.stdout.write('                           (default off)\n');
+  process.stdout.write(' -i recordingIntervalMsec  Sets the reporting interval in milliseconds\n');
+  process.stdout.write('                           (default 5000)\n');
+  process.stdout.write(' -r sampleResolutionMsec   Sets the sampling resolution in milliseconds\n');
+  process.stdout.write('                           (default 1)\n');
+  process.stdout.write(' -v                        Verbose output\n');
+  process.exit(255);
+}
+
+// ---------------------------------------------------------------------------
+// Parse original command execution arguments (as the original script does):
+// ---------------------------------------------------------------------------
+let count = 0;
+let jHiccupArgs = '';
+let readingJHiccupArgs = 0;
+let parsedBinJava = '';
+let readingJavaBin = 1;
+let readingJavaArgs = 0;
+let parsedJavaArgs = '';
+let parsedAppArgs = '';
+
+for (const v of args) {
+  if (readingJavaBin === 1) {
+    // Looking for the command binary. Identify and parse jHiccup args:
+    if (readingJHiccupArgs === 1) {
+      // This was marked as an arg to jHiccup:
+      jHiccupArgs += ' ' + v;
+      readingJHiccupArgs = 0;
+    } else if (v === '-v') {
+      jHiccupArgs += ' ' + v;
+    } else if (v === '-0') {
+      jHiccupArgs += ' ' + v;
+    } else if (v === '-c') {
+      jHiccupArgs += ' ' + v;
+    } else if (v === '-o') {
+      jHiccupArgs += ' ' + v;
+    } else if (v.slice(0, 1) === '-') {
+      // This is a parameter arg to jHiccup:
+      jHiccupArgs += ' ' + v;
+      readingJHiccupArgs = 1;
+    } else {
+      // Found the command binary:
+      parsedBinJava = v;
+      readingJavaBin = 0;
+      readingJavaArgs = 1;
+    }
+  } else if (readingJavaArgs === 1) {
+    // Parsing the command's args:
+    if (v.slice(0, 1) === '-') {
+      parsedJavaArgs += ' ' + v;
+    } else {
+      readingJavaArgs = 0;
+      parsedAppArgs += ' ' + v;
+    }
+  } else {
+    // Parsing app args:
+    parsedAppArgs += ' ' + v;
+  }
+  count++;
+}
+
+// ---------------------------------------------------------------------------
+// Parse jHiccup arguments:
+// ---------------------------------------------------------------------------
+let jhiccupDelayArg;
+let readingDelayArg = 0;
+let jhiccupRunTimeArg;
+let readingRunTimeArg = 0;
+let jhiccupIntervalArg;
+let readingIntervalArg = 0;
+let jhiccupResolutionArg;
+let readingResolutionArg = 0;
+let jhiccupLognameArg;
+let readingLognnameArg = 0;
+let jhiccupPidOfProcessToAttacheToArg;
+let readingPidOfProcessToAttacheToArg = 0;
+
+let verboseOutput;
+let logFormatCsv;
+let startTimeAtZero;
+let jHiccupArgsParseError;
+let jhiccupControlProcessFlag;
+
+for (const v of jHiccupArgs.split(/\s+/).filter((x) => x.length > 0)) {
+  if (readingDelayArg === 1) {
+    jhiccupDelayArg = v;
+    readingDelayArg = 0;
+  } else if (readingRunTimeArg === 1) {
+    jhiccupRunTimeArg = v;
+    readingRunTimeArg = 0;
+  } else if (readingIntervalArg === 1) {
+    jhiccupIntervalArg = v;
+    readingIntervalArg = 0;
+  } else if (readingResolutionArg === 1) {
+    jhiccupResolutionArg = v;
+    readingResolutionArg = 0;
+  } else if (readingLognnameArg === 1) {
+    jhiccupLognameArg = v;
+    readingLognnameArg = 0;
+  } else if (readingPidOfProcessToAttacheToArg === 1) {
+    jhiccupPidOfProcessToAttacheToArg = v;
+    readingPidOfProcessToAttacheToArg = 0;
+  } else if (v === '-d') {
+    readingDelayArg = 1;
+  } else if (v === '-t') {
+    readingRunTimeArg = 1;
+  } else if (v === '-i') {
+    readingIntervalArg = 1;
+  } else if (v === '-r') {
+    readingResolutionArg = 1;
+  } else if (v === '-l') {
+    readingLognnameArg = 1;
+  } else if (v === '-p') {
+    readingPidOfProcessToAttacheToArg = 1;
+  } else if (v === '-c') {
+    jhiccupControlProcessFlag = 1;
+  } else if (v === '-0') {
+    startTimeAtZero = 1;
+  } else if (v === '-o') {
+    logFormatCsv = 1;
+  } else if (v === '-v') {
+    verboseOutput = 1;
+    process.stdout.write('jHiccup version ' + JHICCUP_Version + '\n');
+  } else {
+    jHiccupArgsParseError = 1;
+  }
+}
+
+if (readingDelayArg === 1) {
+  jHiccupArgsParseError = 1;
+} else if (readingRunTimeArg === 1) {
+  jHiccupArgsParseError = 1;
+} else if (readingIntervalArg === 1) {
+  jHiccupArgsParseError = 1;
+} else if (readingResolutionArg === 1) {
+  jHiccupArgsParseError = 1;
+} else if (readingLognnameArg === 1) {
+  jHiccupArgsParseError = 1;
+} else if (readingPidOfProcessToAttacheToArg === 1) {
+  jHiccupArgsParseError = 1;
+}
+
+// Should not have both a command and a -p option:
+if (parsedBinJava) {
+  if (jhiccupPidOfProcessToAttacheToArg) {
+    jHiccupArgsParseError = 1;
+  }
+}
+
+if (jHiccupArgsParseError) {
+  usageAndExit();
+}
+
+let jhiccupOptions = '';
+
+if (jhiccupDelayArg) {
+  jhiccupOptions += '-d ' + jhiccupDelayArg + ' ';
+}
+if (jhiccupRunTimeArg) {
+  jhiccupOptions += '-t ' + jhiccupRunTimeArg + ' ';
+}
+if (jhiccupIntervalArg) {
+  jhiccupOptions += '-i ' + jhiccupIntervalArg + ' ';
+}
+if (jhiccupResolutionArg) {
+  jhiccupOptions += '-r ' + jhiccupResolutionArg + ' ';
+}
+if (jhiccupLognameArg) {
+  jhiccupOptions += '-l ' + jhiccupLognameArg + ' ';
+}
+if (startTimeAtZero) {
+  jhiccupOptions += '-0 ';
+}
+if (logFormatCsv) {
+  jhiccupOptions += '-o ';
+}
+if (jhiccupControlProcessFlag) {
+  jhiccupOptions += '-c ';
+}
+if (verboseOutput) {
+  jhiccupOptions += '-v ';
+}
+
+// ---------------------------------------------------------------------------
+// Attach or run the command with the agent loaded:
+// ---------------------------------------------------------------------------
+if (jhiccupPidOfProcessToAttacheToArg) {
+  jhiccupOptions += '-j ' + agentFile + ' -p ' + jhiccupPidOfProcessToAttacheToArg + ' ';
+
+  // Prepare and execute attach command:
+  const cmd = 'node ' + attacherBin + ' ' + jhiccupOptions;
+  if (verboseOutput) {
+    process.stdout.write('jHiccup executing: ' + cmd + '\n');
+  }
+  const attacherArgs = jhiccupOptions.split(/\s+/).filter((x) => x.length > 0);
+  const child = spawn(process.execPath, [attacherBin, ...attacherArgs], {
+    stdio: 'inherit',
+  });
+  child.on('exit', (code, signal) => {
+    process.exit(code === null ? 1 : code);
+  });
+  child.on('error', (e) => process.exit(e.code === 'ENOENT' ? 127 : 126));
+} else {
+  const commandArgs = [];
+  const javaArgs = parsedJavaArgs.split(/\s+/).filter((x) => x.length > 0);
+  const appArgs = parsedAppArgs.split(/\s+/).filter((x) => x.length > 0);
+  // The command runs with the agent loaded (the --import preload):
+  commandArgs.push('--import', preloadFile, ...javaArgs, ...appArgs);
+  const cmd = parsedBinJava + ' ' + commandArgs.join(' ');
+  if (verboseOutput) {
+    process.stdout.write('jHiccup executing: ' + cmd + '\n');
+  }
+  const env = { ...process.env, JHICCUP_AGENT_ARGS: jhiccupOptions };
+  const child = spawn(parsedBinJava, commandArgs, { stdio: 'inherit', env });
+  child.on('exit', (code, signal) => {
+    process.exit(code === null ? 1 : code);
+  });
+  child.on('error', (e) => process.exit(e.code === 'ENOENT' ? 127 : 126));
+}

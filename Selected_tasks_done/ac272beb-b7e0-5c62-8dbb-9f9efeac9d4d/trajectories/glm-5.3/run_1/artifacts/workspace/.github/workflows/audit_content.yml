@@ -1,0 +1,36 @@
+name: Audit Content
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  audit:
+    name: Integrity Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build the toolbox
+        run: |
+          if [ -d ".uksf_tools" ]; then
+            (cd .uksf_tools && cargo build --release --offline)
+            echo "$PWD/.uksf_tools/target/release" >> $GITHUB_PATH
+          else
+            cargo build --release --offline
+            echo "$PWD/target/release" >> $GITHUB_PATH
+          fi
+
+      - name: Audit Assets (Orphans)
+        run: uksft-tools asset_auditor .
+
+      - name: Audit Localization (Strings)
+        run: uksft-tools string_auditor .
