@@ -1,0 +1,63 @@
+schema_version = "1.4"
+
+[task]
+name = "sharkdp/vivid-rust-to-javascript"
+version = "1.1.1"
+description = "Migrate the vivid LS_COLORS generator from Rust to dependency-free Node.js: byte-exact generate, preview and themes output in both colour modes, yaml-rust 0.4.5 values and error positions, clap 4.6.6 parsing, suggestions and help layout, Rust standard library file and name handling, crash paths turned into errors, the ported Rust tests and the CI gates"
+authors = [{ name = "Mehul Singhal", email = "mehul.singhalint17@ethara.ai" }, { name = "Nitish Tiwari", email = "nitish.tiwari@ethara.ai" }]
+keywords = ["rust", "javascript", "nodejs", "language-migration", "cli", "yaml", "ls-colors"]
+
+[metadata]
+uuid_v5 = "5b76c967-9506-5793-84fa-a4ee50a62c5f"
+category = "language"
+repo = "https://github.com/sharkdp/vivid"
+pull_request = "https://github.com/Zahgon/vivid/commit/d3c1513e703839ff720da61e03e45b32fa525eb5"
+base_commit = "c2a1871ddb52c7882fb2d37739f699135c16796b"
+reference_commit = "d3c1513e703839ff720da61e03e45b32fa525eb5"
+evaluation_version = "man-vivid-rewardkit-2026-11-02-harden2"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 7200
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+repository_test_policy = "migratable"
+
+[verifier.env]
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 86400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+# Local image during authoring; pushed to ECR and pinned by digest before delivery. --force-build builds environment/Dockerfile.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:fffa0e01ed0922201e1168fc31075925c42b6edda06187ee1a9ce8a0d6c36aa3"
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code and its logs/trajectory (for the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = ["node_modules"]
+
+[[artifacts]]
+source = "/logs/agent"

@@ -1,0 +1,123 @@
+"""The tests of the API of the users of the site."""
+from app.api.test import APIClient, TestCase
+from core.models import get_user_model
+from core.urls import reverse
+
+CREATE_USER_URL = reverse('user:create')
+TOKEN_URL = reverse('user:token')
+ME_URL = reverse('user:me')
+
+
+def create_user(**params):
+    return get_user_model().objects.create_user(**params)
+
+
+class PublicUserApiTests(TestCase):
+    """The users of the site, for anyone."""
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_create_valid_user_success(self):
+        payload = {
+            'email': 'test@hotmail.com',
+            'password': '123qwe',
+            'confirm_password': '123qwe',
+            'name': 'huseyin',
+            'username': 'huseyin',
+        }
+        res = self.client.post(CREATE_USER_URL, payload)
+        self.assertEqual(res.status_code, 201)
+        user = get_user_model().objects.get(email=res.data['email'])
+        self.assertTrue(user.check_password(payload['password']))
+        self.assertNotIn('password', res.data)
+
+    def test_user_exists(self):
+        payload = {'email': 'test@hotmail.com', 'password': '123qwe'}
+        create_user(**payload)
+
+        res = self.client.post(CREATE_USER_URL, payload)
+
+        self.assertEqual(res.status_code, 400)
+
+    def test_password_too_short(self):
+        payload = {'email': 'test@hotmail.com', 'password': '32'}
+        res = self.client.post(CREATE_USER_URL, payload)
+
+        self.assertEqual(res.status_code, 400)
+        user_exists = get_user_model().objects.filter(
+            email=payload['email'],
+        ).exists()
+        self.assertFalse(user_exists)
+
+    def test_create_token_for_user(self):
+        payload = {'email': 'test@hotmail.com',
+                   'password': '123qwe',
+                   'is_active': True}
+        create_user(**payload)
+        res = self.client.post(TOKEN_URL, payload)
+
+        self.assertIn('token', res.data)
+        self.assertEqual(res.status_code, 200)
+
+    def test_create_token_invalid_credentials(self):
+        payload_test = {'email': 'test@hotmail.com', 'password': 'reettyy'}
+        create_user(**payload_test)
+        payload = {'email': 'test@hotmail.com', 'password': 'wrong'}
+        res = self.client.post(TOKEN_URL, payload)
+
+        self.assertNotIn('token', res.data)
+        self.assertEqual(res.status_code, 400)
+
+    def test_create_token_no_user(self):
+        payload = {'email': 'test@hotmail.com', 'password': 'rttewwr'}
+        res = self.client.post(TOKEN_URL, payload)
+
+        self.assertNotIn('token', res.data)
+        self.assertEqual(res.status_code, 400)
+
+    def test_create_token_missing_field(self):
+        res = self.client.post(TOKEN_URL, {'email': 'one', 'password': ''})
+        self.assertNotIn('token', res.data)
+        self.assertEqual(res.status_code, 400)
+
+    def test_retrieve_user_unauthorized(self):
+        res = self.client.get(ME_URL)
+
+        self.assertEqual(res.status_code, 401)
+
+
+class PrivateUserApiTests(TestCase):
+    """The users of the site, for a user of the site."""
+
+    def setUp(self):
+        self.user = create_user(
+            email='test@hotmail.com',
+            username='ozdemir',
+            name='ozdemir',
+            password='123qwe',
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    def test_retrieve_profile_success(self):
+        res = self.client.get(ME_URL)
+
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['email'], self.user.email)
+
+    def test_post_me_not_allowed(self):
+        res = self.client.post(ME_URL, {})
+
+        self.assertEqual(res.status_code, 405)
+
+    def test_update_user_profile(self):
+        payload = {'name': 'yeni isim', 'password': '123qwe',
+                   'confirm_password': '123qwe', 'current_password': '123qwe'}
+
+        res = self.client.patch(ME_URL, payload)
+
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.name, payload['name'])
+        self.assertTrue(self.user.check_password(payload['password']))
+        self.assertEqual(res.status_code, 200)

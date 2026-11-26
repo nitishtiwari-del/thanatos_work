@@ -1,0 +1,66 @@
+name: Build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        go: [ '1.23', 'stable' ]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ matrix.go }}
+          cache: true
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Build
+        run: go build ./...
+
+      - name: Test
+        run: go test ./...
+
+      - name: Check that the tables are current
+        run: |
+          cp elementtables_canned.go /tmp/elementtables_canned.go
+          go generate ./...
+          diff /tmp/elementtables_canned.go elementtables_canned.go
+
+  command:
+    # The command must build offline and sanitize a document.
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.23'
+          cache: true
+
+      - name: Build the command
+        run: go build ./cmd/html-sanitize
+
+      - name: Sanitize a document
+        run: |
+          printf '<p onclick=alert(1)>Hello <b>world</b></p>' |
+            ./html-sanitize -p formatting -p blocks |
+            grep -F '<p>Hello <b>world</b></p>'

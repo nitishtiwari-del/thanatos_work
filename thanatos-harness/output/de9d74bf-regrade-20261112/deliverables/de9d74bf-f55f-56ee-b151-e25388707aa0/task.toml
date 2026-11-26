@@ -1,0 +1,63 @@
+schema_version = "1.4"
+
+[task]
+name = "govuk-pay/pay-ledger-dropwizard-to-spring-boot"
+version = "1.0.0"
+description = "Migrate the whole govuk-pay/pay-ledger repository from Dropwizard 5.0.2 (Jersey 3, Jetty 12, Guice, JDBI 3 with StringTemplate SQL, the migrations bundle, pay-java-commons' Dropwizard queue, logging and utility modules) to Spring Boot 3.5.16 on Java 25 (Spring MVC, Spring dependency injection, Spring JDBC with Spring-managed transactions), keeping PostgreSQL, the Liquibase changelog and the AWS SDK clients for SQS and SNS, so that the event API and the payment event queue receiver, the projection of events into transactions, refunds, disputes, payouts, agreements and payment instruments, the transaction search with its filters, paging, links and CSV downloads, the reports, the event ticker, the redaction tasks, what is published to SNS, the error entities, validation messages and container error pages, OPTIONS, HEAD, media type, content negotiation and parameter handling, the stored data, the admin port and the migration commands behave exactly like the original, with the tests, Dockerfile and docs moved along."
+authors = [{ name = "Priyanshu Shroti", email = "priyanshu.shroti@ethara.ai" }, { name = "Nitish Tiwari", email = "nitish.tiwari@ethara.ai" }]
+keywords = ["code-migration", "framework-rewrite", "java", "dropwizard", "spring-boot", "jersey", "spring-mvc", "guice", "jdbi", "spring-jdbc", "liquibase", "postgresql", "sqs", "sns", "maven"]
+
+[metadata]
+uuid_v5 = "de9d74bf-f55f-56ee-b151-e25388707aa0"
+category = "framework"
+repo = "https://github.com/govuk-pay/pay-ledger"
+base_commit = "bc00513f7c3edf48144b8ec8b3ab88fbbe62d6ea"
+reference_commit = "99c418916c8d1efef57bc72d542be22870727969"
+evaluation_version = "pay-ledger-spring-boot-differential-2026-10-31"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 5400
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 86400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+# Prebuilt task image, pinned by digest; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:6f929da9966b4f5fd7b5450c6cdba24b38738ebea0f2354d07250de97048f99e"
+build_timeout_sec = 5400
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code (rebuilt by the verifier, so build output is excluded) and its logs/trajectory (for the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = ["target"]
+
+[[artifacts]]
+source = "/logs/agent"

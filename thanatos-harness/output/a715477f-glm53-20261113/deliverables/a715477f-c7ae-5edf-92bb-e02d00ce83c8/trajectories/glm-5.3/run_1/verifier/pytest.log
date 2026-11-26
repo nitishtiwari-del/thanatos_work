@@ -1,0 +1,541 @@
+..........................F............................................. [ 17%]
+..........F............................................................. [ 34%]
+........................................................................ [ 51%]
+............F........................................................... [ 68%]
+....................................F................................... [ 85%]
+..............................................................           [100%]
+=================================== FAILURES ===================================
+_ TestContextProcessors.test_a_malformed_post_body_does_not_break_the_context __
+
+self = <test_behaviour_requestglue.TestContextProcessors object at 0xffffa03269f0>
+app = <Flask 'verifier'>
+
+    def test_a_malformed_post_body_does_not_break_the_context(self, app):
+        with app.test_request_context(
+            "/",
+            method="POST",
+            data="no boundary",
+            content_type="multipart/form-data",
+        ):
+>           assert login_redirect() == {
+                   ^^^^^^^^^^^^^^^^
+                "REDIRECT_FIELD_NAME": "next",
+                "REDIRECT_FIELD_VALUE": None,
+                "REDIRECT_QUERYSTRING": "",
+            }
+
+tests/test_behaviour_requestglue.py:121: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+social_flask/context_processors.py:115: in login_redirect
+    value = (request.method == "POST" and request.form.get(REDIRECT_FIELD_NAME)) or request.args.get(
+                                          ^^^^^^^^^^^^
+../venv/lib/python3.12/site-packages/werkzeug/utils.py:100: in __get__
+    value = self.fget(obj)  # type: ignore
+            ^^^^^^^^^^^^^^
+../venv/lib/python3.12/site-packages/werkzeug/wrappers/request.py:457: in form
+    self._load_form_data()
+../venv/lib/python3.12/site-packages/flask/wrappers.py:198: in _load_form_data
+    super()._load_form_data()
+../venv/lib/python3.12/site-packages/werkzeug/wrappers/request.py:283: in _load_form_data
+    data = parser.parse(
+../venv/lib/python3.12/site-packages/werkzeug/formparser.py:252: in parse
+    return parse_func(stream, mimetype, content_length, options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <conftest._StrictFormDataParser object at 0xffff9fb1da00>
+stream = <werkzeug.wsgi.LimitedStream object at 0xffff9fb1dc90>
+mimetype = 'multipart/form-data', content_length = 11, options = {}
+
+    def _parse_multipart(
+        self,
+        stream: t.IO[bytes],
+        mimetype: str,
+        content_length: int | None,
+        options: dict[str, str],
+    ) -> t_parse_result:
+        parser = MultiPartParser(
+            stream_factory=self.stream_factory,
+            max_form_memory_size=self.max_form_memory_size,
+            max_form_parts=self.max_form_parts,
+            cls=self.cls,
+        )
+        boundary = options.get("boundary", "").encode("ascii")
+    
+        if not boundary:
+>           raise ValueError("Missing boundary")
+E           ValueError: Missing boundary
+
+../venv/lib/python3.12/site-packages/werkzeug/formparser.py:275: ValueError
+_ TestTemplatingAndAuthentication.test_clean_authenticate_args_moves_the_request_into_kwargs _
+
+self = <test_behaviour_strategy.TestTemplatingAndAuthentication object at 0xffffa0016ae0>
+strategy = <social_flask.strategy.FlaskStrategy object at 0xffff9f68b140>
+
+    def test_clean_authenticate_args_moves_the_request_into_kwargs(self, strategy):
+        request = flask_request._get_current_object()  # noqa: SLF001
+        assert strategy.clean_authenticate_args(request) == ((), {"request": request})
+>       assert strategy.clean_authenticate_args(None) == ((), {"request": None})
+E       AssertionError: assert ((), {'reques...?x=1' [GET]>}) == ((), {'request': None})
+E         
+E         At index 1 diff: {'request': <_StrictRequest 'http://testserver/?x=1' [GET]>} != {'request': None}
+E         Use -v to get more diff
+
+tests/test_behaviour_strategy.py:177: AssertionError
+_ TestUserLookupCornerCases.test_the_active_filter_can_be_replaced_through_the_configuration _
+
+self = <test_hardening_storage.TestUserLookupCornerCases object at 0xffffa0036450>
+app = <Flask 'verifier'>
+
+    def test_the_active_filter_can_be_replaced_through_the_configuration(self, app):
+        user = User.create_user(username="filtered")
+        user.is_active = False
+        user.save()
+        app.config["SOCIAL_AUTH_ACTIVE_USERS_FILTER"] = {}
+        try:
+>           assert UserSocialAuth.active_users_filter() == {}
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: type object 'UserSocialAuth' has no attribute 'active_users_filter'
+
+tests/test_hardening_storage.py:131: AttributeError
+_ TestAuthenticateCornerCases.test_cleaning_without_a_request_still_sets_the_keyword _
+
+self = <test_hardening_strategy.TestAuthenticateCornerCases object at 0xffff9fe67980>
+strategy = <social_flask.strategy.FlaskStrategy object at 0xffff9f2c43e0>
+
+    def test_cleaning_without_a_request_still_sets_the_keyword(self, strategy):
+        args, kwargs = strategy.clean_authenticate_args()
+        assert args == ()
+>       assert kwargs == {"request": None}
+E       AssertionError: assert {'request': <.../?x=1' [GET]>} == {'request': None}
+E         
+E         Differing items:
+E         {'request': <_StrictRequest 'http://testserver/?x=1' [GET]>} != {'request': None}
+E         Use -v to get more diff
+
+tests/test_hardening_strategy.py:331: AssertionError
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED tests/test_behaviour_models.py::TestDeclarativeMapping::test_models_share_one_declarative_base
+PASSED tests/test_behaviour_models.py::TestDeclarativeMapping::test_expected_tables_are_created
+PASSED tests/test_behaviour_models.py::TestDeclarativeMapping::test_association_table_name_and_uniqueness
+PASSED tests/test_behaviour_models.py::TestDeclarativeMapping::test_timestamps_are_naive_utc
+PASSED tests/test_behaviour_models.py::TestActiveRecordHelpers::test_save_persists_and_returns_self
+PASSED tests/test_behaviour_models.py::TestActiveRecordHelpers::test_delete_removes_the_row
+PASSED tests/test_behaviour_models.py::TestActiveRecordHelpers::test_extra_data_defaults_to_an_empty_mapping
+PASSED tests/test_behaviour_models.py::TestActiveRecordHelpers::test_str_of_association_is_the_username
+PASSED tests/test_behaviour_models.py::TestSocialAuthLookups::test_get_social_auth_hit_and_miss
+PASSED tests/test_behaviour_models.py::TestSocialAuthLookups::test_get_social_auth_coerces_an_integer_uid
+PASSED tests/test_behaviour_models.py::TestSocialAuthLookups::test_create_social_auth_stores_the_uid_as_text
+PASSED tests/test_behaviour_models.py::TestSocialAuthLookups::test_get_social_auth_for_user_filters_by_provider_and_id
+PASSED tests/test_behaviour_models.py::TestSocialAuthLookups::test_user_relationship_is_not_a_social_user_shortcut
+PASSED tests/test_behaviour_models.py::TestSocialAuthLookups::test_association_points_back_at_its_user
+PASSED tests/test_behaviour_models.py::TestClearSocial::test_only_stale_codes_and_partials_are_removed
+PASSED tests/test_behaviour_models.py::TestClearSocial::test_a_verified_stale_code_is_kept
+PASSED tests/test_behaviour_models.py::TestClearSocial::test_the_age_window_is_configurable
+PASSED tests/test_behaviour_requestglue.py::TestExceptionTranslation::test_without_an_error_url_the_exception_propagates
+PASSED tests/test_behaviour_requestglue.py::TestExceptionTranslation::test_debug_mode_re_raises
+PASSED tests/test_behaviour_requestglue.py::TestExceptionTranslation::test_an_error_url_turns_the_failure_into_a_redirect
+PASSED tests/test_behaviour_requestglue.py::TestExceptionTranslation::test_a_backend_specific_error_url_wins
+PASSED tests/test_behaviour_requestglue.py::TestExceptionTranslation::test_when_the_message_channel_fails_the_detail_moves_into_the_url
+PASSED tests/test_behaviour_requestglue.py::TestExceptionTranslation::test_a_backend_specific_raise_setting_wins
+PASSED tests/test_behaviour_requestglue.py::TestContextProcessors::test_the_redirect_target_is_percent_encoded
+PASSED tests/test_behaviour_requestglue.py::TestContextProcessors::test_an_absent_redirect_target_yields_empty_values
+PASSED tests/test_behaviour_requestglue.py::TestContextProcessors::test_a_posted_redirect_target_is_read_from_the_form
+PASSED tests/test_behaviour_requestglue.py::TestContextProcessors::test_backends_exposes_a_lazily_evaluated_mapping
+PASSED tests/test_behaviour_requestglue.py::TestContextProcessors::test_backends_reports_the_associated_providers
+PASSED tests/test_behaviour_requestglue.py::TestContextProcessors::test_the_context_processors_are_registered_on_the_application
+PASSED tests/test_behaviour_storage.py::TestUserStorage::test_username_field_and_max_length
+PASSED tests/test_behaviour_storage.py::TestUserStorage::test_user_exists_and_get_username
+PASSED tests/test_behaviour_storage.py::TestUserStorage::test_get_user_by_primary_key
+PASSED tests/test_behaviour_storage.py::TestUserStorage::test_create_user_builds_a_new_row
+PASSED tests/test_behaviour_storage.py::TestUserStorage::test_create_user_on_a_duplicate_raises_auth_already_associated
+PASSED tests/test_behaviour_storage.py::TestUserStorage::test_create_user_translates_an_integrity_error
+PASSED tests/test_behaviour_storage.py::TestUserStorage::test_create_user_renames_username_to_the_username_field
+PASSED tests/test_behaviour_storage.py::TestUserStorage::test_get_users_by_email_is_case_insensitive_and_honours_the_active_filter
+PASSED tests/test_behaviour_storage.py::TestUserStorage::test_changed_flushes_a_mutated_user
+PASSED tests/test_behaviour_storage.py::TestUserStorage::test_set_extra_data_persists_the_payload
+PASSED tests/test_behaviour_storage.py::TestUserStorage::test_disconnect_delegates_to_the_entry
+PASSED tests/test_behaviour_storage.py::TestUserStorage::test_allowed_to_disconnect_with_a_usable_password
+PASSED tests/test_behaviour_storage.py::TestUserStorage::test_allowed_to_disconnect_needs_another_association
+PASSED tests/test_behaviour_storage.py::TestUserStorage::test_storage_exposes_the_concrete_models
+PASSED tests/test_behaviour_storage.py::TestUserStorage::test_is_integrity_error_recognises_sqlalchemy_errors
+PASSED tests/test_behaviour_storage.py::TestNonceStorage::test_a_nonce_may_only_be_used_once
+PASSED tests/test_behaviour_storage.py::TestNonceStorage::test_a_different_salt_is_a_different_nonce
+PASSED tests/test_behaviour_storage.py::TestNonceStorage::test_get_and_delete_round_trip
+PASSED tests/test_behaviour_storage.py::TestAssociationStorage::test_store_encodes_the_secret_and_get_returns_a_query
+PASSED tests/test_behaviour_storage.py::TestAssociationStorage::test_store_updates_an_existing_handle_instead_of_duplicating
+PASSED tests/test_behaviour_storage.py::TestAssociationStorage::test_remove_deletes_only_the_named_rows
+PASSED tests/test_behaviour_storage.py::TestAssociationStorage::test_oids_orders_newest_first_and_filters_by_handle
+PASSED tests/test_behaviour_storage.py::TestAssociationStorage::test_get_with_an_unknown_handle_is_empty
+PASSED tests/test_behaviour_storage.py::TestCodeAndPartialStorage::test_get_code_hit_and_miss
+PASSED tests/test_behaviour_storage.py::TestCodeAndPartialStorage::test_partial_load_and_destroy
+PASSED tests/test_behaviour_storage.py::TestCodeAndPartialStorage::test_destroying_an_unknown_token_is_a_no_op
+PASSED tests/test_behaviour_storage.py::TestOpenIdStoreIntegration::test_association_round_trip_through_the_store
+PASSED tests/test_behaviour_storage.py::TestOpenIdStoreIntegration::test_an_expired_association_is_dropped
+PASSED tests/test_behaviour_storage.py::TestOpenIdStoreIntegration::test_the_most_recent_association_wins
+PASSED tests/test_behaviour_storage.py::TestOpenIdStoreIntegration::test_nonce_reuse_is_rejected_through_the_store
+PASSED tests/test_behaviour_storage.py::TestOpenIdStoreIntegration::test_a_badly_skewed_nonce_is_rejected
+PASSED tests/test_behaviour_strategy.py::TestRequestSurface::test_request_attributes_come_from_the_flask_request
+PASSED tests/test_behaviour_strategy.py::TestRequestSurface::test_query_and_form_data_use_multidicts
+PASSED tests/test_behaviour_strategy.py::TestRequestSurface::test_post_only_data_ignores_the_query_string
+PASSED tests/test_behaviour_strategy.py::TestRequestSurface::test_merged_data_contains_both_sides
+PASSED tests/test_behaviour_strategy.py::TestRequestSurface::test_build_absolute_uri_uses_the_request_root
+PASSED tests/test_behaviour_strategy.py::TestRequestSurface::test_without_a_request_there_is_no_request_data
+PASSED tests/test_behaviour_strategy.py::TestSettingsAndSession::test_settings_are_read_from_the_application_config
+PASSED tests/test_behaviour_strategy.py::TestSettingsAndSession::test_url_settings_are_coerced_to_text
+PASSED tests/test_behaviour_strategy.py::TestSettingsAndSession::test_a_missing_setting_raises_key_error
+PASSED tests/test_behaviour_strategy.py::TestSettingsAndSession::test_session_methods_round_trip
+PASSED tests/test_behaviour_strategy.py::TestSettingsAndSession::test_a_session_exists_without_a_request
+PASSED tests/test_behaviour_strategy.py::TestSettingsAndSession::test_random_string_is_random_and_sized
+PASSED tests/test_behaviour_strategy.py::TestSettingsAndSession::test_get_language_falls_back_to_a_default
+PASSED tests/test_behaviour_strategy.py::TestSettingsAndSession::test_model_instances_round_trip_through_the_session
+PASSED tests/test_behaviour_strategy.py::TestSettingsAndSession::test_request_data_is_flattened_for_the_session
+PASSED tests/test_behaviour_strategy.py::TestSettingsAndSession::test_plain_values_pass_through_unchanged
+PASSED tests/test_behaviour_strategy.py::TestTemplatingAndAuthentication::test_render_html_accepts_a_template_or_a_string
+PASSED tests/test_behaviour_strategy.py::TestTemplatingAndAuthentication::test_render_html_without_either_argument_is_rejected
+PASSED tests/test_behaviour_strategy.py::TestTemplatingAndAuthentication::test_html_wraps_content_in_a_flask_response
+PASSED tests/test_behaviour_strategy.py::TestTemplatingAndAuthentication::test_the_template_strategy_renders_both_ways
+PASSED tests/test_behaviour_strategy.py::TestTemplatingAndAuthentication::test_authenticate_records_the_backend_path
+PASSED tests/test_behaviour_strategy.py::TestPartialPipelineConfirmation::test_confirmation_renders_a_form_with_a_fresh_nonce
+PASSED tests/test_behaviour_strategy.py::TestPartialPipelineConfirmation::test_confirmation_never_leaks_the_partial_token
+PASSED tests/test_behaviour_strategy.py::TestPartialPipelineConfirmation::test_the_confirmation_parameter_is_configurable
+PASSED tests/test_behaviour_strategy.py::TestPartialPipelineConfirmation::test_no_confirmation_is_rendered_outside_a_request
+PASSED tests/test_behaviour_strategy.py::TestPartialPipelineConfirmation::test_a_matching_post_confirms_the_resume
+PASSED tests/test_behaviour_strategy.py::TestPartialPipelineConfirmation::test_a_custom_parameter_also_confirms
+PASSED tests/test_behaviour_strategy.py::TestPartialPipelineConfirmation::test_a_get_request_never_confirms
+PASSED tests/test_behaviour_strategy.py::TestPartialPipelineConfirmation::test_a_missing_confirmation_parameter_never_confirms
+PASSED tests/test_behaviour_strategy.py::TestPartialPipelineConfirmation::test_a_missing_or_wrong_nonce_never_confirms
+PASSED tests/test_behaviour_strategy.py::TestPartialPipelineConfirmation::test_confirmation_is_never_granted_outside_a_request
+PASSED tests/test_behaviour_views.py::TestBlueprintRoutes::test_begin_redirects_to_the_provider
+PASSED tests/test_behaviour_views.py::TestBlueprintRoutes::test_an_unknown_backend_is_not_found
+PASSED tests/test_behaviour_views.py::TestBlueprintRoutes::test_begin_rejects_a_get
+PASSED tests/test_behaviour_views.py::TestBlueprintRoutes::test_the_blueprint_registers_the_documented_endpoints
+PASSED tests/test_behaviour_views.py::TestBlueprintRoutes::test_complete_logs_the_user_in_and_redirects
+PASSED tests/test_behaviour_views.py::TestBlueprintRoutes::test_complete_survives_an_unusable_session_length
+PASSED tests/test_behaviour_views.py::TestBlueprintRoutes::test_disconnect_requires_a_logged_in_user
+PASSED tests/test_behaviour_views.py::TestBlueprintRoutes::test_disconnect_drops_the_association
+PASSED tests/test_behaviour_views.py::TestBlueprintRoutes::test_disconnect_individual_targets_one_association
+PASSED tests/test_behaviour_views.py::TestSessionHelpers::test_login_user_and_current_user_round_trip
+PASSED tests/test_behaviour_views.py::TestSessionHelpers::test_no_session_means_no_current_user
+PASSED tests/test_behaviour_views.py::TestSessionHelpers::test_set_session_expiry_marks_the_session_permanent
+PASSED tests/test_behaviour_views.py::TestSessionTimeout::test_expiration_disabled_ignores_the_provider_value
+PASSED tests/test_behaviour_views.py::TestSessionTimeout::test_expiration_disabled_still_honours_a_maximum
+PASSED tests/test_behaviour_views.py::TestSessionTimeout::test_a_zero_maximum_is_respected
+PASSED tests/test_behaviour_views.py::TestSessionTimeout::test_the_provider_value_is_used_when_there_is_no_maximum
+PASSED tests/test_behaviour_views.py::TestSessionTimeout::test_the_smaller_of_provider_and_maximum_wins
+PASSED tests/test_behaviour_views.py::TestSessionTimeout::test_without_a_provider_value_the_maximum_is_used
+PASSED tests/test_behaviour_views.py::TestSessionTimeout::test_without_either_value_there_is_no_expiry
+PASSED tests/test_hardening_contract.py::TestPackageLayout::test_every_documented_module_is_importable
+PASSED tests/test_hardening_contract.py::TestPackageLayout::test_the_package_has_no_django_era_module_names
+PASSED tests/test_hardening_contract.py::TestPackageLayout::test_there_is_no_migration_graph_in_the_package
+PASSED tests/test_hardening_contract.py::TestPackageLayout::test_there_is_no_management_command_tree_in_the_package
+PASSED tests/test_hardening_contract.py::TestPackageLayout::test_the_legacy_package_directory_is_gone
+PASSED tests/test_hardening_contract.py::TestPackageLayout::test_the_django_only_test_scaffolding_is_gone
+PASSED tests/test_hardening_contract.py::TestPackageLayout::test_the_type_marker_sits_inside_the_package
+PASSED tests/test_hardening_contract.py::TestPackageLayout::test_the_resume_template_keeps_its_namespaced_path
+PASSED tests/test_hardening_contract.py::TestPackageLayout::test_no_source_file_imports_the_old_framework
+PASSED tests/test_hardening_contract.py::TestPackageLayout::test_no_source_file_points_at_a_settings_module
+PASSED tests/test_hardening_contract.py::TestPackageLayout::test_the_distribution_is_published_under_the_flask_name
+PASSED tests/test_hardening_contract.py::TestPackageLayout::test_the_distribution_requires_the_target_stack
+PASSED tests/test_hardening_contract.py::TestTargetStackVersions::test_flask_is_at_least_three
+PASSED tests/test_hardening_contract.py::TestTargetStackVersions::test_sqlalchemy_is_at_least_two
+PASSED tests/test_hardening_contract.py::TestTargetStackVersions::test_the_declarative_base_is_the_modern_style
+PASSED tests/test_hardening_contract.py::TestTargetStackVersions::test_the_shared_session_is_a_scoped_session
+PASSED tests/test_hardening_contract.py::TestTargetStackVersions::test_flask_sqlalchemy_is_not_used_anywhere
+PASSED tests/test_hardening_contract.py::TestTargetStackVersions::test_the_binding_has_exactly_one_declarative_base
+PASSED tests/test_hardening_contract.py::TestTargetStackVersions::test_every_model_registry_is_the_shared_one
+PASSED tests/test_hardening_contract.py::TestEntryPoint::test_the_entry_point_takes_an_application_and_an_engine
+PASSED tests/test_hardening_contract.py::TestEntryPoint::test_the_entry_point_accepts_a_url_prefix
+PASSED tests/test_hardening_contract.py::TestEntryPoint::test_the_engine_is_recorded_on_the_application_extensions
+PASSED tests/test_hardening_contract.py::TestEntryPoint::test_the_tables_are_created_eagerly
+PASSED tests/test_hardening_contract.py::TestEntryPoint::test_the_url_prefix_is_applied_to_every_route
+PASSED tests/test_hardening_contract.py::TestEntryPoint::test_both_context_processors_are_registered
+PASSED tests/test_hardening_contract.py::TestEntryPoint::test_the_error_handler_replaces_the_middleware
+PASSED tests/test_hardening_contract.py::TestEntryPoint::test_the_cleanup_command_is_registered_as_a_cli_command
+PASSED tests/test_hardening_contract.py::TestEntryPoint::test_a_default_strategy_is_published_for_backend_construction
+PASSED tests/test_hardening_contract.py::TestCleanupCommand::test_the_command_is_callable_from_the_cli
+PASSED tests/test_hardening_contract.py::TestCleanupCommand::test_the_command_accepts_an_age_in_days
+PASSED tests/test_hardening_contract.py::TestCleanupCommand::test_a_fresh_unverified_code_survives_the_default_window
+PASSED tests/test_hardening_contract.py::TestCleanupCommand::test_a_stale_unverified_code_is_removed
+PASSED tests/test_hardening_contract.py::TestCleanupCommand::test_a_stale_verified_code_is_kept
+PASSED tests/test_hardening_contract.py::TestCleanupCommand::test_a_stale_partial_is_removed_whatever_its_contents
+PASSED tests/test_hardening_contract.py::TestCleanupCommand::test_the_window_can_be_narrowed
+PASSED tests/test_hardening_contract.py::TestContextProcessorCornerCases::test_the_lazy_mapping_defers_its_factory
+PASSED tests/test_hardening_contract.py::TestContextProcessorCornerCases::test_the_lazy_mapping_builds_only_once
+PASSED tests/test_hardening_contract.py::TestContextProcessorCornerCases::test_the_lazy_mapping_can_be_written_to_and_iterated
+PASSED tests/test_hardening_contract.py::TestContextProcessorCornerCases::test_the_backends_key_is_the_documented_one
+PASSED tests/test_hardening_contract.py::TestContextProcessorCornerCases::test_the_backend_report_names_the_associated_providers
+PASSED tests/test_hardening_contract.py::TestContextProcessorCornerCases::test_the_redirect_field_name_is_next
+PASSED tests/test_hardening_contract.py::TestContextProcessorCornerCases::test_an_absent_redirect_target_yields_empty_strings
+PASSED tests/test_hardening_contract.py::TestContextProcessorCornerCases::test_the_query_string_target_is_percent_encoded
+PASSED tests/test_hardening_contract.py::TestContextProcessorCornerCases::test_the_form_target_wins_over_the_query_string
+PASSED tests/test_hardening_contract.py::TestLoaderHelpers::test_the_default_strategy_and_storage_paths_are_the_flask_ones
+PASSED tests/test_hardening_contract.py::TestLoaderHelpers::test_the_loaded_classes_match_the_dotted_paths
+PASSED tests/test_hardening_contract.py::TestLoaderHelpers::test_a_backend_is_built_through_the_strategy
+PASSED tests/test_hardening_contract.py::TestLoaderHelpers::test_the_decorator_publishes_the_strategy_and_backend_on_g
+PASSED tests/test_hardening_contract.py::TestLoaderHelpers::test_the_decorator_resolves_a_named_redirect_endpoint
+PASSED tests/test_hardening_contract.py::TestLoaderHelpers::test_the_decorator_keeps_a_root_redirect_literal
+PASSED tests/test_hardening_contract.py::TestLoaderHelpers::test_an_unknown_backend_is_turned_into_a_not_found
+PASSED tests/test_hardening_contract.py::TestSettingsHelpers::test_both_helpers_are_exported
+PASSED tests/test_hardening_contract.py::TestSettingsHelpers::test_a_default_is_returned_without_an_application
+PASSED tests/test_hardening_contract.py::TestSettingsHelpers::test_a_missing_setting_without_a_default_is_none
+PASSED tests/test_hardening_contract.py::TestSettingsHelpers::test_a_missing_setting_raises_outside_an_application
+PASSED tests/test_hardening_contract.py::TestSettingsHelpers::test_the_environment_is_consulted_without_an_application
+PASSED tests/test_hardening_contract.py::TestStoredSchemaContract::test_the_table_names_are_the_django_ones
+PASSED tests/test_hardening_contract.py::TestStoredSchemaContract::test_the_association_column_names_are_the_django_ones
+PASSED tests/test_hardening_contract.py::TestStoredSchemaContract::test_the_lengths_are_resolved_through_the_settings_helper
+PASSED tests/test_hardening_contract.py::TestStoredSchemaContract::test_a_duplicate_provider_and_uid_pair_is_rejected
+PASSED tests/test_hardening_contract.py::TestStoredSchemaContract::test_the_same_uid_on_another_provider_is_accepted
+PASSED tests/test_hardening_contract.py::TestStoredSchemaContract::test_the_storage_classmethods_work_without_an_application_context
+PASSED tests/test_hardening_contract.py::TestLoaderRedirectUri::test_the_decorator_builds_the_redirect_from_the_request_root
+PASSED tests/test_hardening_contract.py::TestLoaderRedirectUri::test_a_loaded_backend_without_a_redirect_uses_the_request_root
+PASSED tests/test_hardening_contract.py::TestEntryPointWiresTheStrategy::test_the_installed_strategy_resolves_the_request_root
+PASSED tests/test_hardening_contract.py::TestEntryPointWiresTheStrategy::test_the_installed_strategy_merges_the_query_string_first
+PASSED tests/test_hardening_contract.py::TestEntryPointWiresTheStrategy::test_the_installed_strategy_cleans_empty_authenticate_args
+PASSED tests/test_hardening_models.py::TestColumnTypes::test_the_user_columns_keep_their_types_and_lengths
+PASSED tests/test_hardening_models.py::TestColumnTypes::test_the_username_is_unique_and_the_primary_key_is_the_id
+PASSED tests/test_hardening_models.py::TestColumnTypes::test_the_association_columns_keep_their_types_and_lengths
+PASSED tests/test_hardening_models.py::TestColumnTypes::test_the_uid_is_indexed_for_provider_lookups
+PASSED tests/test_hardening_models.py::TestColumnTypes::test_the_association_points_at_the_user_table_with_a_cascade
+PASSED tests/test_hardening_models.py::TestColumnTypes::test_the_nonce_columns_keep_their_types_and_lengths
+PASSED tests/test_hardening_models.py::TestColumnTypes::test_the_association_store_columns_keep_their_types_and_lengths
+PASSED tests/test_hardening_models.py::TestColumnTypes::test_the_code_columns_keep_their_types_and_indexes
+PASSED tests/test_hardening_models.py::TestColumnTypes::test_the_partial_columns_keep_their_types_and_indexes
+PASSED tests/test_hardening_models.py::TestColumnTypes::test_the_partial_table_has_no_unique_constraint
+PASSED tests/test_hardening_models.py::TestColumnTypes::test_every_other_table_keeps_its_unique_constraint
+PASSED tests/test_hardening_models.py::TestLengthSettingsAreModuleLevel::test_the_documented_length_settings_have_the_django_defaults
+PASSED tests/test_hardening_models.py::TestUserModelBehaviour::test_a_fresh_user_is_active_with_empty_text_defaults
+PASSED tests/test_hardening_models.py::TestUserModelBehaviour::test_create_user_coerces_none_email_and_password_to_text
+PASSED tests/test_hardening_models.py::TestUserModelBehaviour::test_create_user_accepts_extra_fields
+PASSED tests/test_hardening_models.py::TestUserModelBehaviour::test_create_user_returns_a_persisted_instance
+PASSED tests/test_hardening_models.py::TestUserModelBehaviour::test_a_user_is_always_authenticated_as_a_property
+PASSED tests/test_hardening_models.py::TestUserModelBehaviour::test_an_empty_password_is_not_usable
+PASSED tests/test_hardening_models.py::TestUserModelBehaviour::test_the_user_text_is_the_username
+PASSED tests/test_hardening_models.py::TestUserModelBehaviour::test_the_username_field_names_are_declared_on_the_model
+PASSED tests/test_hardening_models.py::TestUserModelBehaviour::test_a_duplicate_username_is_rejected_by_the_database
+PASSED tests/test_hardening_models.py::TestExtraDataMutationTracking::test_mutating_the_extra_data_in_place_is_persisted
+PASSED tests/test_hardening_models.py::TestExtraDataMutationTracking::test_two_rows_do_not_share_the_default_mapping
+PASSED tests/test_hardening_models.py::TestExtraDataMutationTracking::test_a_partial_payload_is_also_mutation_tracked
+PASSED tests/test_hardening_models.py::TestTimestampContract::test_the_timestamp_helper_has_no_timezone_but_tracks_utc
+PASSED tests/test_hardening_models.py::TestTimestampContract::test_the_modified_timestamp_moves_on_an_update
+PASSED tests/test_hardening_models.py::TestTimestampContract::test_the_code_and_partial_timestamps_default_to_naive_utc
+PASSED tests/test_hardening_models.py::TestDeclarativeRegistry::test_every_model_is_mapped_on_the_single_base
+PASSED tests/test_hardening_models.py::TestDeclarativeRegistry::test_the_metadata_holds_exactly_the_documented_tables
+PASSED tests/test_hardening_models.py::TestDeclarativeRegistry::test_the_storage_binds_each_concrete_model
+PASSED tests/test_hardening_models.py::TestAssociationLookupCornerCases::test_a_case_different_uid_is_not_a_match
+PASSED tests/test_hardening_models.py::TestAssociationLookupCornerCases::test_a_matching_uid_on_another_provider_is_not_a_match
+PASSED tests/test_hardening_models.py::TestAssociationLookupCornerCases::test_the_username_max_length_comes_from_the_user_table
+PASSED tests/test_hardening_models.py::TestAssociationLookupCornerCases::test_the_default_user_model_is_the_packaged_one
+PASSED tests/test_hardening_models.py::TestAssociationLookupCornerCases::test_the_user_model_is_resolved_from_the_configured_dotted_path
+PASSED tests/test_hardening_models.py::TestAssociationLookupCornerCases::test_the_association_text_follows_the_user
+PASSED tests/test_hardening_models.py::TestLookupAfterThePipeline::test_the_association_is_findable_by_provider_and_uid
+PASSED tests/test_hardening_models.py::TestActiveRecordAfterThePipeline::test_the_stored_row_round_trips_through_the_session
+PASSED tests/test_hardening_storage.py::TestQuerySetSurface::test_the_wrapper_keeps_the_select_statement_it_was_given
+PASSED tests/test_hardening_storage.py::TestQuerySetSurface::test_length_iteration_and_count_agree
+PASSED tests/test_hardening_storage.py::TestQuerySetSurface::test_indexing_and_slicing_both_work
+PASSED tests/test_hardening_storage.py::TestQuerySetSurface::test_an_empty_wrapper_is_falsey_through_its_length
+PASSED tests/test_hardening_storage.py::TestQuerySetSurface::test_exists_is_a_boolean_not_a_row
+PASSED tests/test_hardening_storage.py::TestQuerySetSurface::test_delete_commits_and_empties_the_selection
+PASSED tests/test_hardening_storage.py::TestQuerySetSurface::test_delete_only_removes_the_selected_rows
+PASSED tests/test_hardening_storage.py::TestQuerySetSurface::test_the_wrapper_re_reads_the_database_on_every_access
+PASSED tests/test_hardening_storage.py::TestUserLookupCornerCases::test_get_user_without_arguments_needs_a_single_match
+PASSED tests/test_hardening_storage.py::TestUserLookupCornerCases::test_get_user_ignores_an_inactive_row
+PASSED tests/test_hardening_storage.py::TestUserLookupCornerCases::test_get_user_with_an_unknown_primary_key_is_none
+PASSED tests/test_hardening_storage.py::TestUserLookupCornerCases::test_filter_users_does_not_apply_the_active_filter
+PASSED tests/test_hardening_storage.py::TestUserLookupCornerCases::test_user_exists_translates_the_username_keyword
+PASSED tests/test_hardening_storage.py::TestUserLookupCornerCases::test_get_username_reads_the_configured_field
+PASSED tests/test_hardening_storage.py::TestUserLookupCornerCases::test_get_username_of_an_unrelated_object_is_none
+PASSED tests/test_hardening_storage.py::TestUserLookupCornerCases::test_an_email_lookup_ignores_inactive_rows
+PASSED tests/test_hardening_storage.py::TestUserLookupCornerCases::test_an_email_lookup_returns_the_lazy_wrapper
+PASSED tests/test_hardening_storage.py::TestUserCreationCornerCases::test_the_duplicate_error_chains_the_database_error
+PASSED tests/test_hardening_storage.py::TestUserCreationCornerCases::test_the_session_is_usable_again_after_a_duplicate
+PASSED tests/test_hardening_storage.py::TestUserCreationCornerCases::test_extra_fields_reach_the_user_model
+PASSED tests/test_hardening_storage.py::TestUserCreationCornerCases::test_a_social_association_coerces_a_non_text_uid
+PASSED tests/test_hardening_storage.py::TestUserCreationCornerCases::test_associations_for_a_user_can_be_narrowed_by_id
+PASSED tests/test_hardening_storage.py::TestUserCreationCornerCases::test_associations_of_another_user_are_never_returned
+PASSED tests/test_hardening_storage.py::TestDisconnectPermissions::test_a_single_association_without_a_password_cannot_be_dropped
+PASSED tests/test_hardening_storage.py::TestDisconnectPermissions::test_another_provider_makes_the_disconnect_allowed
+PASSED tests/test_hardening_storage.py::TestDisconnectPermissions::test_the_named_association_is_excluded_when_an_id_is_given
+PASSED tests/test_hardening_storage.py::TestDisconnectPermissions::test_a_usable_password_always_allows_the_disconnect
+PASSED tests/test_hardening_storage.py::TestDisconnectPermissions::test_disconnect_removes_only_the_given_entry
+PASSED tests/test_hardening_storage.py::TestExtraDataPersistence::test_setting_the_extra_data_stores_it_through_the_session
+PASSED tests/test_hardening_storage.py::TestExtraDataPersistence::test_setting_no_extra_data_leaves_the_payload_alone
+PASSED tests/test_hardening_storage.py::TestExtraDataPersistence::test_changed_persists_an_arbitrary_mutation
+PASSED tests/test_hardening_storage.py::TestNonceCornerCases::test_using_a_nonce_returns_a_boolean_both_times
+PASSED tests/test_hardening_storage.py::TestNonceCornerCases::test_a_different_timestamp_is_a_different_nonce
+PASSED tests/test_hardening_storage.py::TestNonceCornerCases::test_a_different_server_is_a_different_nonce
+PASSED tests/test_hardening_storage.py::TestNonceCornerCases::test_an_unknown_nonce_is_not_found
+PASSED tests/test_hardening_storage.py::TestNonceCornerCases::test_deleting_a_nonce_frees_the_triple_for_reuse
+PASSED tests/test_hardening_storage.py::TestAssociationCornerCases::test_the_secret_is_stored_base64_encoded
+PASSED tests/test_hardening_storage.py::TestAssociationCornerCases::test_storing_the_same_handle_twice_updates_in_place
+PASSED tests/test_hardening_storage.py::TestAssociationCornerCases::test_the_same_handle_on_another_server_is_a_second_row
+PASSED tests/test_hardening_storage.py::TestAssociationCornerCases::test_get_returns_the_lazy_wrapper_and_filters_by_keyword
+PASSED tests/test_hardening_storage.py::TestAssociationCornerCases::test_remove_ignores_unknown_identifiers
+PASSED tests/test_hardening_storage.py::TestAssociationCornerCases::test_remove_with_an_empty_list_is_a_no_op
+PASSED tests/test_hardening_storage.py::TestCodeAndPartialCornerCases::test_an_unknown_code_is_not_found
+PASSED tests/test_hardening_storage.py::TestCodeAndPartialCornerCases::test_a_code_lookup_is_by_code_not_email
+PASSED tests/test_hardening_storage.py::TestCodeAndPartialCornerCases::test_a_partial_is_loaded_by_its_token
+PASSED tests/test_hardening_storage.py::TestCodeAndPartialCornerCases::test_an_unknown_partial_token_is_not_found
+PASSED tests/test_hardening_storage.py::TestCodeAndPartialCornerCases::test_destroying_a_partial_removes_only_that_row
+PASSED tests/test_hardening_storage.py::TestStorageWiring::test_every_mixin_extends_the_social_core_mixin
+PASSED tests/test_hardening_storage.py::TestStorageWiring::test_the_abstract_storage_points_at_the_mixins
+PASSED tests/test_hardening_storage.py::TestStorageWiring::test_the_concrete_storage_extends_the_abstract_one
+PASSED tests/test_hardening_storage.py::TestStorageWiring::test_only_sqlalchemy_integrity_errors_are_integrity_errors
+PASSED tests/test_hardening_storage.py::TestOpenIdStoreUsesTheBoundStrategy::test_the_store_is_built_from_a_request_bound_strategy
+PASSED tests/test_hardening_storage.py::TestUserCreationThroughTheRequest::test_the_pipeline_creates_the_user_from_the_query_state
+PASSED tests/test_hardening_strategy.py::TestStrategyIdentity::test_the_strategy_extends_the_social_core_strategy
+PASSED tests/test_hardening_strategy.py::TestStrategyIdentity::test_the_default_template_strategy_is_the_flask_one
+PASSED tests/test_hardening_strategy.py::TestStrategyIdentity::test_the_confirmation_nonce_parameter_is_the_documented_name
+PASSED tests/test_hardening_strategy.py::TestStrategyIdentity::test_the_resume_template_is_namespaced_under_the_package
+PASSED tests/test_hardening_strategy.py::TestStrategyIdentity::test_a_strategy_remembers_the_request_it_was_built_with
+PASSED tests/test_hardening_strategy.py::TestStrategyIdentity::test_the_loader_picks_up_the_ambient_request
+PASSED tests/test_hardening_strategy.py::TestStrategyIdentity::test_the_loader_leaves_the_request_unset_outside_a_context
+PASSED tests/test_hardening_strategy.py::TestRequestSurfaceCornerCases::test_the_request_host_and_port_come_from_the_environment
+PASSED tests/test_hardening_strategy.py::TestRequestSurfaceCornerCases::test_an_https_request_is_reported_as_secure
+PASSED tests/test_hardening_strategy.py::TestRequestSurfaceCornerCases::test_the_request_path_excludes_the_query_string
+PASSED tests/test_hardening_strategy.py::TestRequestSurfaceCornerCases::test_repeated_query_keys_are_preserved_as_a_multidict
+PASSED tests/test_hardening_strategy.py::TestRequestSurfaceCornerCases::test_the_form_data_is_a_separate_multidict
+PASSED tests/test_hardening_strategy.py::TestRequestSurfaceCornerCases::test_merging_keeps_both_sides_with_the_query_string_first
+PASSED tests/test_hardening_strategy.py::TestRequestSurfaceCornerCases::test_unmerged_data_on_a_get_is_the_query_string
+PASSED tests/test_hardening_strategy.py::TestRequestSurfaceCornerCases::test_unmerged_data_on_a_post_is_the_form
+PASSED tests/test_hardening_strategy.py::TestRequestSurfaceCornerCases::test_the_absolute_uri_of_a_relative_path_is_rooted_at_the_host
+PASSED tests/test_hardening_strategy.py::TestRequestSurfaceCornerCases::test_the_absolute_uri_without_a_path_is_the_request_root
+PASSED tests/test_hardening_strategy.py::TestRequestSurfaceCornerCases::test_the_absolute_uri_without_a_request_is_the_path_itself
+PASSED tests/test_hardening_strategy.py::TestRequestSurfaceCornerCases::test_without_a_request_there_is_no_host_or_path
+PASSED tests/test_hardening_strategy.py::TestSessionCornerCases::test_the_session_of_a_request_strategy_is_the_flask_session
+PASSED tests/test_hardening_strategy.py::TestSessionCornerCases::test_the_session_is_marked_modified_on_a_write
+PASSED tests/test_hardening_strategy.py::TestSessionCornerCases::test_a_request_less_session_is_a_stable_private_mapping
+PASSED tests/test_hardening_strategy.py::TestSessionCornerCases::test_a_request_less_session_is_not_the_flask_session
+PASSED tests/test_hardening_strategy.py::TestSessionCornerCases::test_a_missing_session_key_falls_back_to_the_default
+PASSED tests/test_hardening_strategy.py::TestSessionCornerCases::test_popping_a_missing_key_is_harmless
+PASSED tests/test_hardening_strategy.py::TestSessionCornerCases::test_setdefault_only_writes_once
+PASSED tests/test_hardening_strategy.py::TestSessionCornerCases::test_a_model_instance_round_trips_by_primary_key_and_type
+PASSED tests/test_hardening_strategy.py::TestSessionCornerCases::test_an_association_instance_also_round_trips
+PASSED tests/test_hardening_strategy.py::TestSessionCornerCases::test_a_mapping_without_both_markers_is_returned_unchanged
+PASSED tests/test_hardening_strategy.py::TestSessionCornerCases::test_a_multidict_is_flattened_to_a_plain_mapping
+PASSED tests/test_hardening_strategy.py::TestSessionCornerCases::test_plain_values_are_left_alone_both_ways
+PASSED tests/test_hardening_strategy.py::TestSessionCornerCases::test_the_model_marker_is_only_used_for_mapped_classes
+PASSED tests/test_hardening_strategy.py::TestSettingsCornerCases::test_a_setting_is_read_from_the_application_configuration
+PASSED tests/test_hardening_strategy.py::TestSettingsCornerCases::test_only_url_settings_are_coerced_to_text
+PASSED tests/test_hardening_strategy.py::TestSettingsCornerCases::test_a_url_setting_that_is_already_text_is_untouched
+PASSED tests/test_hardening_strategy.py::TestSettingsCornerCases::test_a_missing_setting_names_itself_in_the_key_error
+PASSED tests/test_hardening_strategy.py::TestSettingsCornerCases::test_the_environment_is_the_second_source_for_settings
+PASSED tests/test_hardening_strategy.py::TestSettingsCornerCases::test_the_configuration_wins_over_the_environment
+PASSED tests/test_hardening_strategy.py::TestSettingsCornerCases::test_the_default_language_is_the_documented_one
+PASSED tests/test_hardening_strategy.py::TestSettingsCornerCases::test_the_language_can_be_configured
+PASSED tests/test_hardening_strategy.py::TestSettingsCornerCases::test_a_random_string_honours_the_requested_size
+PASSED tests/test_hardening_strategy.py::TestTemplatingCornerCases::test_the_html_helper_builds_a_flask_html_response
+PASSED tests/test_hardening_strategy.py::TestTemplatingCornerCases::test_a_template_is_rendered_from_the_application_folder
+PASSED tests/test_hardening_strategy.py::TestTemplatingCornerCases::test_a_string_template_is_rendered_with_its_context
+PASSED tests/test_hardening_strategy.py::TestTemplatingCornerCases::test_a_template_wins_over_an_inline_string
+PASSED tests/test_hardening_strategy.py::TestTemplatingCornerCases::test_rendering_nothing_is_rejected_with_a_message
+PASSED tests/test_hardening_strategy.py::TestTemplatingCornerCases::test_the_template_strategy_renders_both_sources
+PASSED tests/test_hardening_strategy.py::TestTemplatingCornerCases::test_the_template_strategy_tolerates_a_missing_context
+PASSED tests/test_hardening_strategy.py::TestAuthenticateCornerCases::test_the_backend_path_is_the_dotted_class_path
+PASSED tests/test_hardening_strategy.py::TestAuthenticateCornerCases::test_a_failed_authentication_is_not_annotated
+PASSED tests/test_hardening_strategy.py::TestAuthenticateCornerCases::test_the_strategy_storage_and_backend_are_handed_to_the_backend
+PASSED tests/test_hardening_strategy.py::TestAuthenticateCornerCases::test_an_explicit_request_overrides_the_bound_one
+PASSED tests/test_hardening_strategy.py::TestAuthenticateCornerCases::test_cleaning_the_arguments_moves_the_request_into_the_keywords
+PASSED tests/test_hardening_strategy.py::TestConfirmationHandshakeCornerCases::test_the_rendered_form_posts_back_to_the_current_path
+PASSED tests/test_hardening_strategy.py::TestConfirmationHandshakeCornerCases::test_the_form_carries_a_fresh_thirty_two_character_nonce
+PASSED tests/test_hardening_strategy.py::TestConfirmationHandshakeCornerCases::test_each_render_rotates_the_nonce
+PASSED tests/test_hardening_strategy.py::TestConfirmationHandshakeCornerCases::test_the_confirmation_flag_is_submitted_as_one
+PASSED tests/test_hardening_strategy.py::TestConfirmationHandshakeCornerCases::test_the_response_is_an_html_response
+PASSED tests/test_hardening_strategy.py::TestConfirmationHandshakeCornerCases::test_a_confirmation_needs_the_stored_nonce_to_exist
+PASSED tests/test_hardening_strategy.py::TestConfirmationHandshakeCornerCases::test_a_confirmation_needs_the_nonce_to_match_exactly
+PASSED tests/test_hardening_strategy.py::TestConfirmationHandshakeCornerCases::test_an_empty_stored_nonce_never_confirms
+PASSED tests/test_hardening_strategy.py::TestConfirmationHandshakeCornerCases::test_a_disabled_confirmation_parameter_never_confirms
+PASSED tests/test_hardening_strategy.py::TestConfirmationHandshakeCornerCases::test_the_confirmation_result_is_a_plain_boolean
+PASSED tests/test_hardening_strategy.py::TestSessionValueFromTheRequest::test_a_flattened_request_keeps_the_query_value
+PASSED tests/test_hardening_strategy.py::TestSessionValueFromTheRequest::test_the_request_root_is_stable_in_a_session_value
+PASSED tests/test_hardening_views.py::TestBlueprintShape::test_the_blueprint_is_named_social
+PASSED tests/test_hardening_views.py::TestBlueprintShape::test_the_blueprint_ships_its_own_template_folder
+PASSED tests/test_hardening_views.py::TestBlueprintShape::test_the_blueprint_is_registered_once_on_the_application
+PASSED tests/test_hardening_views.py::TestBlueprintShape::test_every_documented_endpoint_has_the_documented_rule
+PASSED tests/test_hardening_views.py::TestBlueprintShape::test_the_login_route_is_post_only
+PASSED tests/test_hardening_views.py::TestBlueprintShape::test_the_complete_route_accepts_both_verbs
+PASSED tests/test_hardening_views.py::TestBlueprintShape::test_both_disconnect_routes_are_post_only
+PASSED tests/test_hardening_views.py::TestBlueprintShape::test_the_urls_can_be_built_by_endpoint_name
+PASSED tests/test_hardening_views.py::TestBlueprintShape::test_the_association_id_segment_only_accepts_integers
+PASSED tests/test_hardening_views.py::TestBlueprintShape::test_an_unknown_backend_is_a_not_found_on_every_route
+PASSED tests/test_hardening_views.py::TestSessionHelperCornerCases::test_the_session_key_is_the_documented_one
+PASSED tests/test_hardening_views.py::TestSessionHelperCornerCases::test_the_default_timeout_is_no_timeout
+PASSED tests/test_hardening_views.py::TestSessionHelperCornerCases::test_the_user_id_is_stored_as_text
+PASSED tests/test_hardening_views.py::TestSessionHelperCornerCases::test_logging_in_marks_the_session_modified
+PASSED tests/test_hardening_views.py::TestSessionHelperCornerCases::test_a_text_user_id_is_coerced_back_to_an_integer_lookup
+PASSED tests/test_hardening_views.py::TestSessionHelperCornerCases::test_an_id_that_no_longer_exists_yields_no_user
+PASSED tests/test_hardening_views.py::TestSessionHelperCornerCases::test_an_inactive_user_is_not_the_current_user
+PASSED tests/test_hardening_views.py::TestSessionHelperCornerCases::test_no_expiry_clears_the_permanent_flag
+PASSED tests/test_hardening_views.py::TestSessionHelperCornerCases::test_an_expiry_sets_the_lifetime_in_seconds
+PASSED tests/test_hardening_views.py::TestSessionHelperCornerCases::test_a_zero_expiry_is_still_a_permanent_session
+PASSED tests/test_hardening_views.py::TestSessionTimeoutArithmetic::test_the_provider_value_is_ignored_while_expiration_is_disabled
+PASSED tests/test_hardening_views.py::TestSessionTimeoutArithmetic::test_a_disabled_expiration_still_caps_at_the_maximum
+PASSED tests/test_hardening_views.py::TestSessionTimeoutArithmetic::test_a_disabled_expiration_never_reads_the_provider_value
+PASSED tests/test_hardening_views.py::TestSessionTimeoutArithmetic::test_the_provider_value_is_used_verbatim_without_a_maximum
+PASSED tests/test_hardening_views.py::TestSessionTimeoutArithmetic::test_the_maximum_wins_when_it_is_smaller
+PASSED tests/test_hardening_views.py::TestSessionTimeoutArithmetic::test_the_provider_value_wins_when_it_is_smaller
+PASSED tests/test_hardening_views.py::TestSessionTimeoutArithmetic::test_a_zero_maximum_is_honoured_rather_than_treated_as_absent
+PASSED tests/test_hardening_views.py::TestSessionTimeoutArithmetic::test_a_missing_provider_value_falls_back_to_the_maximum
+PASSED tests/test_hardening_views.py::TestSessionTimeoutArithmetic::test_neither_value_means_no_expiry
+PASSED tests/test_hardening_views.py::TestSessionTimeoutArithmetic::test_a_fractional_provider_value_is_preserved
+PASSED tests/test_hardening_views.py::TestLoginSideEffects::test_the_backend_path_is_recorded_on_the_user
+PASSED tests/test_hardening_views.py::TestLoginSideEffects::test_the_user_is_logged_into_the_session
+PASSED tests/test_hardening_views.py::TestLoginSideEffects::test_a_non_numeric_maximum_is_ignored
+PASSED tests/test_hardening_views.py::TestLoginSideEffects::test_a_text_maximum_is_still_honoured_when_numeric
+PASSED tests/test_hardening_views.py::TestLoginSideEffects::test_an_unusable_expiry_falls_back_to_no_expiry
+PASSED tests/test_hardening_views.py::TestDisconnectRouteCornerCases::test_disconnecting_an_unknown_association_id_is_rejected
+PASSED tests/test_hardening_views.py::TestDisconnectRouteCornerCases::test_an_anonymous_disconnect_is_unauthorised_on_both_routes
+PASSED tests/test_hardening_views.py::TestDisconnectRouteCornerCases::test_a_get_on_the_disconnect_routes_is_rejected
+PASSED tests/test_hardening_views.py::TestExceptionHandlerHelpers::test_the_message_of_a_failure_is_its_text
+PASSED tests/test_hardening_views.py::TestExceptionHandlerHelpers::test_the_redirect_target_comes_from_the_login_error_setting
+PASSED tests/test_hardening_views.py::TestExceptionHandlerHelpers::test_re_raising_follows_the_debug_flag_by_default
+PASSED tests/test_hardening_views.py::TestExceptionHandlerHelpers::test_the_handler_is_registered_for_the_social_core_base_exception
+PASSED tests/test_hardening_views.py::TestExceptionHandlerHelpers::test_registering_the_handler_twice_is_idempotent
+PASSED tests/test_hardening_views.py::TestCompleteReadsTheQueryStringFirst::test_complete_prefers_the_query_state_over_a_posted_one
+PASSED tests/test_hardening_views.py::TestConfirmationReadsTheQueryFirst::test_a_query_confirmation_outranks_a_posted_denial
+PASSED tests/test_hardening_views.py::TestConfirmationReadsTheQueryFirst::test_the_confirmation_form_action_is_the_request_root
+PASSED tests/test_hardening_views.py::TestTranslationSeesTheRealFailure::test_a_posted_state_does_not_masquerade_as_the_backend_failure
+PASSED tests/test_hardening_views.py::TestExpiryUsesTheResolvedRequest::test_a_posted_state_does_not_block_the_login_session
+PASSED tests/test_migration_contract.py::TestDependencyManifests::test_a_dependency_manifest_exists
+PASSED tests/test_migration_contract.py::TestDependencyManifests::test_the_flask_stack_is_declared
+PASSED tests/test_migration_contract.py::TestDependencyManifests::test_social_auth_core_is_still_declared
+PASSED tests/test_migration_contract.py::TestDependencyManifests::test_django_is_no_longer_declared
+PASSED tests/test_migration_contract.py::TestDependencyManifests::test_the_packaging_metadata_advertises_flask
+PASSED tests/test_migration_contract.py::TestDependencyManifests::test_the_packaged_package_is_social_flask
+PASSED tests/test_migration_contract.py::TestDjangoIsGone::test_no_module_imports_django
+PASSED tests/test_migration_contract.py::TestDjangoIsGone::test_nothing_references_a_django_settings_module
+PASSED tests/test_migration_contract.py::TestDjangoIsGone::test_the_django_package_and_its_wiring_are_deleted
+PASSED tests/test_migration_contract.py::TestDjangoIsGone::test_django_is_not_importable_from_the_package
+PASSED tests/test_migration_contract.py::TestTargetStack::test_flask_three_is_installed
+PASSED tests/test_migration_contract.py::TestTargetStack::test_sqlalchemy_two_is_installed
+PASSED tests/test_migration_contract.py::TestTargetStack::test_blinker_is_available_for_flask_signalling
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_package_declares_a_version
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_package_is_typed
+PASSED tests/test_migration_contract.py::TestTargetStack::test_init_app_is_the_documented_entry_point
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_declarative_base_is_sqlalchemy_two_style
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_shared_session_is_a_scoped_session
+PASSED tests/test_migration_contract.py::TestTargetStack::test_init_social_binds_the_shared_session
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_timestamp_helper_is_naive_utc
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_query_wrapper_offers_the_documented_surface
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_active_record_mixin_offers_save_and_delete
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_settings_helpers_are_exported
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_storage_mixins_are_exported
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_models_are_exported
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_strategy_and_template_strategy_are_exported
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_loader_helpers_are_exported
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_blueprint_is_a_flask_blueprint
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_exception_handler_is_registered_rather_than_a_middleware
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_cleanup_command_replaced_the_management_command
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_resume_confirmation_template_ships_with_the_package
+PASSED tests/test_migration_contract.py::TestTargetStack::test_the_cli_command_is_registered_on_the_application
+PASSED tests/test_migration_contract.py::TestTargetStack::test_a_default_strategy_is_installed_for_backend_construction
+PASSED tests/test_migration_contract.py::TestSchemaContract::test_the_association_schema_keeps_its_columns
+PASSED tests/test_migration_contract.py::TestSchemaContract::test_the_association_is_unique_per_provider_and_uid
+PASSED tests/test_migration_contract.py::TestSchemaContract::test_the_table_names_match_the_django_schema
+PASSED tests/test_migration_contract.py::TestSchemaContract::test_the_configurable_length_settings_are_honoured
+FAILED tests/test_behaviour_requestglue.py::TestContextProcessors::test_a_malformed_post_body_does_not_break_the_context
+FAILED tests/test_behaviour_strategy.py::TestTemplatingAndAuthentication::test_clean_authenticate_args_moves_the_request_into_kwargs
+FAILED tests/test_hardening_storage.py::TestUserLookupCornerCases::test_the_active_filter_can_be_replaced_through_the_configuration
+FAILED tests/test_hardening_strategy.py::TestAuthenticateCornerCases::test_cleaning_without_a_request_still_sets_the_keyword
+4 failed, 418 passed in 2.57s

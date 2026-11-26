@@ -1,0 +1,59 @@
+schema_version = "1.4"
+
+[task]
+name = "sharkdp/pastel-rust-to-javascript"
+version = "1.0.1"
+description = "Rewrite pastel (colour parsing, conversions through RGB, HSL, HSV, CMYK, Lab, LCh, OkLab and OkLCh, mixing, gradients, sorting, painting and its whole command line) as one Node.js project with a pastel command that behaves exactly as the original Rust binary: every output format, help text and error, on a large recorded corpus of upstream and generated invocations."
+authors = [{ name = "vineet.singh", email = "vineet.singh@ethara.ai" }, { name = "Nitish Tiwari", email = "nitish.tiwari@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "rust", "javascript", "node", "colour", "cli", "differential"]
+
+[metadata]
+category = "language-rewrite"
+repo = "https://github.com/sharkdp/pastel"
+base_commit = "5e9f9c01fe167f59ecc0888975c7ddc095816ca2"
+reference_commit = "96e18019ed600eb18d81e78918a249cdde77aab3"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 6600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 86400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:dc7eb66a9b57bf76005d019c71b393ee0708727653191bdf72a760c865110e44"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code and its logs/trajectory (for the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = ["node_modules"]
+
+[[artifacts]]
+source = "/logs/agent"

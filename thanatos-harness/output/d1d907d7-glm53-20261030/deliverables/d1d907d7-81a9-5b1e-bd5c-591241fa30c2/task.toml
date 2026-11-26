@@ -1,0 +1,74 @@
+schema_version = "1.4"
+
+[task]
+name = "zahgon/pythontr-api-django-to-flask"
+version = "1.0.0"
+description = "Migrate the pythontr_api backend from Django 4.2 + Django REST Framework to Flask 3.0 with Flask-SQLAlchemy and Alembic while preserving the HTTP contract, the Turkish error strings and the database schema"
+authors = [{ name = "Abhishek Singh", email = "abhishek.singh2@ethara.ai" }]
+keywords = ["python", "flask", "django", "django-rest-framework", "framework-migration", "sqlalchemy", "alembic"]
+
+[metadata]
+uuid_v5 = "d1d907d7-81a9-5b1e-bd5c-591241fa30c2"
+category = "framework"
+repo = "https://github.com/huseyinozdemir/pythontr_api"
+# No upstream PR: the migration is a single commit on the fork, named here instead.
+pull_request = "https://github.com/Zahgon/pythontr_api/commit/be844a3f7f58b19e1182798d410854d78dcea682"
+fork = "https://github.com/Zahgon/pythontr_api"
+base_commit = "4e16226de6f99160264aa8f0eadec96983ceacab"
+reference_commit = "be844a3f7f58b19e1182798d410854d78dcea682"
+evaluation_version = "pythontr-api-django-to-flask-rewardkit-1"
+harbor_version = "0.24.0"
+source_stack = "django 4.2 + djangorestframework 3.15"
+target_stack = "flask 3.0 + flask-sqlalchemy 3.1 + alembic 1.13"
+ahead_commits = ["467de806fb27e2b4fbbbd067ba3ba381173f5500", "be844a3f7f58b19e1182798d410854d78dcea682"]
+
+# The verifier writes stock Harbor's reward shape: RewardKit names the blended score `reward`
+# (tests/reward.toml) and so does the early-exit path for an absent migration. The harness names its
+# graded score `score` and converts a Harbor reward only when the task declares the key it used.
+# Left undeclared, BOTH paths raise ScoreError and a measured reward cannot be recorded: that is what
+# discarded a complete 318-action rollout graded 0.18 on 2026-10-21.
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.anthropic.com", "api.openai.com"]
+
+[verifier.env]
+OPENAI_API_KEY = "not-used-the-codex-bridge-holds-the-credential"
+# PLACEHOLDER: judge credentials; set ANTHROPIC_API_KEY on the host running harbor.
+ANTHROPIC_API_KEY = "${ANTHROPIC_API_KEY}"
+
+# Built from tests/Dockerfile (bundles the hidden tests, uv and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.anthropic.com", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile (base commit + offline dependency cache).
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:529e0896947190aecdd1ba896342b2e517166a78291a0b5cd37335822e1f0d50"
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["bin", "obj", "TestResults", "__pycache__", ".venv", "node_modules"]
+
+[[artifacts]]
+source = "/logs/agent"

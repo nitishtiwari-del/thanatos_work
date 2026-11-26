@@ -1,0 +1,104 @@
+server:
+  applicationConnectors:
+    - type: http
+      bindHost: ${BIND_HOST:-127.0.0.1}
+      port: ${PORT:-8080}
+  adminConnectors:
+    - type: http
+      bindHost: ${BIND_HOST:-127.0.0.1}
+      port: ${ADMIN_PORT:-0}
+  requestLog:
+    appenders:
+      - type: console
+        layout:
+          type: govuk-pay-access-json
+          additionalFields:
+            container: "ledger"
+            environment: ${ENVIRONMENT}
+
+database:
+  driverClass: org.postgresql.Driver
+  user: ${DB_USER}
+  password: ${DB_PASSWORD}
+  url: jdbc:postgresql://${DB_HOST}/${DB_NAME:-ledger}?sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory&${DB_SSL_OPTION}
+
+  # the maximum amount of time to wait on an empty pool before throwing an maception
+  maxWaitForConnection: 1s
+
+  # the SQL query to run when validating a connection's liveness
+  validationQuery: "SELECT '1'"
+
+  # the timeout before a connection validation queries fail
+  validationQueryTimeout: 2s
+
+  # The initial size of the connection pool
+  initialSize: 4
+
+  # the minimum number of connections to keep open
+  minSize: 4
+
+  # the maximum number of connections to keep open
+  maxSize: 8
+
+  # whether or not idle connections should be validated
+  checkConnectionWhileIdle: false
+
+  # the amount of time to sleep between runs of the idle connection validation, abandoned cleaner and idle pool resizing
+  evictionInterval: 10s
+
+  # the minimum amount of time an connection must sit idle in the pool before it is eligible for eviction
+  minIdleTime: 1 minute
+
+
+logging:
+  level: INFO
+  appenders:
+    - type: logstash-console
+      threshold: ALL
+      target: stdout
+      customFields:
+        container: "ledger"
+        environment: ${ENVIRONMENT}
+    - type: sentry
+      threshold: ERROR
+      dsn: ${SENTRY_DSN:-https://example.com@dummy/1}
+      environment: ${ENVIRONMENT}
+
+sqsConfig:
+  nonStandardServiceEndpoint: ${AWS_SQS_NON_STANDARD_SERVICE_ENDPOINT:-false}
+  endpoint: ${AWS_SQS_ENDPOINT:-}
+  region: ${AWS_SQS_REGION}
+  secretKey: ${AWS_SECRET_KEY}
+  accessKey: ${AWS_ACCESS_KEY}
+  eventQueueUrl: ${AWS_SQS_PAYMENT_EVENT_QUEUE_URL}
+  messageMaximumWaitTimeInSeconds: ${AWS_SQS_MESSAGE_MAXIMUM_WAIT_TIME_IN_SECONDS:-20}
+  messageMaximumBatchSize: ${AWS_SQS_MESSAGE_MAXIMUM_BATCH_SIZE:-10}
+
+snsConfig:
+  snsEnabled: ${SNS_ENABLED:-false}
+  nonStandardServiceEndpoint: ${AWS_SNS_NON_STANDARD_SERVICE_ENDPOINT:-false}
+  endpoint: ${AWS_SNS_ENDPOINT:-}
+  secretKey: ${AWS_SECRET_KEY}
+  accessKey: ${AWS_ACCESS_KEY}
+  region: ${AWS_SNS_REGION:-eu-west-1}
+  cardPaymentEventsTopicArn: ${SNS_TOPIC_CARD_PAYMENT_EVENTS_ARN}
+  cardPaymentDisputeEventsTopicArn: ${SNS_TOPIC_CARD_PAYMENT_DISPUTE_EVENTS_ARN}
+  publishCardPaymentEventsToSns: ${PUBLISH_CARD_PAYMENT_EVENTS_TO_SNS:-false}
+  publishCardPaymentDisputeEventsToSns: ${PUBLISH_CARD_PAYMENT_DISPUTE_EVENTS_TO_SNS:-false}
+
+queueMessageReceiverConfig:
+  backgroundProcessingEnabled: ${BACKGROUND_PROCESSING_ENABLED:-true}
+  threadDelayInMilliseconds: ${QUEUE_MESSAGE_RECEIVER_THREAD_DELAY_IN_MILLISECONDS:-1}
+  numberOfThreads: ${QUEUE_MESSAGE_RECEIVER_NUMBER_OF_THREADS:-1}
+  messageRetryDelayInSeconds: ${QUEUE_MESSAGE_RETRY_DELAY_IN_SECONDS:-900}
+
+reportingConfig:
+  streamingCsvPageSize: ${STREAMING_CSV_PAGE_SIZE:-5000}
+  searchQueryTimeoutInSeconds: ${REPORTING_SEARCH_QUERY_TIMEOUT_IN_SECONDS:-55}
+
+ecsContainerMetadataUriV4: ${ECS_CONTAINER_METADATA_URI_V4:-}
+
+expungeOrRedactHistoricalDataConfig:
+  expungeAndRedactHistoricalDataEnabled: ${EXPUNGE_AND_REDACT_HISTORICAL_DATA_ENABLED:-false}
+  expungeOrRedactDataOlderThanDays: ${EXPUNGE_OR_REDACT_DATA_OLDER_THAN_DAYS:-2555}
+  noOfTransactionsToRedact: ${EXPUNGE_NO_OF_TRANSACTIONS_PER_TASK_RUN:-2500}

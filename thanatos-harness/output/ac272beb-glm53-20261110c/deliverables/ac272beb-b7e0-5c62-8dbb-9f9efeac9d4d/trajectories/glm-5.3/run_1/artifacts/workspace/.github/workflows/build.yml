@@ -1,0 +1,62 @@
+name: Build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Check for HEMTT project
+        id: check_files
+        run: |
+          if [ -f ".hemtt/project.toml" ]; then
+            echo "is_mod=true" >> $GITHUB_OUTPUT
+          else
+            echo "is_mod=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Install dependencies
+        if: steps.check_files.outputs.is_mod == 'true'
+        run: sudo apt-get update && sudo apt-get install -y zip unzip
+
+      - name: Setup HEMTT
+        if: steps.check_files.outputs.is_mod == 'true'
+        uses: arma-actions/hemtt@v1
+        with:
+          annotate: false
+
+      - name: Run HEMTT build
+        if: steps.check_files.outputs.is_mod == 'true'
+        run: bash build.sh build
+
+      - name: Setup Rust
+        if: steps.check_files.outputs.is_mod == 'true'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build the toolbox
+        if: steps.check_files.outputs.is_mod == 'true'
+        run: |
+          if [ -d ".uksf_tools" ]; then
+            (cd .uksf_tools && cargo build --release --offline)
+            echo "$PWD/.uksf_tools/target/release" >> $GITHUB_PATH
+          else
+            cargo build --release --offline
+            echo "$PWD/target/release" >> $GITHUB_PATH
+          fi
+
+      - name: Mod Size Report
+        if: steps.check_files.outputs.is_mod == 'true'
+        run: uksft-tools size_reporter
+
+      - name: Mod Integrity Check
+        if: steps.check_files.outputs.is_mod == 'true'
+        run: uksft-tools mod_integrity_checker .hemttout/build --unsigned

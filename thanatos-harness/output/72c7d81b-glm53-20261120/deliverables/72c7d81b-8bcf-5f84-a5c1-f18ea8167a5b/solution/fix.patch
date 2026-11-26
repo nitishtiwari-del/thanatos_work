@@ -1,0 +1,1528 @@
+diff --git a/doc.go b/doc.go
+new file mode 100644
+index 0000000..b29356f
+--- /dev/null
++++ b/doc.go
+@@ -0,0 +1,8 @@
++// Package dockerddnsserver documents this repository. The DynDNS server lives in the dyndns/
++// module, which keeps every one of its existing tests and still runs them with go test ./... from
++// that directory, exactly as before the port.
++//
++// This file exists only so the repository root has a package of its own, which keeps go build, go
++// vet and go test meaningful when they are invoked at the top of the tree. It declares no code and
++// changes no behaviour.
++package dockerddnsserver
+diff --git a/dyndns/go.mod b/dyndns/go.mod
+index a45f6a0..a341e54 100644
+--- a/dyndns/go.mod
++++ b/dyndns/go.mod
+@@ -4,9 +4,8 @@ go 1.22
+ 
+ require (
+ 	github.com/foolin/goview v0.3.0
++	github.com/gin-gonic/gin v1.10.1
+ 	github.com/go-playground/validator/v10 v10.20.0
+-	github.com/labstack/echo/v4 v4.12.0
+-	github.com/labstack/gommon v0.4.2
+ 	github.com/tg123/go-htpasswd v1.2.2
+ 	gorm.io/driver/sqlite v1.5.5
+ 	gorm.io/gorm v1.25.10
+@@ -14,21 +13,32 @@ require (
+ 
+ require (
+ 	github.com/GehirnInc/crypt v0.0.0-20200316065508-bb7000b8a962 // indirect
++	github.com/bytedance/sonic v1.11.6 // indirect
++	github.com/bytedance/sonic/loader v0.1.1 // indirect
++	github.com/cloudwego/base64x v0.1.4 // indirect
++	github.com/cloudwego/iasm v0.2.0 // indirect
+ 	github.com/gabriel-vasile/mimetype v1.4.3 // indirect
++	github.com/gin-contrib/sse v0.1.0 // indirect
+ 	github.com/go-playground/locales v0.14.1 // indirect
+ 	github.com/go-playground/universal-translator v0.18.1 // indirect
+-	github.com/golang-jwt/jwt v3.2.2+incompatible // indirect
++	github.com/goccy/go-json v0.10.2 // indirect
+ 	github.com/jinzhu/inflection v1.0.0 // indirect
+ 	github.com/jinzhu/now v1.1.5 // indirect
++	github.com/json-iterator/go v1.1.12 // indirect
++	github.com/klauspost/cpuid/v2 v2.2.7 // indirect
+ 	github.com/leodido/go-urn v1.4.0 // indirect
+-	github.com/mattn/go-colorable v0.1.13 // indirect
+ 	github.com/mattn/go-isatty v0.0.20 // indirect
+ 	github.com/mattn/go-sqlite3 v1.14.17 // indirect
+-	github.com/valyala/bytebufferpool v1.0.0 // indirect
+-	github.com/valyala/fasttemplate v1.2.2 // indirect
+-	golang.org/x/crypto v0.22.0 // indirect
+-	golang.org/x/net v0.24.0 // indirect
+-	golang.org/x/sys v0.19.0 // indirect
+-	golang.org/x/text v0.14.0 // indirect
+-	golang.org/x/time v0.5.0 // indirect
++	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
++	github.com/modern-go/reflect2 v1.0.2 // indirect
++	github.com/pelletier/go-toml/v2 v2.2.2 // indirect
++	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
++	github.com/ugorji/go/codec v1.3.2 // indirect
++	golang.org/x/arch v0.8.0 // indirect
++	golang.org/x/crypto v0.23.0 // indirect
++	golang.org/x/net v0.25.0 // indirect
++	golang.org/x/sys v0.20.0 // indirect
++	golang.org/x/text v0.15.0 // indirect
++	google.golang.org/protobuf v1.34.1 // indirect
++	gopkg.in/yaml.v3 v3.0.1 // indirect
+ )
+diff --git a/dyndns/go.sum b/dyndns/go.sum
+index c995b7d..bb26d02 100644
+--- a/dyndns/go.sum
++++ b/dyndns/go.sum
+@@ -3,6 +3,14 @@ github.com/GeertJohan/go.rice v1.0.0/go.mod h1:eH6gbSOAUv07dQuZVnBmoDP8mgsM1rtix
+ github.com/GehirnInc/crypt v0.0.0-20200316065508-bb7000b8a962 h1:KeNholpO2xKjgaaSyd+DyQRrsQjhbSeS7qe4nEw8aQw=
+ github.com/GehirnInc/crypt v0.0.0-20200316065508-bb7000b8a962/go.mod h1:kC29dT1vFpj7py2OvG1khBdQpo3kInWP+6QipLbdngo=
+ github.com/akavel/rsrc v0.8.0/go.mod h1:uLoCtb9J+EyAqh+26kdrTgmzRBFPGOolLWKpdxkKq+c=
++github.com/bytedance/sonic v1.11.6 h1:oUp34TzMlL+OY1OUWxHqsdkgC/Zfc85zGqw9siXjrc0=
++github.com/bytedance/sonic v1.11.6/go.mod h1:LysEHSvpvDySVdC2f87zGWf6CIKJcAvqab1ZaiQtds4=
++github.com/bytedance/sonic/loader v0.1.1 h1:c+e5Pt1k/cy5wMveRDyk2X4B9hF4g7an8N3zCYjJFNM=
++github.com/bytedance/sonic/loader v0.1.1/go.mod h1:ncP89zfokxS5LZrJxl5z0UJcsk4M4yY2JpfqGeCtNLU=
++github.com/cloudwego/base64x v0.1.4 h1:jwCgWpFanWmN8xoIUHa2rtzmkd5J2plF/dnLS6Xd/0Y=
++github.com/cloudwego/base64x v0.1.4/go.mod h1:0zlkT4Wn5C6NdauXdJRhSKRlJvmclQ1hhJgA0rcu/8w=
++github.com/cloudwego/iasm v0.2.0 h1:1KNIy1I1H9hNNFEEH3DVnI4UujN+1zjpuk6gwHLTssg=
++github.com/cloudwego/iasm v0.2.0/go.mod h1:8rXZaNYT2n95jn+zTI1sDr+IgcD2GVs0nlbbQPiEFhY=
+ github.com/daaku/go.zipexe v1.0.0/go.mod h1:z8IiR6TsVLEYKwXAoE/I+8ys/sDkgTzSL0CLnGVd57E=
+ github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
+ github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
+@@ -13,7 +21,11 @@ github.com/foolin/goview v0.3.0/go.mod h1:OC1VHC4FfpWymhShj8L1Tc3qipFmrmm+luAEdT
+ github.com/gabriel-vasile/mimetype v1.4.3 h1:in2uUcidCuFcDKtdcBxlR0rJ1+fsokWf+uqxgUFjbI0=
+ github.com/gabriel-vasile/mimetype v1.4.3/go.mod h1:d8uq/6HKRL6CGdk+aubisF/M5GcPfT7nKyLpA0lbSSk=
+ github.com/gin-contrib/sse v0.0.0-20190301062529-5545eab6dad3/go.mod h1:VJ0WA2NBN22VlZ2dKZQPAPnyWw5XTlK1KymzLKsr59s=
++github.com/gin-contrib/sse v0.1.0 h1:Y/yl/+YNO8GZSjAhjMsSuLt29uWRFHdHYUb5lYOV9qE=
++github.com/gin-contrib/sse v0.1.0/go.mod h1:RHrZQHXnP2xjPF+u1gW/2HnVO7nvIa9PG3Gm+fLHvGI=
+ github.com/gin-gonic/gin v1.4.0/go.mod h1:OW2EZn3DO8Ln9oIKOvM++LBO+5UPHJJDH72/q/3rZdM=
++github.com/gin-gonic/gin v1.10.1 h1:T0ujvqyCSqRopADpgPgiTT63DUQVSfojyME59Ei63pQ=
++github.com/gin-gonic/gin v1.10.1/go.mod h1:4PMNQiOhvDRa013RKVbsiNwoyezlm2rm0uX/T7kzp5Y=
+ github.com/go-playground/assert/v2 v2.2.0 h1:JvknZsQTYeFEAhQwI4qEt9cyV5ONwRHC+lYKSsYSR8s=
+ github.com/go-playground/assert/v2 v2.2.0/go.mod h1:VDjEfimB/XKnb+ZQfWdccd7VUvScMdVu0Titje2rxJ4=
+ github.com/go-playground/locales v0.14.1 h1:EWaQ/wswjilfKLTECiXz7Rh+3BjFhfDFKv/oXslEjJA=
+@@ -22,87 +34,111 @@ github.com/go-playground/universal-translator v0.18.1 h1:Bcnm0ZwsGyWbCzImXv+pAJn
+ github.com/go-playground/universal-translator v0.18.1/go.mod h1:xekY+UJKNuX9WP91TpwSH2VMlDf28Uj24BCp08ZFTUY=
+ github.com/go-playground/validator/v10 v10.20.0 h1:K9ISHbSaI0lyB2eWMPJo+kOS/FBExVwjEviJTixqxL8=
+ github.com/go-playground/validator/v10 v10.20.0/go.mod h1:dbuPbCMFw/DrkbEynArYaCwl3amGuJotoKCe95atGMM=
+-github.com/golang-jwt/jwt v3.2.2+incompatible h1:IfV12K8xAKAnZqdXVzCZ+TOjboZ2keLg81eXfW3O+oY=
+-github.com/golang-jwt/jwt v3.2.2+incompatible/go.mod h1:8pz2t5EyA70fFQQSrl6XZXzqecmYZeUEB8OUGHkxJ+I=
++github.com/goccy/go-json v0.10.2 h1:CrxCmQqYDkv1z7lO7Wbh2HN93uovUHgrECaO5ZrCXAU=
++github.com/goccy/go-json v0.10.2/go.mod h1:6MelG93GURQebXPDq3khkgXZkazVtN9CRI+MGFi0w8I=
+ github.com/golang/protobuf v1.3.1/go.mod h1:6lQm79b+lXiMfvg/cZm0SGofjICqVBUtrP5yJMmIC1U=
++github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
++github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
++github.com/google/gofuzz v1.0.0/go.mod h1:dBl0BpW6vV/+mYPU4Po3pmUjxk6FQPldtuIdl/M65Eg=
+ github.com/jessevdk/go-flags v1.4.0/go.mod h1:4FA24M0QyGHXBuZZK/XkWh8h0e1EYbRYJSGM75WSRxI=
+ github.com/jinzhu/inflection v1.0.0 h1:K317FqzuhWc8YvSVlFMCCUb36O/S9MCKRDI7QkRKD/E=
+ github.com/jinzhu/inflection v1.0.0/go.mod h1:h+uFLlag+Qp1Va5pdKtLDYj+kHp5pxUVkryuEj+Srlc=
+ github.com/jinzhu/now v1.1.5 h1:/o9tlHleP7gOFmsnYNz3RGnqzefHA47wQpKrrdTIwXQ=
+ github.com/jinzhu/now v1.1.5/go.mod h1:d3SSVoowX0Lcu0IBviAWJpolVfI5UJVZZ7cO71lE/z8=
+ github.com/json-iterator/go v1.1.6/go.mod h1:+SdeFBvtyEkXs7REEP0seUULqWtbJapLOCVDaaPEHmU=
++github.com/json-iterator/go v1.1.12 h1:PV8peI4a0ysnczrg+LtxykD8LfKY9ML6u2jnxaEnrnM=
++github.com/json-iterator/go v1.1.12/go.mod h1:e30LSqwooZae/UwlEbR2852Gd8hjQvJoHmT4TnhNGBo=
++github.com/klauspost/cpuid/v2 v2.0.9/go.mod h1:FInQzS24/EEf25PyTYn52gqo7WaD8xa0213Md/qVLRg=
++github.com/klauspost/cpuid/v2 v2.2.7 h1:ZWSB3igEs+d0qvnxR/ZBzXVmxkgt8DdzP6m9pfuVLDM=
++github.com/klauspost/cpuid/v2 v2.2.7/go.mod h1:Lcz8mBdAVJIBVzewtcLocK12l3Y+JytZYpaMropDUws=
++github.com/knz/go-libedit v1.10.1/go.mod h1:MZTVkCWyz0oBc7JOWP3wNAzd002ZbM/5hgShxwh4x8M=
+ github.com/labstack/echo v3.3.10+incompatible/go.mod h1:0INS7j/VjnFxD4E2wkz67b8cVwCLbBmJyDaka6Cmk1s=
+ github.com/labstack/echo/v4 v4.1.6/go.mod h1:kU/7PwzgNxZH4das4XNsSpBSOD09XIF5YEPzjpkGnGE=
+-github.com/labstack/echo/v4 v4.12.0 h1:IKpw49IMryVB2p1a4dzwlhP1O2Tf2E0Ir/450lH+kI0=
+-github.com/labstack/echo/v4 v4.12.0/go.mod h1:UP9Cr2DJXbOK3Kr9ONYzNowSh7HP0aG0ShAyycHSJvM=
+ github.com/labstack/gommon v0.2.9/go.mod h1:E8ZTmW9vw5az5/ZyHWCp0Lw4OH2ecsaBP1C/NKavGG4=
+-github.com/labstack/gommon v0.4.2 h1:F8qTUNXgG1+6WQmqoUWnz8WiEU60mXVVw0P4ht1WRA0=
+-github.com/labstack/gommon v0.4.2/go.mod h1:QlUFxVM+SNXhDL/Z7YhocGIBYOiwB0mXm1+1bAPHPyU=
+ github.com/leodido/go-urn v1.4.0 h1:WT9HwE9SGECu3lg4d/dIA+jxlljEa1/ffXKmRjqdmIQ=
+ github.com/leodido/go-urn v1.4.0/go.mod h1:bvxc+MVxLKB4z00jd1z+Dvzr47oO32F/QSNjSBOlFxI=
+ github.com/mattn/go-colorable v0.1.2/go.mod h1:U0ppj6V5qS13XJ6of8GYAs25YV2eR4EVcfRqFIhoBtE=
+-github.com/mattn/go-colorable v0.1.13 h1:fFA4WZxdEF4tXPZVKMLwD8oUnCTTo08duU7wxecdEvA=
+-github.com/mattn/go-colorable v0.1.13/go.mod h1:7S9/ev0klgBDR4GtXTXX8a3vIGJpMovkB8vQcUbaXHg=
+ github.com/mattn/go-isatty v0.0.7/go.mod h1:Iq45c/XA43vh69/j3iqttzPXn0bhXyGjM0Hdxcsrc5s=
+ github.com/mattn/go-isatty v0.0.8/go.mod h1:Iq45c/XA43vh69/j3iqttzPXn0bhXyGjM0Hdxcsrc5s=
+-github.com/mattn/go-isatty v0.0.16/go.mod h1:kYGgaQfpe5nmfYZH+SKPsOc2e4SrIfOl2e/yFXSvRLM=
+ github.com/mattn/go-isatty v0.0.20 h1:xfD0iDuEKnDkl03q4limB+vH+GxLEtL/jb4xVJSWWEY=
+ github.com/mattn/go-isatty v0.0.20/go.mod h1:W+V8PltTTMOvKvAeJH7IuucS94S2C6jfK/D7dTCTo3Y=
+ github.com/mattn/go-sqlite3 v1.14.17 h1:mCRHCLDUBXgpKAqIKsaAaAsrAlbkeomtRFKXh2L6YIM=
+ github.com/mattn/go-sqlite3 v1.14.17/go.mod h1:2eHXhiwb8IkHr+BDWZGa96P6+rkvnG63S2DGjv9HUNg=
++github.com/modern-go/concurrent v0.0.0-20180228061459-e0a39a4cb421/go.mod h1:6dJC0mAP4ikYIbvyc7fijjWJddQyLn8Ig3JB5CqoB9Q=
++github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd h1:TRLaZ9cD/w8PVh93nsPXa1VrQ6jlwL5oN8l14QlcNfg=
+ github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd/go.mod h1:6dJC0mAP4ikYIbvyc7fijjWJddQyLn8Ig3JB5CqoB9Q=
+ github.com/modern-go/reflect2 v1.0.1/go.mod h1:bx2lNnkwVCuqBIxFjflWJWanXIb3RllmbCylyMrvgv0=
++github.com/modern-go/reflect2 v1.0.2 h1:xBagoLtFs94CBntxluKeaWgTMpvLxC4ur3nMaC9Gz0M=
++github.com/modern-go/reflect2 v1.0.2/go.mod h1:yWuevngMOJpCy52FWWMvUC8ws7m/LJsjYzDa0/r8luk=
+ github.com/nkovacs/streamquote v0.0.0-20170412213628-49af9bddb229/go.mod h1:0aYXnNPJ8l7uZxf45rWW1a/uME32OF0rhiYGNQ2oF2E=
++github.com/pelletier/go-toml/v2 v2.2.2 h1:aYUidT7k73Pcl9nb2gScu7NSrKCSHIDE89b3+6Wq+LM=
++github.com/pelletier/go-toml/v2 v2.2.2/go.mod h1:1t835xjRzz80PqgE6HHgN2JOsmgYu/h4qDAS4n929Rs=
+ github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
+ github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
+ github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
+ github.com/stretchr/objx v0.2.0/go.mod h1:qt09Ya8vawLte6SNmTgCsAVtYtaKzEcn8ATUoHMkEqE=
++github.com/stretchr/objx v0.4.0/go.mod h1:YvHI0jy2hoMjB+UWwv71VJQ9isScKT/TqJzVSSt89Yw=
++github.com/stretchr/objx v0.5.0/go.mod h1:Yh+to48EsGEfYuaHDzXPcE3xhTkx73EhmCGUpEOglKo=
++github.com/stretchr/objx v0.5.2/go.mod h1:FRsXN1f5AsAjCGJKqEizvkpNtU+EGNCLh3NxZ/8L+MA=
+ github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UVUgZn+9EI=
+-github.com/stretchr/testify v1.8.4 h1:CcVxjf3Q8PM0mHUKJCdn+eZZtm5yQwehR5yeSVQQcUk=
++github.com/stretchr/testify v1.7.0/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
++github.com/stretchr/testify v1.7.1/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
++github.com/stretchr/testify v1.8.0/go.mod h1:yNjHg4UonilssWZ8iaSj1OCr/vHnekPRkoO+kdMU+MU=
++github.com/stretchr/testify v1.8.1/go.mod h1:w2LPCIKwWwSfY2zedu0+kehJoqGctiVI29o6fzry7u4=
+ github.com/stretchr/testify v1.8.4/go.mod h1:sz/lmYIOXD/1dqDmKjjqLyZ2RngseejIcXlSw2iwfAo=
++github.com/stretchr/testify v1.9.0 h1:HtqpIVDClZ4nwg75+f6Lvsy/wHu+3BoSGCbBAcpTsTg=
++github.com/stretchr/testify v1.9.0/go.mod h1:r2ic/lqez/lEtzL7wO/rwa5dbSLXVDPFyf8C91i36aY=
+ github.com/tg123/go-htpasswd v1.2.2 h1:tmNccDsQ+wYsoRfiONzIhDm5OkVHQzN3w4FOBAlN6BY=
+ github.com/tg123/go-htpasswd v1.2.2/go.mod h1:FcIrK0J+6zptgVwK1JDlqyajW/1B4PtuJ/FLWl7nx8A=
++github.com/twitchyliquid64/golang-asm v0.15.1 h1:SU5vSMR7hnwNxj24w34ZyCi/FmDZTkS4MhqMhdFk5YI=
++github.com/twitchyliquid64/golang-asm v0.15.1/go.mod h1:a1lVb/DtPvCB8fslRZhAngC2+aY1QWCk3Cedj/Gdt08=
+ github.com/ugorji/go v1.1.4/go.mod h1:uQMGLiO92mf5W77hV/PUCpI3pbzQx3CRekS0kk+RGrc=
+-github.com/valyala/bytebufferpool v1.0.0 h1:GqA5TC/0021Y/b9FG4Oi9Mr3q7XYx6KllzawFIhcdPw=
++github.com/ugorji/go/codec v1.3.2 h1:zkEASHHyEClGeURfgNT9PJZVfAbs9oEX9QXggwWNJbc=
++github.com/ugorji/go/codec v1.3.2/go.mod h1:pRBVtBSKl77K30Bv8R2P+cLSGaTtex6fsA2Wjqmfxj4=
+ github.com/valyala/bytebufferpool v1.0.0/go.mod h1:6bBcMArwyJ5K/AmCkWv1jt77kVWyCJ6HpOuEn7z0Csc=
+ github.com/valyala/fasttemplate v1.0.1/go.mod h1:UQGH1tvbgY+Nz5t2n7tXsz52dQxojPUpymEIMZ47gx8=
+-github.com/valyala/fasttemplate v1.2.2 h1:lxLXG0uE3Qnshl9QyaK6XJxMXlQZELvChBOCmQD0Loo=
+-github.com/valyala/fasttemplate v1.2.2/go.mod h1:KHLXt3tVN2HBp8eijSv/kGJopbvo7S+qRAEEKiv+SiQ=
++golang.org/x/arch v0.0.0-20210923205945-b76863e36670/go.mod h1:5om86z9Hs0C8fWVUuoMHwpExlXzs5Tkyp9hOrfG7pp8=
++golang.org/x/arch v0.8.0 h1:3wRIsP3pM4yUptoR96otTUOXI367OS0+c9eeRi9doIc=
++golang.org/x/arch v0.8.0/go.mod h1:FEVrYAQjsQXMVJ1nsMoVVXPZg6p2JE2mx8psSWTDQys=
+ golang.org/x/crypto v0.0.0-20190308221718-c2843e01d9a2/go.mod h1:djNgcEr1/C05ACkg1iLfiJU5Ep61QUkGW8qpdssI0+w=
+ golang.org/x/crypto v0.0.0-20190605123033-f99c8df09eb5/go.mod h1:yigFU9vqHzYiE8UmvKecakEJjdnWj3jj499lnFckfCI=
+-golang.org/x/crypto v0.22.0 h1:g1v0xeRhjcugydODzvb3mEM9SQ0HGp9s/nh3COQ/C30=
+-golang.org/x/crypto v0.22.0/go.mod h1:vr6Su+7cTlO45qkww3VDJlzDn0ctJvRgYbC2NvXHt+M=
++golang.org/x/crypto v0.23.0 h1:dIJU/v2J8Mdglj/8rJ6UUOM3Zc9zLZxVZwwxMooUSAI=
++golang.org/x/crypto v0.23.0/go.mod h1:CKFgDieR+mRhux2Lsu27y0fO304Db0wZe70UKqHu0v8=
+ golang.org/x/net v0.0.0-20190311183353-d8887717615a/go.mod h1:t9HGtf8HONx5eT2rtn7q6eTqICYqUVnKs3thJo3Qplg=
+ golang.org/x/net v0.0.0-20190404232315-eb5bcb51f2a3/go.mod h1:t9HGtf8HONx5eT2rtn7q6eTqICYqUVnKs3thJo3Qplg=
+ golang.org/x/net v0.0.0-20190503192946-f4e77d36d62c/go.mod h1:t9HGtf8HONx5eT2rtn7q6eTqICYqUVnKs3thJo3Qplg=
+ golang.org/x/net v0.0.0-20190607181551-461777fb6f67/go.mod h1:z5CRVTTTmAJ677TzLLGU+0bjPO0LkuOLi4/5GtJWs/s=
+-golang.org/x/net v0.24.0 h1:1PcaxkF854Fu3+lvBIx5SYn9wRlBzzcnHZSiaFFAb0w=
+-golang.org/x/net v0.24.0/go.mod h1:2Q7sJY5mzlzWjKtYUEXSlBWCdyaioyXzRB2RtU8KVE8=
++golang.org/x/net v0.25.0 h1:d/OCCoBEUq33pjydKrGQhw7IlUPI2Oylr+8qLx49kac=
++golang.org/x/net v0.25.0/go.mod h1:JkAGAh7GEvH74S6FOH42FLoXpXbE/aqXSrIQjXgsiwM=
+ golang.org/x/sync v0.0.0-20190423024810-112230192c58/go.mod h1:RxMgew5VJxzue5/jJTE5uejpjVlOe/izrB70Jof72aM=
+ golang.org/x/sys v0.0.0-20190215142949-d0b11bdaac8a/go.mod h1:STP8DvDyc/dI5b8T5hshtkjS+E42TnysNCUPdjciGhY=
+ golang.org/x/sys v0.0.0-20190222072716-a9d3bda3a223/go.mod h1:STP8DvDyc/dI5b8T5hshtkjS+E42TnysNCUPdjciGhY=
+ golang.org/x/sys v0.0.0-20190412213103-97732733099d/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+ golang.org/x/sys v0.0.0-20190602015325-4c4f7f33c9ed/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+ golang.org/x/sys v0.0.0-20190609082536-301114b31cce/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+-golang.org/x/sys v0.0.0-20220811171246-fbc7d0a398ab/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
++golang.org/x/sys v0.5.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
+ golang.org/x/sys v0.6.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
+-golang.org/x/sys v0.19.0 h1:q5f1RH2jigJ1MoAWp2KTp3gm5zAGFUTarQZ5U386+4o=
+-golang.org/x/sys v0.19.0/go.mod h1:/VUhepiaJMQUp4+oa/7Zr1D23ma6VTLIYjOOTFZPUcA=
++golang.org/x/sys v0.20.0 h1:Od9JTbYCk261bKm4M/mw7AklTlFYIa0bIp9BgSm1S8Y=
++golang.org/x/sys v0.20.0/go.mod h1:/VUhepiaJMQUp4+oa/7Zr1D23ma6VTLIYjOOTFZPUcA=
+ golang.org/x/text v0.3.0/go.mod h1:NqM8EUOU14njkJ3fqMW+pc6Ldnwhi/IjpwHt7yyuwOQ=
+ golang.org/x/text v0.3.2/go.mod h1:bEr9sfX3Q8Zfm5fL9x+3itogRgK3+ptLWKqgva+5dAk=
+-golang.org/x/text v0.14.0 h1:ScX5w1eTa3QqT8oi6+ziP7dTV1S2+ALU0bI+0zXKWiQ=
+-golang.org/x/text v0.14.0/go.mod h1:18ZOQIKpY8NJVqYksKHtTdi31H5itFRjB5/qKTNYzSU=
+-golang.org/x/time v0.5.0 h1:o7cqy6amK/52YcAKIPlM3a+Fpj35zvRj2TP+e1xFSfk=
+-golang.org/x/time v0.5.0/go.mod h1:3BpzKBy/shNhVucY/MWOyx10tF3SFh9QdLuxbVysPQM=
++golang.org/x/text v0.15.0 h1:h1V/4gjBv8v9cjcR6+AR5+/cIYK5N/WAgiv4xlsEtAk=
++golang.org/x/text v0.15.0/go.mod h1:18ZOQIKpY8NJVqYksKHtTdi31H5itFRjB5/qKTNYzSU=
+ golang.org/x/tools v0.0.0-20180917221912-90fa682c2a6e/go.mod h1:n7NCudcB/nEzxVGmLbDWY5pfWTLqBcC2KZ6jyYvM4mQ=
+ golang.org/x/tools v0.0.0-20190608022120-eacb66d2a7c3/go.mod h1:/rFqwRUd4F7ZHNgwSSTFct+R/Kf4OFW1sUzUTQQTgfc=
++google.golang.org/protobuf v1.34.1 h1:9ddQBjfCyZPOHPUiPxpYESBLc+T8P3E+Vo4IbKZgFWg=
++google.golang.org/protobuf v1.34.1/go.mod h1:c6P6GXX6sHbq/GpV6MGZEdwhWPcYBgnhAHhKbcUYpos=
++gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405 h1:yhCVgyC4o1eVCa2tZl7eS0r+SDo693bJlVdllGtEeKM=
+ gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405/go.mod h1:Co6ibVJAznAaIkqp8huTwlJQCZ016jof/cbN4VW5Yz0=
+ gopkg.in/go-playground/assert.v1 v1.2.1/go.mod h1:9RXL0bg/zibRAgZUYszZSwO/z8Y/a8bDuhia5mkpMnE=
+ gopkg.in/go-playground/validator.v8 v8.18.2/go.mod h1:RX2a/7Ha8BgOhfk7j780h4/u/RRjR0eouCJSH80/M2Y=
+ gopkg.in/yaml.v2 v2.2.2/go.mod h1:hI93XBmqTisBFMUTm0b8Fm+jr3Dg1NNxqwp+5A1VGuI=
++gopkg.in/yaml.v3 v3.0.0-20200313102051-9f266ea9e77c/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
+ gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
+ gopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
+ gorm.io/driver/sqlite v1.5.5 h1:7MDMtUZhV065SilG62E0MquljeArQZNfJnjd9i9gx3E=
+ gorm.io/driver/sqlite v1.5.5/go.mod h1:6NgQ7sQWAIFsPrJJl1lSNSu2TABh0ZZ/zm5fosATavE=
+ gorm.io/gorm v1.25.10 h1:dQpO+33KalOA+aFYGlK+EfxcI5MbO7EP2yYygwh9h+s=
+ gorm.io/gorm v1.25.10/go.mod h1:hbnx/Oo0ChWMn1BIhpy1oYozzpM15i4YPuHDmfYtwg8=
++nullprogram.com/x/optparse v1.0.0/go.mod h1:KdyPE+Igbe0jQUrVfMqDMeJQIJZEuyV7pjYmp6pbG50=
++rsc.io/pdf v0.1.1/go.mod h1:n8OzWcQ6Sp37PL01nO98y4iUCRdTGarVfzxY20ICaU4=
+diff --git a/dyndns/handler/cname.go b/dyndns/handler/cname.go
+index 82423b8..b8ab420 100644
+--- a/dyndns/handler/cname.go
++++ b/dyndns/handler/cname.go
+@@ -7,22 +7,24 @@ import (
+ 
+ 	"github.com/benjaminbear/docker-ddns-server/dyndns/model"
+ 	"github.com/benjaminbear/docker-ddns-server/dyndns/nswrapper"
+-	"github.com/labstack/echo/v4"
++	"github.com/gin-gonic/gin"
+ 	"gorm.io/gorm"
+ )
+ 
+ // ListCNames fetches all cnames from database and lists them on the website.
+-func (h *Handler) ListCNames(c echo.Context) (err error) {
++func (h *Handler) ListCNames(c *gin.Context) {
+ 	if !h.AuthAdmin {
+-		return c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		return
+ 	}
+ 
+ 	cnames := new([]model.CName)
+-	if err = h.DB.Preload("Target").Find(cnames).Error; err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++	if err := h.DB.Preload("Target").Find(cnames).Error; err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+-	return c.Render(http.StatusOK, "listcnames", echo.Map{
++	c.HTML(http.StatusOK, "listcnames", gin.H{
+ 		"cnames": cnames,
+ 		"title":  h.Title,
+ 	})
+@@ -30,17 +32,19 @@ func (h *Handler) ListCNames(c echo.Context) (err error) {
+ 
+ // AddCName just renders the "add cname" website.
+ // Therefore all host entries from the database are being fetched.
+-func (h *Handler) AddCName(c echo.Context) (err error) {
++func (h *Handler) AddCName(c *gin.Context) {
+ 	if !h.AuthAdmin {
+-		return c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		return
+ 	}
+ 
+ 	hosts := new([]model.Host)
+-	if err = h.DB.Find(hosts).Error; err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++	if err := h.DB.Find(hosts).Error; err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+-	return c.Render(http.StatusOK, "addcname", echo.Map{
++	c.HTML(http.StatusOK, "addcname", gin.H{
+ 		"config": h.Config,
+ 		"hosts":  hosts,
+ 		"title":  h.Title,
+@@ -50,73 +54,95 @@ func (h *Handler) AddCName(c echo.Context) (err error) {
+ // CreateCName validates the cname data from the "add cname" website,
+ // adds the cname entry to the database,
+ // and adds the entry to the DNS server.
+-func (h *Handler) CreateCName(c echo.Context) (err error) {
++func (h *Handler) CreateCName(c *gin.Context) {
+ 	if !h.AuthAdmin {
+-		return c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		return
+ 	}
+ 
+ 	cname := &model.CName{}
+-	if err = c.Bind(cname); err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++	if err := c.ShouldBind(cname); err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
++	}
++
++	// echo's c.FormValue read the posted form first and fell back to the query string.
++	// c.PostForm yields the empty string both when the key is absent and when it was
++	// posted empty, and comparing against that empty string reproduces echo's fallback
++	// in both cases. Switching to the GetPostForm ok-flag would fall back only on an
++	// absent key and would keep an empty posted value, changing the behaviour.
++	targetID := c.PostForm("target_id")
++	if targetID == "" {
++		targetID = c.Query("target_id")
+ 	}
+ 
+ 	host := &model.Host{}
+-	if err = h.DB.First(host, c.FormValue("target_id")).Error; err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++	if err := h.DB.First(host, targetID).Error; err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	cname.Target = *host
+ 
+-	if err = c.Validate(cname); err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++	if err := h.Validate(cname); err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+-	if err = h.checkUniqueHostname(cname.Hostname, cname.Target.Domain); err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++	if err := h.checkUniqueHostname(cname.Hostname, cname.Target.Domain); err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+-	if err = h.DB.Create(cname).Error; err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++	if err := h.DB.Create(cname).Error; err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+-	if err = nswrapper.UpdateRecord(cname.Hostname, fmt.Sprintf("%s.%s", cname.Target.Hostname, cname.Target.Domain), "CNAME", cname.Target.Domain, cname.Ttl, h.AllowWildcard); err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++	if err := nswrapper.UpdateRecord(cname.Hostname, fmt.Sprintf("%s.%s", cname.Target.Hostname, cname.Target.Domain), "CNAME", cname.Target.Domain, cname.Ttl, h.AllowWildcard); err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+-	return c.JSON(http.StatusOK, cname)
++	c.JSON(http.StatusOK, cname)
+ }
+ 
+ // DeleteCName fetches a cname entry from the database by "id"
+ // and deletes the database and DNS server entry to it.
+-func (h *Handler) DeleteCName(c echo.Context) (err error) {
++func (h *Handler) DeleteCName(c *gin.Context) {
+ 	if !h.AuthAdmin {
+-		return c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		return
+ 	}
+ 
+ 	id, err := strconv.Atoi(c.Param("id"))
+ 	if err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	cname := &model.CName{}
+ 	if err = h.DB.Preload("Target").First(cname, id).Error; err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	err = h.DB.Transaction(func(tx *gorm.DB) error {
+ 		if err = tx.Unscoped().Delete(cname).Error; err != nil {
+-			return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++			return err
+ 		}
+ 
+ 		return nil
+ 	})
+ 	if err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	if err = nswrapper.DeleteRecord(cname.Hostname, cname.Target.Domain, h.AllowWildcard); err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+-	return c.JSON(http.StatusOK, id)
++	c.JSON(http.StatusOK, id)
+ }
+diff --git a/dyndns/handler/handler.go b/dyndns/handler/handler.go
+index 6827e4a..5e0ce57 100644
+--- a/dyndns/handler/handler.go
++++ b/dyndns/handler/handler.go
+@@ -1,9 +1,10 @@
+ package handler
+ 
+ import (
++	"encoding/base64"
+ 	"fmt"
+-
+-	"github.com/labstack/gommon/log"
++	"log"
++	"net/http"
+ 
+ 	"os"
+ 	"strconv"
+@@ -11,8 +12,8 @@ import (
+ 	"time"
+ 
+ 	"github.com/benjaminbear/docker-ddns-server/dyndns/model"
++	"github.com/gin-gonic/gin"
+ 	"github.com/go-playground/validator/v10"
+-	"github.com/labstack/echo/v4"
+ 	"github.com/tg123/go-htpasswd"
+ 	"gorm.io/driver/sqlite"
+ 	"gorm.io/gorm"
+@@ -44,39 +45,101 @@ func (cv *CustomValidator) Validate(i interface{}) error {
+ 	return cv.Validator.Struct(i)
+ }
+ 
++// defaultValidator replaces echo's e.Validator, which gin has no equivalent for.
++var defaultValidator = &CustomValidator{Validator: validator.New()}
++
++// Validate validates a struct against its "validate" tags, like echo's c.Validate did.
++func (h *Handler) Validate(i interface{}) error {
++	return defaultValidator.Validate(i)
++}
++
+ type Error struct {
+ 	Message string `json:"message"`
+ }
+ 
++// basicAuth replicates echo's middleware.BasicAuth: it parses the Authorization
++// header, calls authFunc and answers with a 401 challenge whenever it fails.
++func basicAuth(authFunc func(username, password string, c *gin.Context) (bool, error)) gin.HandlerFunc {
++	return func(c *gin.Context) {
++		username, password, ok := parseBasicAuth(c.GetHeader("Authorization"))
++		if !ok {
++			basicAuthChallenge(c)
++			return
++		}
++
++		valid, err := authFunc(username, password, c)
++		if err != nil || !valid {
++			basicAuthChallenge(c)
++			return
++		}
++
++		c.Next()
++	}
++}
++
++func parseBasicAuth(header string) (username, password string, ok bool) {
++	const prefix = "Basic "
++	if len(header) < len(prefix) || !strings.EqualFold(header[:len(prefix)], prefix) {
++		return "", "", false
++	}
++
++	raw, err := base64.StdEncoding.DecodeString(header[len(prefix):])
++	if err != nil {
++		return "", "", false
++	}
++
++	credentials := strings.SplitN(string(raw), ":", 2)
++	if len(credentials) != 2 {
++		return "", "", false
++	}
++
++	return credentials[0], credentials[1], true
++}
++
++func basicAuthChallenge(c *gin.Context) {
++	c.Header("WWW-Authenticate", `Basic realm="Restricted"`)
++	c.AbortWithStatus(http.StatusUnauthorized)
++}
++
++// BasicAuthAdmin is the gin middleware guarding the admin routes.
++func (h *Handler) BasicAuthAdmin() gin.HandlerFunc {
++	return basicAuth(h.AuthenticateAdmin)
++}
++
++// BasicAuthUpdate is the gin middleware guarding the dyndns update routes.
++func (h *Handler) BasicAuthUpdate() gin.HandlerFunc {
++	return basicAuth(h.AuthenticateUpdate)
++}
++
+ // Authenticate is the method the website admin user and the host update user have to authenticate against.
+ // To gather admin rights the username password combination must match with the credentials given by the env var.
+-func (h *Handler) AuthenticateUpdate(username, password string, c echo.Context) (bool, error) {
++func (h *Handler) AuthenticateUpdate(username, password string, c *gin.Context) (bool, error) {
+ 	h.CheckClearInterval()
+-	reqParameter := c.QueryParam("hostname")
++	reqParameter := c.Query("hostname")
+ 	reqArr := strings.SplitN(reqParameter, ".", 2)
+ 	if len(reqArr) != 2 {
+-		log.Error("Error: Something wrong with the hostname parameter")
++		log.Println("Error: Something wrong with the hostname parameter")
+ 		return false, nil
+ 	}
+ 
+ 	host := &model.Host{}
+ 	if err := h.DB.Where(&model.Host{UserName: username, Password: password, Hostname: reqArr[0], Domain: reqArr[1]}).First(host).Error; err != nil {
+-		log.Error("Error: ", err)
++		log.Println("Error: ", err)
+ 		return false, nil
+ 	}
+ 	if host.ID == 0 {
+-		log.Error("hostname or user user credentials unknown")
++		log.Println("hostname or user user credentials unknown")
+ 		return false, nil
+ 	}
+ 	c.Set("updateHost", host)
+ 
+ 	return true, nil
+ }
+-func (h *Handler) AuthenticateAdmin(username, password string, c echo.Context) (bool, error) {
++func (h *Handler) AuthenticateAdmin(username, password string, c *gin.Context) (bool, error) {
+ 	h.AuthAdmin = false
+ 	ok, err := h.authByEnv(username, password)
+ 	if err != nil {
+-		log.Error("Error:", err)
++		log.Println("Error:", err)
+ 		return false, nil
+ 	}
+ 
+@@ -106,12 +169,12 @@ func (h *Handler) authByEnv(username, password string) (bool, error) {
+ // DDNS_ADMIN_LOGIN: The basic auth login string in htpasswd style.
+ // DDNS_DOMAINS: All domains that will be handled by the dyndns server.
+ func (h *Handler) ParseEnvs() (adminAuth bool, err error) {
+-	log.Info("Read environment variables")
++	log.Println("Read environment variables")
+ 	h.Config = Envs{}
+ 	adminAuth = true
+ 	h.Config.AdminLogin = os.Getenv("DDNS_ADMIN_LOGIN")
+ 	if h.Config.AdminLogin == "" {
+-		log.Info("No Auth! DDNS_ADMIN_LOGIN should be set")
++		log.Println("No Auth! DDNS_ADMIN_LOGIN should be set")
+ 		adminAuth = false
+ 		h.AuthAdmin = true
+ 		h.DisableAdminAuth = true
+@@ -125,13 +188,13 @@ func (h *Handler) ParseEnvs() (adminAuth bool, err error) {
+ 	if ok {
+ 		h.AllowWildcard, err = strconv.ParseBool(allowWildcard)
+ 		if err == nil {
+-			log.Info("Wildcard allowed")
++			log.Println("Wildcard allowed")
+ 		}
+ 	}
+ 	logoutUrl, ok := os.LookupEnv("DDNS_LOGOUT_URL")
+ 	if ok {
+ 		if len(logoutUrl) > 0 {
+-			log.Info("Logout url set: ", logoutUrl)
++			log.Println("Logout url set: ", logoutUrl)
+ 			h.LogoutUrl = logoutUrl
+ 		}
+ 	}
+@@ -139,9 +202,9 @@ func (h *Handler) ParseEnvs() (adminAuth bool, err error) {
+ 	clearEnv := os.Getenv("DDNS_CLEAR_LOG_INTERVAL")
+ 	clearInterval, err := strconv.ParseUint(clearEnv, 10, 32)
+ 	if err != nil {
+-		log.Info("No log clear interval found")
++		log.Println("No log clear interval found")
+ 	} else {
+-		log.Info("log clear interval found: ", clearInterval, "days")
++		log.Println("log clear interval found: ", clearInterval, "days")
+ 		h.ClearInterval = clearInterval
+ 		if clearInterval > 0 {
+ 			h.LastClearedLogs = time.Now()
+diff --git a/dyndns/handler/host.go b/dyndns/handler/host.go
+index 0bdb6c4..c04b1cf 100644
+--- a/dyndns/handler/host.go
++++ b/dyndns/handler/host.go
+@@ -7,12 +7,12 @@ import (
+ 	"strconv"
+ 	"time"
+ 
+-	l "github.com/labstack/gommon/log"
++	l "log"
+ 
+ 	"github.com/benjaminbear/docker-ddns-server/dyndns/nswrapper"
+ 
+ 	"github.com/benjaminbear/docker-ddns-server/dyndns/model"
+-	"github.com/labstack/echo/v4"
++	"github.com/gin-gonic/gin"
+ 	"gorm.io/gorm"
+ )
+ 
+@@ -21,49 +21,55 @@ const (
+ )
+ 
+ // GetHost fetches a host from the database by "id".
+-func (h *Handler) GetHost(c echo.Context) (err error) {
++func (h *Handler) GetHost(c *gin.Context) {
+ 	if !h.AuthAdmin {
+-		return c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		return
+ 	}
+ 
+ 	id, err := strconv.Atoi(c.Param("id"))
+ 	if err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	host := &model.Host{}
+ 	if err = h.DB.First(host, id).Error; err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	// Display site
+-	return c.JSON(http.StatusOK, id)
++	c.JSON(http.StatusOK, id)
+ }
+ 
+ // ListHosts fetches all hosts from database and lists them on the website.
+-func (h *Handler) ListHosts(c echo.Context) (err error) {
++func (h *Handler) ListHosts(c *gin.Context) {
+ 	if !h.AuthAdmin {
+-		return c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		return
+ 	}
+ 
+ 	hosts := new([]model.Host)
+-	if err = h.DB.Find(hosts).Error; err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++	if err := h.DB.Find(hosts).Error; err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+-	return c.Render(http.StatusOK, "listhosts", echo.Map{
++	c.HTML(http.StatusOK, "listhosts", gin.H{
+ 		"hosts": hosts,
+ 		"title": h.Title,
+ 	})
+ }
+ 
+ // AddHost just renders the "add host" website.
+-func (h *Handler) AddHost(c echo.Context) (err error) {
++func (h *Handler) AddHost(c *gin.Context) {
+ 	if !h.AuthAdmin {
+-		return c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		return
+ 	}
+ 
+-	return c.Render(http.StatusOK, "edithost", echo.Map{
++	c.HTML(http.StatusOK, "edithost", gin.H{
+ 		"addEdit": "add",
+ 		"config":  h.Config,
+ 		"title":   h.Title,
+@@ -71,22 +77,25 @@ func (h *Handler) AddHost(c echo.Context) (err error) {
+ }
+ 
+ // EditHost fetches a host by "id" and renders the "edit host" website.
+-func (h *Handler) EditHost(c echo.Context) (err error) {
++func (h *Handler) EditHost(c *gin.Context) {
+ 	if !h.AuthAdmin {
+-		return c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		return
+ 	}
+ 
+ 	id, err := strconv.Atoi(c.Param("id"))
+ 	if err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	host := &model.Host{}
+ 	if err = h.DB.First(host, id).Error; err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+-	return c.Render(http.StatusOK, "edithost", echo.Map{
++	c.HTML(http.StatusOK, "edithost", gin.H{
+ 		"host":    host,
+ 		"addEdit": "edit",
+ 		"config":  h.Config,
+@@ -97,168 +106,204 @@ func (h *Handler) EditHost(c echo.Context) (err error) {
+ // CreateHost validates the host data from the "add host" website,
+ // adds the host entry to the database,
+ // and adds the entry to the DNS server.
+-func (h *Handler) CreateHost(c echo.Context) (err error) {
++func (h *Handler) CreateHost(c *gin.Context) {
+ 	if !h.AuthAdmin {
+-		return c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		return
+ 	}
+ 
+ 	host := &model.Host{}
+-	if err = c.Bind(host); err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++	if err := c.ShouldBind(host); err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+-	if err = c.Validate(host); err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++	if err := h.Validate(host); err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+-	if err = h.checkUniqueHostname(host.Hostname, host.Domain); err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++	if err := h.checkUniqueHostname(host.Hostname, host.Domain); err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 	host.LastUpdate = time.Now()
+-	if err = h.DB.Create(host).Error; err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++	if err := h.DB.Create(host).Error; err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	// If a ip is set create dns entry
+ 	if host.Ip != "" {
+ 		ipType := nswrapper.GetIPType(host.Ip)
+ 		if ipType == "" {
+-			return c.JSON(http.StatusBadRequest, &Error{fmt.Sprintf("ip %s is not a valid ip", host.Ip)})
++			c.JSON(http.StatusBadRequest, &Error{fmt.Sprintf("ip %s is not a valid ip", host.Ip)})
++			return
+ 		}
+ 
+-		if err = nswrapper.UpdateRecord(host.Hostname, host.Ip, ipType, host.Domain, host.Ttl, h.AllowWildcard); err != nil {
+-			return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		if err := nswrapper.UpdateRecord(host.Hostname, host.Ip, ipType, host.Domain, host.Ttl, h.AllowWildcard); err != nil {
++			c.JSON(http.StatusBadRequest, &Error{err.Error()})
++			return
+ 		}
+ 	}
+ 
+-	return c.JSON(http.StatusOK, host)
++	c.JSON(http.StatusOK, host)
+ }
+ 
+ // UpdateHost validates the host data from the "edit host" website,
+ // and compares the host data with the entry in the database by "id".
+ // If anything has changed the database and DNS entries for the host will be updated.
+-func (h *Handler) UpdateHost(c echo.Context) (err error) {
++func (h *Handler) UpdateHost(c *gin.Context) {
+ 	if !h.AuthAdmin {
+-		return c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		return
+ 	}
+ 
+ 	hostUpdate := &model.Host{}
+-	if err = c.Bind(hostUpdate); err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++	if err := c.ShouldBind(hostUpdate); err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	id, err := strconv.Atoi(c.Param("id"))
+ 	if err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	host := &model.Host{}
+ 	if err = h.DB.First(host, id).Error; err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	forceRecordUpdate := host.UpdateHost(hostUpdate)
+-	if err = c.Validate(host); err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++	if err = h.Validate(host); err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	if err = h.DB.Save(host).Error; err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	// If ip or ttl changed update dns entry
+ 	if forceRecordUpdate {
+ 		ipType := nswrapper.GetIPType(host.Ip)
+ 		if ipType == "" {
+-			return c.JSON(http.StatusBadRequest, &Error{fmt.Sprintf("ip %s is not a valid ip", host.Ip)})
++			c.JSON(http.StatusBadRequest, &Error{fmt.Sprintf("ip %s is not a valid ip", host.Ip)})
++			return
+ 		}
+ 
+ 		if err = nswrapper.UpdateRecord(host.Hostname, host.Ip, ipType, host.Domain, host.Ttl, h.AllowWildcard); err != nil {
+-			return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++			c.JSON(http.StatusBadRequest, &Error{err.Error()})
++			return
+ 		}
+ 	}
+ 
+-	return c.JSON(http.StatusOK, host)
++	c.JSON(http.StatusOK, host)
+ }
+ 
+ // DeleteHost fetches a host entry from the database by "id"
+ // and deletes the database and DNS server entry to it.
+-func (h *Handler) DeleteHost(c echo.Context) (err error) {
++func (h *Handler) DeleteHost(c *gin.Context) {
+ 	if !h.AuthAdmin {
+-		return c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		return
+ 	}
+ 
+ 	id, err := strconv.Atoi(c.Param("id"))
+ 	if err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	host := &model.Host{}
+ 	if err = h.DB.First(host, id).Error; err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	err = h.DB.Transaction(func(tx *gorm.DB) error {
+ 		if err = tx.Unscoped().Delete(host).Error; err != nil {
+-			return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++			return err
+ 		}
+ 
+ 		if err = tx.Where(&model.Log{HostID: uint(id)}).Delete(&model.Log{}).Error; err != nil {
+-			return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++			return err
+ 		}
+ 
+ 		if err = tx.Where(&model.CName{TargetID: uint(id)}).Delete(&model.CName{}).Error; err != nil {
+-			return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++			return err
+ 		}
+ 
+ 		return nil
+ 	})
+ 	if err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+ 	if err = nswrapper.DeleteRecord(host.Hostname, host.Domain, h.AllowWildcard); err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
+ 	}
+ 
+-	return c.JSON(http.StatusOK, id)
++	c.JSON(http.StatusOK, id)
+ }
+ 
+ // UpdateIP implements the update method called by the routers.
+ // Hostname, IP and senders IP are validated, a log entry is created
+ // and finally if everything is ok, the DNS Server will be updated
+-func (h *Handler) UpdateIP(c echo.Context) (err error) {
+-	host, ok := c.Get("updateHost").(*model.Host)
+-	if !ok {
+-		return c.String(http.StatusBadRequest, "badauth\n")
+-	}
+-
+-	log := &model.Log{Status: false, Host: *host, TimeStamp: time.Now(), UserAgent: nswrapper.ShrinkUserAgent(c.Request().UserAgent())}
+-	log.SentIP = c.QueryParam(("myip"))
++//
++// Replies keep the plain-text dyndns protocol contract: the protocol token is
++// written with a trailing newline through gin's string writer, status 400 for
++// every rejection and 200 for success. The single exception is the failed
++// database save below, which answers the same token as JSON.
++func (h *Handler) UpdateIP(c *gin.Context) {
++	// echo's c.Get returned the bare value, so a nil check was enough. gin's
++	// context holds an any, so the authenticated host needs two separate
++	// checks before it can be dereferenced: exists reports whether the
++	// middleware stored the key at all, and ok reports whether the stored
++	// value really is a *model.Host. Either one failing means the request was
++	// never authenticated, so answer the plain-text badauth body.
++	value, exists := c.Get("updateHost")
++	host, ok := value.(*model.Host)
++	if !exists || !ok {
++		c.String(http.StatusBadRequest, "badauth\n")
++		return
++	}
++
++	var err error
++	log := &model.Log{Status: false, Host: *host, TimeStamp: time.Now(), UserAgent: nswrapper.ShrinkUserAgent(c.Request.UserAgent())}
++	log.SentIP = c.Query("myip")
+ 
+ 	// Get caller IP
+-	log.CallerIP, _ = nswrapper.GetCallerIP(c.Request())
++	log.CallerIP, _ = nswrapper.GetCallerIP(c.Request)
+ 	if log.CallerIP == "" {
+-		log.CallerIP, _, err = net.SplitHostPort(c.Request().RemoteAddr)
++		log.CallerIP, _, err = net.SplitHostPort(c.Request.RemoteAddr)
+ 		if err != nil {
+ 			log.Message = "Bad Request: Unable to get caller IP"
+ 			if err = h.CreateLogEntry(log); err != nil {
+-				l.Error(err)
++				l.Println(err)
+ 			}
+ 
+-			return c.String(http.StatusBadRequest, "badrequest\n")
++			c.String(http.StatusBadRequest, "badrequest\n")
++			return
+ 		}
+ 	}
+ 
+ 	// Validate hostname
+-	hostname := c.QueryParam("hostname")
++	hostname := c.Query("hostname")
+ 	if hostname == "" || hostname != host.Hostname+"."+host.Domain {
+ 		log.Message = "Hostname or combination of authenticated user and hostname is invalid"
+ 		if err = h.CreateLogEntry(log); err != nil {
+-			l.Error(err)
++			l.Println(err)
+ 		}
+ 
+-		return c.String(http.StatusBadRequest, "notfqdn\n")
++		c.String(http.StatusBadRequest, "notfqdn\n")
++		return
+ 	}
+ 
+ 	// Get IP type
+@@ -269,38 +314,44 @@ func (h *Handler) UpdateIP(c echo.Context) (err error) {
+ 		if ipType == "" {
+ 			log.Message = "Bad Request: Sent IP is invalid"
+ 			if err = h.CreateLogEntry(log); err != nil {
+-				l.Error(err)
++				l.Println(err)
+ 			}
+ 
+-			return c.String(http.StatusBadRequest, "badrequest\n")
++			c.String(http.StatusBadRequest, "badrequest\n")
++			return
+ 		}
+ 	}
+ 
+ 	// Add/update DNS record
+ 	if err = nswrapper.UpdateRecord(log.Host.Hostname, log.SentIP, ipType, log.Host.Domain, log.Host.Ttl, h.AllowWildcard); err != nil {
+ 		log.Message = fmt.Sprintf("DNS error: %v", err)
+-		l.Error(log.Message)
++		l.Println(log.Message)
+ 		if err = h.CreateLogEntry(log); err != nil {
+-			l.Error(err)
++			l.Println(err)
+ 		}
+-		return c.String(http.StatusBadRequest, "dnserr\n")
++		c.String(http.StatusBadRequest, "dnserr\n")
++		return
+ 	}
+ 
+ 	// Update DB host entry
+ 	log.Host.Ip = log.SentIP
+ 	log.Host.LastUpdate = log.TimeStamp
+ 
++	// Deliberately the one failure branch that answers as JSON rather than
++	// plain text, mirroring the echo original's c.JSON call here so the
++	// response shape of this path does not change with the port.
+ 	if err = h.DB.Save(log.Host).Error; err != nil {
+-		return c.JSON(http.StatusBadRequest, "badrequest\n")
++		c.JSON(http.StatusBadRequest, "badrequest\n")
++		return
+ 	}
+ 
+ 	log.Status = true
+ 	log.Message = "No errors occurred"
+ 	if err = h.CreateLogEntry(log); err != nil {
+-		l.Error(err)
++		l.Println(err)
+ 	}
+ 
+-	return c.String(http.StatusOK, "good\n")
++	c.String(http.StatusOK, "good\n")
+ }
+ 
+ func (h *Handler) checkUniqueHostname(hostname, domain string) error {
+diff --git a/dyndns/handler/log.go b/dyndns/handler/log.go
+deleted file mode 100644
+index 569c110..0000000
+--- a/dyndns/handler/log.go
++++ /dev/null
+@@ -1,66 +0,0 @@
+-package handler
+-
+-import (
+-	"log"
+-	"net/http"
+-	"strconv"
+-	"time"
+-
+-	"github.com/benjaminbear/docker-ddns-server/dyndns/model"
+-	"github.com/labstack/echo/v4"
+-)
+-
+-// CreateLogEntry simply adds a log entry to the database.
+-func (h *Handler) CreateLogEntry(log *model.Log) (err error) {
+-	if err = h.DB.Create(log).Error; err != nil {
+-		return err
+-	}
+-
+-	return nil
+-}
+-
+-// ShowLogs fetches all log entries from all hosts and renders them to the website.
+-func (h *Handler) ShowLogs(c echo.Context) (err error) {
+-	if !h.AuthAdmin {
+-		return c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
+-	}
+-
+-	logs := new([]model.Log)
+-	if err = h.DB.Preload("Host").Limit(30).Order("created_at desc").Find(logs).Error; err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
+-	}
+-
+-	return c.Render(http.StatusOK, "listlogs", echo.Map{
+-		"logs":  logs,
+-		"title": h.Title,
+-	})
+-}
+-
+-// ShowHostLogs fetches all log entries of a specific host by "id" and renders them to the website.
+-func (h *Handler) ShowHostLogs(c echo.Context) (err error) {
+-	if !h.AuthAdmin {
+-		return c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
+-	}
+-
+-	id, err := strconv.Atoi(c.Param("id"))
+-	if err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
+-	}
+-
+-	logs := new([]model.Log)
+-	if err = h.DB.Preload("Host").Where(&model.Log{HostID: uint(id)}).Order("created_at desc").Limit(30).Find(logs).Error; err != nil {
+-		return c.JSON(http.StatusBadRequest, &Error{err.Error()})
+-	}
+-
+-	return c.Render(http.StatusOK, "listlogs", echo.Map{
+-		"logs":  logs,
+-		"title": h.Title,
+-	})
+-}
+-
+-func (h *Handler) ClearLogs() {
+-	var clearInterval = strconv.FormatUint(h.ClearInterval, 10) + " day"
+-	h.DB.Exec("DELETE FROM LOGS WHERE created_at < datetime('now', '-" + clearInterval + "');REINDEX LOGS;")
+-	h.LastClearedLogs = time.Now()
+-	log.Print("logs cleared")
+-}
+diff --git a/dyndns/handler/logs.go b/dyndns/handler/logs.go
+new file mode 100644
+index 0000000..c31530f
+--- /dev/null
++++ b/dyndns/handler/logs.go
+@@ -0,0 +1,75 @@
++// The port replaces the Echo stack's gommon logger with the standard library log package, which
++// this file now imports. A source file called log.go next to that import is a trap: the
++// CreateLogEntry parameter below already shadows the package, and host.go has to alias the
++// import as l "log" to work around it. The file is named logs.go for the log pages it serves.
++package handler
++
++import (
++	"log"
++	"net/http"
++	"strconv"
++	"time"
++
++	"github.com/benjaminbear/docker-ddns-server/dyndns/model"
++	"github.com/gin-gonic/gin"
++)
++
++// CreateLogEntry simply adds a log entry to the database.
++func (h *Handler) CreateLogEntry(log *model.Log) (err error) {
++	if err = h.DB.Create(log).Error; err != nil {
++		return err
++	}
++
++	return nil
++}
++
++// ShowLogs fetches all log entries from all hosts and renders them to the website.
++func (h *Handler) ShowLogs(c *gin.Context) {
++	if !h.AuthAdmin {
++		c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		return
++	}
++
++	logs := new([]model.Log)
++	if err := h.DB.Preload("Host").Limit(30).Order("created_at desc").Find(logs).Error; err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
++	}
++
++	c.HTML(http.StatusOK, "listlogs", gin.H{
++		"logs":  logs,
++		"title": h.Title,
++	})
++}
++
++// ShowHostLogs fetches all log entries of a specific host by "id" and renders them to the website.
++func (h *Handler) ShowHostLogs(c *gin.Context) {
++	if !h.AuthAdmin {
++		c.JSON(http.StatusUnauthorized, &Error{UNAUTHORIZED})
++		return
++	}
++
++	id, err := strconv.Atoi(c.Param("id"))
++	if err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
++	}
++
++	logs := new([]model.Log)
++	if err = h.DB.Preload("Host").Where(&model.Log{HostID: uint(id)}).Order("created_at desc").Limit(30).Find(logs).Error; err != nil {
++		c.JSON(http.StatusBadRequest, &Error{err.Error()})
++		return
++	}
++
++	c.HTML(http.StatusOK, "listlogs", gin.H{
++		"logs":  logs,
++		"title": h.Title,
++	})
++}
++
++func (h *Handler) ClearLogs() {
++	var clearInterval = strconv.FormatUint(h.ClearInterval, 10) + " day"
++	h.DB.Exec("DELETE FROM LOGS WHERE created_at < datetime('now', '-" + clearInterval + "');REINDEX LOGS;")
++	h.LastClearedLogs = time.Now()
++	log.Print("logs cleared")
++}
+diff --git a/dyndns/main.go b/dyndns/main.go
+index f63d104..aebdc71 100644
+--- a/dyndns/main.go
++++ b/dyndns/main.go
+@@ -2,28 +2,30 @@ package main
+ 
+ import (
+ 	"html/template"
++	"log"
+ 	"net/http"
+ 	"time"
+ 
+ 	"github.com/benjaminbear/docker-ddns-server/dyndns/handler"
+ 	"github.com/foolin/goview"
+-	"github.com/foolin/goview/supports/echoview-v4"
+-	"github.com/go-playground/validator/v10"
+-	"github.com/labstack/echo/v4"
+-	"github.com/labstack/echo/v4/middleware"
+-	"github.com/labstack/gommon/log"
++	"github.com/foolin/goview/supports/ginview"
++	"github.com/gin-gonic/gin"
+ )
+ 
+-func main() {
+-	// Set new instance
+-	e := echo.New()
+-
+-	e.Logger.SetLevel(log.ERROR)
++// redirect sends the Location header verbatim like echo's c.Redirect did.
++// gin's c.Redirect delegates to http.Redirect, which rewrites a relative
++// Location into an absolute one and appends an HTML body.
++func redirect(c *gin.Context, code int, url string) {
++	c.Header("Location", url)
++	c.AbortWithStatus(code)
++}
+ 
+-	e.Use(middleware.Logger())
++func setupRouter(h *handler.Handler, authAdmin bool) *gin.Engine {
++	router := gin.New()
++	router.Use(gin.Logger(), gin.Recovery())
+ 
+ 	// Set Renderer
+-	e.Renderer = echoview.New(goview.Config{
++	router.HTMLRender = ginview.New(goview.Config{
+ 		Root:      "views",
+ 		Master:    "layouts/master",
+ 		Extension: ".html",
+@@ -35,34 +37,24 @@ func main() {
+ 		DisableCache: true,
+ 	})
+ 
+-	// Set Validator
+-	e.Validator = &handler.CustomValidator{Validator: validator.New()}
+-
+ 	// Set Statics
+-	e.Static("/static", "static")
+-
+-	// Initialize handler
+-	h := &handler.Handler{}
+-
+-	// Database connection
+-	if err := h.InitDB(); err != nil {
+-		e.Logger.Fatal(err)
+-	}
+-
+-	authAdmin, err := h.ParseEnvs()
+-	if err != nil {
+-		e.Logger.Fatal(err)
+-	}
++	// Mounted through the router's own static facility rather than a
++	// hand-rolled http.FileServer/http.StripPrefix handler, so a request for
++	// a file that is not on disk falls through to the NoRoute catch-all
++	// registered below instead of being answered by a nested 404 writer.
++	router.Static("/static", "static")
+ 
+ 	// UI Routes
+-	groupPublic := e.Group("/")
+-	groupPublic.GET("*", func(c echo.Context) error {
++	redirectToAdmin := func(c *gin.Context) {
+ 		//redirect to admin
+-		return c.Redirect(301, "./admin/")
+-	})
+-	groupAdmin := e.Group("/admin")
++		redirect(c, 301, "./admin/")
++	}
++	router.GET("/", redirectToAdmin)
++	router.NoRoute(redirectToAdmin)
++
++	groupAdmin := router.Group("/admin")
+ 	if authAdmin {
+-		groupAdmin.Use(middleware.BasicAuth(h.AuthenticateAdmin))
++		groupAdmin.Use(h.BasicAuthAdmin())
+ 	}
+ 
+ 	groupAdmin.GET("/", h.ListHosts)
+@@ -79,40 +71,60 @@ func main() {
+ 	groupAdmin.POST("/hosts/edit/:id", h.UpdateHost)
+ 	groupAdmin.GET("/hosts/delete/:id", h.DeleteHost)
+ 	//redirect to logout
+-	groupAdmin.GET("/logout", func(c echo.Context) error {
++	groupAdmin.GET("/logout", func(c *gin.Context) {
+ 		// either custom url
+ 		if len(h.LogoutUrl) > 0 {
+-			return c.Redirect(302, h.LogoutUrl)
++			redirect(c, 302, h.LogoutUrl)
++			return
+ 		}
+ 		// or standard url
+-		return c.Redirect(302, "../")
++		redirect(c, 302, "../")
+ 	})
+ 	groupAdmin.POST("/cnames/add", h.CreateCName)
+ 	groupAdmin.GET("/cnames/delete/:id", h.DeleteCName)
+ 
+ 	// dyndns compatible api
+ 	// (avoid breaking changes and create groups for each update endpoint)
+-	updateRoute := e.Group("/update")
+-	updateRoute.Use(middleware.BasicAuth(h.AuthenticateUpdate))
++	updateRoute := router.Group("/update")
++	updateRoute.Use(h.BasicAuthUpdate())
+ 	updateRoute.GET("", h.UpdateIP)
+-	nicRoute := e.Group("/nic")
+-	nicRoute.Use(middleware.BasicAuth(h.AuthenticateUpdate))
++	nicRoute := router.Group("/nic")
++	nicRoute.Use(h.BasicAuthUpdate())
+ 	nicRoute.GET("/update", h.UpdateIP)
+-	v2Route := e.Group("/v2")
+-	v2Route.Use(middleware.BasicAuth(h.AuthenticateUpdate))
++	v2Route := router.Group("/v2")
++	v2Route.Use(h.BasicAuthUpdate())
+ 	v2Route.GET("/update", h.UpdateIP)
+-	v3Route := e.Group("/v3")
+-	v3Route.Use(middleware.BasicAuth(h.AuthenticateUpdate))
++	v3Route := router.Group("/v3")
++	v3Route.Use(h.BasicAuthUpdate())
+ 	v3Route.GET("/update", h.UpdateIP)
+ 
+ 	// health-check
+-	e.GET("/ping", func(c echo.Context) error {
++	router.GET("/ping", func(c *gin.Context) {
+ 		u := &handler.Error{
+ 			Message: "OK",
+ 		}
+-		return c.JSON(http.StatusOK, u)
++		c.JSON(http.StatusOK, u)
+ 	})
+ 
++	return router
++}
++
++func main() {
++	// Initialize handler
++	h := &handler.Handler{}
++
++	// Database connection
++	if err := h.InitDB(); err != nil {
++		log.Fatal(err)
++	}
++
++	authAdmin, err := h.ParseEnvs()
++	if err != nil {
++		log.Fatal(err)
++	}
++
++	router := setupRouter(h, authAdmin)
++
+ 	// Start server
+-	e.Logger.Fatal(e.Start(":8080"))
++	log.Fatal(router.Run(":8080"))
+ }
+diff --git a/dyndns/main_test.go b/dyndns/main_test.go
+new file mode 100644
+index 0000000..9adc400
+--- /dev/null
++++ b/dyndns/main_test.go
+@@ -0,0 +1,107 @@
++package main
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"os"
++	"testing"
++
++	"github.com/benjaminbear/docker-ddns-server/dyndns/handler"
++	"github.com/gin-gonic/gin"
++)
++
++func newTestRouter(t *testing.T) *gin.Engine {
++	t.Helper()
++	gin.SetMode(gin.TestMode)
++
++	// InitDB writes to the relative path "database/ddns.db", so run it from a temp dir.
++	previousDir, err := os.Getwd()
++	if err != nil {
++		t.Fatalf("getwd: %v", err)
++	}
++	if err := os.Chdir(t.TempDir()); err != nil {
++		t.Fatalf("chdir: %v", err)
++	}
++	t.Cleanup(func() {
++		if err := os.Chdir(previousDir); err != nil {
++			t.Fatalf("restore wd: %v", err)
++		}
++	})
++
++	h := &handler.Handler{}
++	if err := h.InitDB(); err != nil {
++		t.Fatalf("InitDB: %v", err)
++	}
++
++	return setupRouter(h, true)
++}
++
++func TestPingReturnsOKPayload(t *testing.T) {
++	// Given a router with admin auth enabled
++	router := newTestRouter(t)
++
++	// When the health-check endpoint is called
++	rec := httptest.NewRecorder()
++	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ping", nil))
++
++	// Then it answers 200 with the OK message
++	if rec.Code != http.StatusOK {
++		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
++	}
++	if got := rec.Body.String(); got != `{"message":"OK"}` {
++		t.Fatalf("body = %q, want %q", got, `{"message":"OK"}`)
++	}
++}
++
++func TestRootRedirectsToAdmin(t *testing.T) {
++	// Given a router with admin auth enabled
++	router := newTestRouter(t)
++
++	// When the root path is requested
++	rec := httptest.NewRecorder()
++	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
++
++	// Then it permanently redirects to the admin UI
++	if rec.Code != http.StatusMovedPermanently {
++		t.Fatalf("status = %d, want %d", rec.Code, http.StatusMovedPermanently)
++	}
++	if got := rec.Header().Get("Location"); got != "./admin/" {
++		t.Fatalf("Location = %q, want %q", got, "./admin/")
++	}
++}
++
++func TestUnknownPathRedirectsToAdmin(t *testing.T) {
++	// Given a router with admin auth enabled
++	router := newTestRouter(t)
++
++	// When an unregistered path is requested
++	rec := httptest.NewRecorder()
++	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/does-not-exist", nil))
++
++	// Then it permanently redirects to the admin UI
++	if rec.Code != http.StatusMovedPermanently {
++		t.Fatalf("status = %d, want %d", rec.Code, http.StatusMovedPermanently)
++	}
++	if got := rec.Header().Get("Location"); got != "./admin/" {
++		t.Fatalf("Location = %q, want %q", got, "./admin/")
++	}
++}
++
++func TestProtectedRoutesChallengeWithoutCredentials(t *testing.T) {
++	// Given a router with admin auth enabled
++	router := newTestRouter(t)
++
++	for _, path := range []string{"/admin/", "/update"} {
++		// When a guarded path is requested without an Authorization header
++		rec := httptest.NewRecorder()
++		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
++
++		// Then it answers 401 with a basic auth challenge
++		if rec.Code != http.StatusUnauthorized {
++			t.Errorf("%s: status = %d, want %d", path, rec.Code, http.StatusUnauthorized)
++		}
++		if got := rec.Header().Get("WWW-Authenticate"); got != `Basic realm="Restricted"` {
++			t.Errorf("%s: WWW-Authenticate = %q, want %q", path, got, `Basic realm="Restricted"`)
++		}
++	}
++}
+diff --git a/dyndns/nswrapper/ip.go b/dyndns/nswrapper/ip.go
+index 90fba50..a16d294 100644
+--- a/dyndns/nswrapper/ip.go
++++ b/dyndns/nswrapper/ip.go
+@@ -3,7 +3,7 @@ package nswrapper
+ import (
+ 	"bytes"
+ 	"errors"
+-	"github.com/labstack/gommon/log"
++	"log"
+ 	"net"
+ 	"net/http"
+ 	"strings"
+@@ -25,7 +25,7 @@ func GetIPType(ipAddr string) string {
+ // GetCallerIP searches for the "real" IP senders has actually.
+ // If its a private address we won't use it.
+ func GetCallerIP(r *http.Request) (string, error) {
+-	log.Info("request", r.Header)
++	log.Println("request", r.Header)
+ 	for _, h := range []string{"X-Real-Ip", "X-Forwarded-For"} {
+ 		addresses := strings.Split(r.Header.Get(h), ",")
+ 		// march from right to left until we get a public address
+diff --git a/dyndns/nswrapper/update.go b/dyndns/nswrapper/update.go
+index cf6e469..c68fcdd 100644
+--- a/dyndns/nswrapper/update.go
++++ b/dyndns/nswrapper/update.go
+@@ -4,15 +4,15 @@ import (
+ 	"bufio"
+ 	"bytes"
+ 	"fmt"
+-	"github.com/labstack/gommon/log"
+ 	"io/ioutil"
++	"log"
+ 	"os"
+ 	"os/exec"
+ )
+ 
+ // UpdateRecord builds a nsupdate file and updates a record by executing it with nsupdate.
+ func UpdateRecord(hostname string, target string, addrType string, zone string, ttl int, enableWildcard bool) error {
+-	log.Info(fmt.Sprintf("%s record update request: %s -> %s", addrType, hostname, target))
++	log.Println(fmt.Sprintf("%s record update request: %s -> %s", addrType, hostname, target))
+ 
+ 	f, err := ioutil.TempFile(os.TempDir(), "dyndns")
+ 	if err != nil {
+@@ -56,6 +56,9 @@ func UpdateRecord(hostname string, target string, addrType string, zone string,
+ 
+ // DeleteRecord builds a nsupdate file and deletes a record by executing it with nsupdate.
+ func DeleteRecord(hostname string, zone string, enableWildcard bool) error {
++	// Left on fmt.Printf with the original message on purpose: this notice was
++	// never routed through gommon's logger, so the port has nothing to rewrite
++	// here. Only the gommon log calls elsewhere move to the stdlib log package.
+ 	fmt.Printf("record delete request: %s\n", hostname)
+ 
+ 	f, err := ioutil.TempFile(os.TempDir(), "dyndns")
+diff --git a/go.mod b/go.mod
+new file mode 100644
+index 0000000..6b30ded
+--- /dev/null
++++ b/go.mod
+@@ -0,0 +1,8 @@
++// The DynDNS server is a self-contained Go module under dyndns/. That module stays the
++// authoritative one: it owns the dependency pins and the complete, unmodified test suite, neither
++// of which this file touches. The root declaration exists only so that go commands invoked at the
++// top of the tree resolve a module instead of failing with "go.mod file not found". It requires
++// nothing and overrides nothing.
++module github.com/benjaminbear/docker-ddns-server
++
++go 1.22

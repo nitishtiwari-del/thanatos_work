@@ -1,0 +1,63 @@
+schema_version = "1.4"
+
+[task]
+name = "python-markdown/markdown-python-to-rust"
+version = "1.0.0"
+description = "Rewrite Python-Markdown 3.11.2 (the core pipeline, every bundled extension except codehilite, and the python -m markdown command line) from Python to Rust with fancy-regex: byte-for-byte identical standard output, output files, standard error and exit status to the original on a large generated corpus, Python string, regular expression, html.parser and codec semantics included, with the Python package, packaging and tests replaced by a Cargo package, Rust tests and Cargo-based tooling."
+authors = [{ name = "Priyanshu Shroti", email = "priyanshu.shroti@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "python", "rust", "markdown", "cli", "differential"]
+
+[metadata]
+uuid_v5 = "db8eab36-3cdf-59ab-ab39-e3b2dc617f81"
+category = "language-rewrite"
+repo = "https://github.com/Python-Markdown/markdown"
+base_commit = "b41e0aaf1181f1a8cb200cf5a815aad7c0020d23"
+reference_commit = "dd9d0db697514ce1f82326c85d5d633ce09844ce"
+evaluation_version = "markdown-python-to-rust-differential-2026-10-24"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+# Prebuilt task image, pinned by digest; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:eac972c9ec92cce30792560cae4ec010a233ffcf9286849d479913396d189773"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code and its logs/trajectory (for the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = ["target"]
+
+[[artifacts]]
+source = "/logs/agent"

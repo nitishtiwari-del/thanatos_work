@@ -1,0 +1,72 @@
+schema_version = "1.4"
+
+[task]
+name = "zahgon/chameleon-python-to-go"
+version = "1.0.0"
+description = "Rewrite Chameleon, the Zope Page Templates engine for HTML and XML, as a Go library whose tokenizer, parser, TAL, METAL and i18n compiler and renderer match the original exactly, including the CPython 3.12 semantics its Python expressions and code blocks inherit: Python values and their repr, number and string formatting, scoping, and the exact text of every exception and of its formatted rendering errors."
+authors = [{ name = "Arnav Goyal", email = "arnav.goyal@ethara.ai" }, { name = "Nitish Tiwari", email = "nitish.tiwari@ethara.ai" }]
+keywords = ["python", "go", "language-migration", "library", "chameleon", "template-engine", "zpt", "tal", "metal"]
+
+[metadata]
+uuid_v5 = "ee82699a-2cb9-528c-8e8f-97e1cededfc9"
+category = "language"
+repo = "https://github.com/malthe/chameleon"
+fork = "https://github.com/Zahgon/chameleon"
+base_commit = "a7d8f8f1554756805a21a775d465c671f54495b7"
+reference_commit = "6b5683dd32867a75a1b2b0bbbee59ad446da6c33"
+evaluation_version = "chameleon-python-to-go-rewardkit-1"
+harbor_version = "0.24.0"
+ahead_commits = ["6b5683dd32867a75a1b2b0bbbee59ad446da6c33"]
+
+# templates/common/reward.toml names the blended reward "reward", so the grader
+# writes {"reward": x} to /logs/verifier/reward.json. thanatos-eval reads the key
+# "score" unless a bundle declares another one here (score.py: GRADED_KEY), and
+# without this it aborts with "primary reward JSON has no 'score' key".
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 10500
+# Harbor 0.24 ignores this key entirely; thanatos-eval reads it HERE only
+# (bundle.py: verifier.get("repository_test_policy", "frozen")), and the
+# "frozen" fallback makes enforce_pristine_tests refuse any delivery that
+# adds a file under the test surface - which a language migration always does.
+repository_test_policy = "migratable"
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# PLACEHOLDER: judge credentials; set OPENAI_API_KEY on the host running harbor.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# Built from tests/Dockerfile (bundles the hidden tests, uv and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 86400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile (base commit + offline dependency cache).
+[environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:fd14ed17498509ece9ebcc114cd9f214dfbda0e1677910ac13466a522b4a88b7"
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["bin", "obj", "TestResults", "__pycache__", ".venv", "node_modules"]
+
+[[artifacts]]
+source = "/logs/agent"

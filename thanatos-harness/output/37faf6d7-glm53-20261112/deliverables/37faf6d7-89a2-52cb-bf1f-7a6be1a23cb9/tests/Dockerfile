@@ -1,0 +1,2175 @@
+# Verifier image for the traccar Jersey to Helidon SE rewrite (Harbor 0.24 separate verifier). Harbor builds it from
+# tests/ because task.toml sets no [verifier.environment].docker_image; the image bundles tests/ at /tests. Grading
+# needs no network: CPython 3.12, Java 21, Gradle 9.8.0, the base Jersey service built at the base commit as the
+# differential oracle under /opt/grader/base (deleted at grade time once recorded), the original workspace under
+# /opt/original, RewardKit pre-resolved for uvx --offline, and an offline Gradle user home with every JAX-RS, Jersey, HK2, Helidon MP, helidon-jersey,
+# RESTEasy, CXF and JAX-RS Jackson provider artifact removed, so residue fails to resolve. The base tree and the
+# Gradle closure are verified exactly as the agent sandbox verifies them.
+ARG BASE_SHA=bfd4552ddbdefe031ace312c8345e00dfb1e64c7
+ARG BASE_TREE=84bcff63c8cffcd68d3e450ed49b825fc5bfe5ff
+ARG BASE_TAR_SHA256=7fcda79f4f9293fc4c2747896c1b9fd72966c57d43599e8891c2b1ea2767f8f2
+ARG CANONICAL_REPO_URL=https://github.com/traccar/traccar
+
+FROM --platform=$BUILDPLATFORM alpine/git:v2.49.1@sha256:c0280cf9572316299b08544065d3bf35db65043d5e3963982ec50647d2746e26 AS fetch
+ARG BASE_SHA
+ARG BASE_TREE
+ARG BASE_TAR_SHA256
+ARG CANONICAL_REPO_URL
+SHELL ["/bin/sh", "-o", "pipefail", "-c"]
+WORKDIR /src
+RUN git init -q . \
+ && git fetch --depth=1 --no-tags "$CANONICAL_REPO_URL" "$BASE_SHA" \
+ && test "$(git rev-parse FETCH_HEAD)" = "$BASE_SHA" \
+ && test "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$BASE_TREE" \
+ && printf '%s\n' '* -text -eol -ident -filter -working-tree-encoding -export-subst -export-ignore' > "$(git rev-parse --git-dir)/info/attributes" \
+ && git -c core.autocrlf=false -c tar.umask=0022 archive --format=tar --prefix=workspace/ -o /base.tar FETCH_HEAD \
+ && printf '%s  %s\n' "$BASE_TAR_SHA256" /base.tar | sha256sum -c - \
+ && mkdir -p /out \
+ && tar -xf /base.tar -C /out \
+ && rm -rf /src/.git /base.tar
+
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-noble@sha256:b468c3fc688b14450571494f588bd939378e7fd542ed5a73f8efc13f17872a87 AS deps
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+ENV GRADLE_USER_HOME=/build/gradle-home GRADLE_OPTS="-Xmx1536m -Dorg.gradle.daemon=false -Dorg.gradle.internal.repository.max.retries=12 -Dorg.gradle.internal.repository.initial.backoff=2000 -Dorg.gradle.internal.http.connectionTimeout=120000 -Dorg.gradle.internal.http.socketTimeout=120000"
+WORKDIR /build
+RUN curl -fsSL --retry 10 --retry-all-errors --retry-delay 5 -o /build/gradle.zip https://services.gradle.org/distributions/gradle-9.8.0-bin.zip \
+ && printf '%s  %s\n' bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c /build/gradle.zip | sha256sum -c - \
+ && mkdir -p /build/dist \
+ && cd /build/dist \
+ && jar xf /build/gradle.zip \
+ && rm -f /build/gradle.zip \
+ && mv /build/dist/gradle-9.8.0 /opt/gradle \
+ && chmod 755 /opt/gradle/bin/gradle
+COPY --from=fetch /out/workspace /build/base
+COPY <<'SEED' /build/seed/cache-all.gradle
+allprojects {
+    tasks.register('cacheAll') {
+        notCompatibleWithConfigurationCache('fills the offline dependency cache')
+        def resolvable = project.configurations.findAll { it.canBeResolved }
+        doLast {
+            resolvable.each { configuration ->
+                configuration.incoming.artifactView { lenient = true }.files.files
+            }
+        }
+    }
+}
+SEED
+COPY <<'SEED' /build/seed/extras/build.gradle
+plugins {
+    id "java"
+}
+
+repositories {
+    mavenCentral()
+}
+
+configurations {
+    decoy
+    protoc
+}
+
+dependencies {
+    implementation "commons-codec:commons-codec:1.22.1"
+    implementation "com.h2database:h2:2.5.252"
+    implementation "com.mysql:mysql-connector-j:26.7.0"
+    implementation "org.mariadb.jdbc:mariadb-java-client:3.5.10"
+    implementation "org.postgresql:postgresql:42.7.13"
+    implementation "com.kohlschutter.junixsocket:junixsocket-core:2.11.1"
+    implementation "com.kohlschutter.junixsocket:junixsocket-mysql:2.11.1"
+    implementation "com.microsoft.sqlserver:mssql-jdbc:13.6.0.jre11"
+    implementation "com.azure:azure-identity:1.18.6"
+    implementation "com.zaxxer:HikariCP:7.1.0"
+    implementation "io.netty:netty-buffer:4.2.18.Final"
+    implementation "io.netty:netty-codec:4.2.18.Final"
+    implementation "io.netty:netty-codec-http:4.2.18.Final"
+    implementation "io.netty:netty-codec-mqtt:4.2.18.Final"
+    implementation "io.netty:netty-handler:4.2.18.Final"
+    implementation "io.netty:netty-resolver:4.2.18.Final"
+    implementation "io.netty:netty-resolver-dns:4.2.18.Final"
+    implementation "io.netty:netty-transport:4.2.18.Final"
+    implementation "org.slf4j:slf4j-jdk14:2.0.20"
+    implementation "com.google.inject:guice:7.0.0"
+    implementation "com.google.inject.extensions:guice-servlet:7.0.0"
+    implementation "org.glassfish:jakarta.json:2.0.1"
+    implementation "com.sun.mail:jakarta.mail:2.0.2"
+    implementation "org.eclipse.jetty:jetty-server:12.1.13"
+    implementation "org.eclipse.jetty.compression:jetty-compression-server:12.1.13"
+    implementation "org.eclipse.jetty.compression:jetty-compression-gzip:12.1.13"
+    implementation "org.eclipse.jetty.ee10:jetty-ee10-servlet:12.1.13"
+    implementation "org.eclipse.jetty.ee10:jetty-ee10-servlets:12.1.13"
+    implementation "org.eclipse.jetty.ee10:jetty-ee10-proxy:12.1.13"
+    implementation "org.eclipse.jetty.ee10.websocket:jetty-ee10-websocket-jetty-server:12.1.13"
+    implementation "org.eclipse.jetty.ee10.websocket:jetty-ee10-websocket-jakarta-server:12.1.13"
+    implementation "org.glassfish.jersey.containers:jersey-container-servlet:4.0.2"
+    implementation "org.glassfish.jersey.media:jersey-media-json-jackson:4.0.2"
+    implementation "org.glassfish.jersey.inject:jersey-hk2:4.0.2"
+    implementation "org.glassfish.hk2:guice-bridge:4.0.0-M3"
+    implementation "com.fasterxml.jackson.jaxrs:jackson-jaxrs-json-provider:2.21.2"
+    implementation "com.fasterxml.jackson.datatype:jackson-datatype-jakarta-jsonp:2.21.2"
+    implementation "com.fasterxml.jackson.module:jackson-module-blackbird:2.21.2"
+    implementation "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.21.2"
+    implementation "org.liquibase:liquibase-core:5.0.4"
+    implementation "org.apache.commons:commons-jexl3:3.7.0"
+    implementation "org.jxls:jxls:2.14.0"
+    implementation "org.jxls:jxls-poi:2.14.0"
+    implementation "org.apache.velocity:velocity-engine-core:2.4.1"
+    implementation "org.apache.velocity.tools:velocity-tools-generic:3.1"
+    implementation "org.apache.commons:commons-collections4:4.6.0"
+    implementation "org.mnode.ical4j:ical4j:4.3.0"
+    implementation "org.locationtech.spatial4j:spatial4j:0.8"
+    implementation "org.locationtech.jts:jts-core:1.20.0"
+    implementation "net.java.dev.jna:jna-platform:5.19.1"
+    implementation "com.github.jnr:jnr-posix:3.2.4"
+    implementation "com.google.protobuf:protobuf-java:4.36.2"
+    implementation "software.amazon.awssdk:sns:2.55.6"
+    implementation "org.apache.kafka:kafka-clients:4.3.1"
+    implementation "com.hivemq:hivemq-mqtt-client:1.4.0"
+    implementation "redis.clients:jedis:8.0.1"
+    implementation "com.google.firebase:firebase-admin:9.11.0"
+    implementation "com.nimbusds:oauth2-oidc-sdk:11.38.2"
+    implementation "com.rabbitmq:amqp-client:5.36.0"
+    implementation "com.warrenstrange:googleauth:1.5.0"
+    implementation "com.google.openlocationcode:openlocationcode:1.0.4"
+    implementation "io.modelcontextprotocol.sdk:mcp-json-jackson2:2.0.1"
+    testImplementation "org.mockito:mockito-core:5.24.0"
+    testImplementation "org.junit.jupiter:junit-jupiter:6.1.3"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+    implementation "io.helidon.webserver:helidon-webserver:4.5.5"
+    implementation "io.helidon.webserver:helidon-webserver-static-content:4.5.5"
+    implementation "io.helidon.webserver:helidon-webserver-websocket:4.5.5"
+    implementation "io.helidon.http.media:helidon-http-media-jackson:4.5.5"
+    implementation "io.helidon.http.media:helidon-http-media-jsonp:4.5.5"
+    implementation "io.helidon.webclient:helidon-webclient:4.5.5"
+    implementation "io.helidon.config:helidon-config-yaml:4.5.5"
+    implementation "io.helidon.logging:helidon-logging-jul:4.5.5"
+    implementation "jakarta.annotation:jakarta.annotation-api:3.0.0"
+    implementation "jakarta.servlet:jakarta.servlet-api:6.1.0"
+    testImplementation "io.helidon.webserver.testing.junit5:helidon-webserver-testing-junit5:4.5.5"
+    decoy "io.helidon.microprofile.bundles:helidon-microprofile-core:4.5.5"
+    decoy "io.helidon.jersey:helidon-jersey-server:4.5.5"
+    protoc "com.google.protobuf:protoc:4.36.2:linux-x86_64@exe"
+    protoc "com.google.protobuf:protoc:4.36.2:linux-aarch_64@exe"
+}
+SEED
+COPY <<'SEED' /build/seed/extras/settings.gradle
+rootProject.name = "seed-extras"
+SEED
+COPY <<'SEED' /build/seed/port/build.gradle
+plugins {
+    id "java"
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation "commons-codec:commons-codec:1.22.1"
+    implementation "com.h2database:h2:2.5.252"
+    implementation "com.mysql:mysql-connector-j:26.7.0"
+    implementation "org.mariadb.jdbc:mariadb-java-client:3.5.10"
+    implementation "org.postgresql:postgresql:42.7.13"
+    implementation "com.kohlschutter.junixsocket:junixsocket-core:2.11.1"
+    implementation "com.kohlschutter.junixsocket:junixsocket-mysql:2.11.1"
+    implementation "com.microsoft.sqlserver:mssql-jdbc:13.6.0.jre11"
+    implementation "com.azure:azure-identity:1.18.6"
+    implementation "com.zaxxer:HikariCP:7.1.0"
+    implementation "io.netty:netty-buffer:4.2.18.Final"
+    implementation "io.netty:netty-codec:4.2.18.Final"
+    implementation "io.netty:netty-codec-http:4.2.18.Final"
+    implementation "io.netty:netty-codec-mqtt:4.2.18.Final"
+    implementation "io.netty:netty-handler:4.2.18.Final"
+    implementation "io.netty:netty-resolver:4.2.18.Final"
+    implementation "io.netty:netty-resolver-dns:4.2.18.Final"
+    implementation "io.netty:netty-transport:4.2.18.Final"
+    implementation "org.slf4j:slf4j-jdk14:2.0.20"
+    implementation "com.google.inject:guice:7.0.0"
+    implementation "org.glassfish:jakarta.json:2.0.1"
+    implementation "com.sun.mail:jakarta.mail:2.0.2"
+    implementation "com.fasterxml.jackson.datatype:jackson-datatype-jakarta-jsonp:2.21.2"
+    implementation "com.fasterxml.jackson.module:jackson-module-blackbird:2.21.2"
+    implementation "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.21.2"
+    implementation "org.liquibase:liquibase-core:5.0.4"
+    implementation "org.apache.commons:commons-jexl3:3.7.0"
+    implementation "org.jxls:jxls:2.14.0"
+    implementation "org.jxls:jxls-poi:2.14.0"
+    implementation "org.apache.velocity:velocity-engine-core:2.4.1"
+    implementation "org.apache.velocity.tools:velocity-tools-generic:3.1"
+    implementation "org.apache.commons:commons-collections4:4.6.0"
+    implementation "org.mnode.ical4j:ical4j:4.3.0"
+    implementation "org.locationtech.spatial4j:spatial4j:0.8"
+    implementation "org.locationtech.jts:jts-core:1.20.0"
+    implementation "net.java.dev.jna:jna-platform:5.19.1"
+    implementation "com.github.jnr:jnr-posix:3.2.4"
+    implementation "com.google.protobuf:protobuf-java:4.36.2"
+    implementation "software.amazon.awssdk:sns:2.55.6"
+    implementation "org.apache.kafka:kafka-clients:4.3.1"
+    implementation "com.hivemq:hivemq-mqtt-client:1.4.0"
+    implementation "redis.clients:jedis:8.0.1"
+    implementation "com.google.firebase:firebase-admin:9.11.0"
+    implementation "com.nimbusds:oauth2-oidc-sdk:11.38.2"
+    implementation "com.rabbitmq:amqp-client:5.36.0"
+    implementation "com.warrenstrange:googleauth:1.5.0"
+    implementation "com.google.openlocationcode:openlocationcode:1.0.4"
+    testImplementation "org.mockito:mockito-core:5.24.0"
+    testImplementation "org.junit.jupiter:junit-jupiter:6.1.3"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+    implementation "io.helidon.webserver:helidon-webserver:4.5.5"
+    implementation "io.helidon.webserver:helidon-webserver-static-content:4.5.5"
+    implementation "io.helidon.webserver:helidon-webserver-websocket:4.5.5"
+    implementation "io.helidon.http.media:helidon-http-media-jackson:4.5.5"
+    implementation "io.helidon.http.media:helidon-http-media-jsonp:4.5.5"
+    implementation "io.helidon.webclient:helidon-webclient:4.5.5"
+    implementation "io.helidon.config:helidon-config-yaml:4.5.5"
+    implementation "io.helidon.logging:helidon-logging-jul:4.5.5"
+    implementation "jakarta.annotation:jakarta.annotation-api:3.0.0"
+    implementation "com.fasterxml.jackson.core:jackson-databind:2.21.2"
+    testImplementation "io.helidon.webserver.testing.junit5:helidon-webserver-testing-junit5:4.5.5"
+}
+SEED
+COPY <<'SEED' /build/seed/port/settings.gradle
+rootProject.name = "seed-port"
+SEED
+COPY <<'CLOSURE' /build/closure.sha256
+0addec670fedcd3f113c5c8091d783280d23f75e3acb841b61a9cdb079376a08  ./aopalliance/aopalliance/1.0/235ba8b489512805ac13a8f9ea77a1ca5ebe3e8/aopalliance-1.0.jar
+26e82330157d6b844b67a8064945e206581e772977183e3e31fec6058aa9a59b  ./aopalliance/aopalliance/1.0/5128a2b0efbba460a1178d07773618e0986ea152/aopalliance-1.0.pom
+252dabd586d22149a31661a8afc1a50747714eb1a298bd4a6e780c8c91a13866  ./at.yawk.lz4/lz4-java/1.10.2/1df182cf1b030e347c81ca8768c24dab414a04d8/lz4-java-1.10.2.jar
+2d82dfdac311bb04aa79ce14a501890af7406c9ca3e82407322771d7f41a5eb4  ./at.yawk.lz4/lz4-java/1.10.2/68c67280dd779210866c38a9641952ec3fecb397/lz4-java-1.10.2.module
+ee8d5bc318ea548e554fc23f826d45a28ab9004a46a99e1d91a648431b877007  ./at.yawk.lz4/lz4-java/1.10.2/9dbf664b39ea1e54835879170f178b96eb58d622/lz4-java-1.10.2.pom
+6a1402ecf487bb827315da679e1306e357b2aed2448578a8de058d5af39de9be  ./ch.qos.logback/logback-core/1.2.13/21af1e46296287426873a74339ab48071350b568/logback-core-1.2.13.pom
+07b1586faf220c05821d0f3ed8e2e417e214c83f40641f76e8a90b134c31ff6b  ./ch.qos.logback/logback-core/1.2.13/8ae4a32ed4937b5ebff6891a93c5e957f4e81655/logback-core-1.2.13.jar
+fa08315e836e63f337ad9d252194086aff541cdbd787a8b7903515ac3469364f  ./ch.qos.logback/logback-parent/1.2.13/2abec0ebf022ff81f9e75f77b9385e14c1cc8977/logback-parent-1.2.13.pom
+c1e7e7565442303ff54c3e863574eb7a1f69211d845fa435fed84283134bd14a  ./com.azure/azure-client-sdk-parent/1.7.0/564e8c55cea5b77ab4d9c5055fde4351d7702857/azure-client-sdk-parent-1.7.0.pom
+068e14604f16af35bf5bc677326e3517ef69727af72afec98347578eabdd805d  ./com.azure/azure-core-http-netty/1.16.7/22acf4cb9f2fe7f312020c8ccdba1c93cebf3208/azure-core-http-netty-1.16.7.pom
+11a6f17d5b9efefaaba48f051c1beead12366b2dd1c2a5cf0092b42c2406aeb4  ./com.azure/azure-core-http-netty/1.16.7/d7f0aaa37a07118781e8c4e7c779d2d8a24cfc21/azure-core-http-netty-1.16.7.jar
+d8b1b21eeb0a60e7d1f98d435553278f1a8984bec1373d722a890bbaa7fffba5  ./com.azure/azure-core/1.59.1/1bfd26487709620a0f58eb02f6d2f6c3309c4c9b/azure-core-1.59.1.jar
+ee49aae9597526f5c4faa1834e6bc1f44374d317ee653f783276433afe3d8f0f  ./com.azure/azure-core/1.59.1/29727916c25f247d430fbbaa96c4af83289e5add/azure-core-1.59.1.pom
+7563debfcdf59a9d939503301399c516e7bc0d2078ce5241e42e22ed956f686e  ./com.azure/azure-identity/1.18.6/6224bfd07ea4f650f2d96501c9f16eb8e810f1be/azure-identity-1.18.6.pom
+f15fd725f3653928f7ff647aea4ba51a5156f7fa34ce6439a5c951d360bdd164  ./com.azure/azure-identity/1.18.6/a4a3bd24cf2eddd3c28b47d04e60519690fbd90c/azure-identity-1.18.6.jar
+bad21d5eb306d82b85951b58a1d9e501a9b09970e452bee6d4d445fd5a91c519  ./com.azure/azure-json/1.5.1/29c6d074e9c72d877e0a6bfd65e725b9e34c7a4c/azure-json-1.5.1.jar
+29e3eaed16fff23633143e7e2b0482cfc853ad6fe7155a0026c4328917f89490  ./com.azure/azure-json/1.5.1/8b50cfb993ed91708889e89697c0447f875cd5dc/azure-json-1.5.1.pom
+9833f9ef397bc21775b389be816b56a6899188220a25ad2a4389b09365039c96  ./com.azure/azure-sdk-parent/1.6.0/73165acbbb8facea16d837bbfbdecf452c3d29de/azure-sdk-parent-1.6.0.pom
+08b458481b656554605215ab0b165f68e6025359e52bea4736d032328d40ba3b  ./com.azure/azure-xml/1.2.1/53ffe8a1d5cb26a0fd94a40db7eeb7b6ae715f3/azure-xml-1.2.1.jar
+5395f049b150ac8487d5cfc93a71780ce1dad6478bc41ba115dc21a19c21ae71  ./com.azure/azure-xml/1.2.1/a8e644db9951bbc3d021a0a4b9e35d0da0c31aa7/azure-xml-1.2.1.pom
+0d5ae0bec09495529c63cc8a6c13253870686832a4e3b206c138165035ae4bc5  ./com.ethlo.time/itu/1.14.0/a8d4e9f1c796c9cb761ba63ec378ed4addef70c9/itu-1.14.0.pom
+5cf40ab0cc77828ab2b875b1f3ecd71c8295d7721933476abc2e08fddcea164a  ./com.ethlo.time/itu/1.14.0/c0f9f9d4f4404787e992ab3af5ae95f2fad79e47/itu-1.14.0.jar
+1b8c49e135d294415736966cd54d872034adb9116ec3c277ff58b22acb7d8774  ./com.fasterxml.jackson.core/jackson-annotations/2.18.9/1a740dc49a2a4e2007747f0ba14a968791c68891/jackson-annotations-2.18.9.pom
+f48f0d1ac2a10046949d077dd97305d713a2d72b94eca3962f70ae73499aa262  ./com.fasterxml.jackson.core/jackson-annotations/2.18.9/48dde83b49941b43b28041ca3685f1c53faae993/jackson-annotations-2.18.9.module
+d7da4c683e3c792735a6f4b6c71c041745e2b1d703590350ab9acf4ae7f3cb2d  ./com.fasterxml.jackson.core/jackson-annotations/2.19.1/793ec52fb40c0f338bb7f00d5b8f11923090b6/jackson-annotations-2.19.1.pom
+1a940fef9b71a9cad138b6e64656a032c4bcd80d8389e0570db3f8efc24c7ed0  ./com.fasterxml.jackson.core/jackson-annotations/2.19.1/a52b8b9b15eb4605ae15587db05e9da4c06aef0f/jackson-annotations-2.19.1.module
+71cac5392151e2a528cc9a09179f0a334179f05c52f8e596cf58ddf12bb27f2b  ./com.fasterxml.jackson.core/jackson-annotations/2.21/2e729bf0e12485bd0c2044e09bb505fb0e52b822/jackson-annotations-2.21.pom
+cae8ffecec3328b6ecbb138e274218f2fe1c7729a0e824da559268810095ad44  ./com.fasterxml.jackson.core/jackson-annotations/2.21/9b98243f51020038cfeea587404ae69addd30749/jackson-annotations-2.21.module
+53ca085f4a150f703f49e1aabd935bd03b43e1ea3d55d135438292af22cef56b  ./com.fasterxml.jackson.core/jackson-annotations/2.21/b1bc1868bf02dc0bd6c7836257a036a331005309/jackson-annotations-2.21.jar
+499af0e593e0d2e14bd929e34499d722a6ed4f42b1b09e229ebcd4802cec17ad  ./com.fasterxml.jackson.core/jackson-core/2.19.1/105466beb19f769ae2eefef2f21bd28190663641/jackson-core-2.19.1.module
+0a26a2cdb77e1f81bd926d23b8d586c395cf3d8891932ad70370fd461b487d1a  ./com.fasterxml.jackson.core/jackson-core/2.19.1/e5a7d2b1178608a1b8dce857c167b3af713fa700/jackson-core-2.19.1.pom
+bab0e5599649ccb5ab21a9cf9d2e57192de1e48e6d23524dc253d62fc73c9634  ./com.fasterxml.jackson.core/jackson-core/2.21.2/49b33179e8102615a24abde190bedf3bb3a34808/jackson-core-2.21.2.pom
+12e8655b100267b44d0f14d01b1f5082a5105e616174dc4307be1a761e92407b  ./com.fasterxml.jackson.core/jackson-core/2.21.2/7d11eac823392f28d8ee7bda77eaadfccbab83e5/jackson-core-2.21.2.jar
+98eee4ebd21c82b526b438888e03ad6b6e3966fc6e722ce4e37dd4590d3e4a27  ./com.fasterxml.jackson.core/jackson-core/2.21.2/b6e0cd571689b21ca9eec3501a199d07c307a9e7/jackson-core-2.21.2.module
+5ba9ae5818dc60ca21307d52c947a9046d30c8419a170422577c85a0370797f8  ./com.fasterxml.jackson.core/jackson-core/2.21.6/2ea6202e2cb156f968e25f2cc23c171392bbd67a/jackson-core-2.21.6.module
+e23418096b02abd1cc829100f4195b07b88dbdf5e17d51440e900ae335073052  ./com.fasterxml.jackson.core/jackson-core/2.21.6/54a98572421de3cd06524293f9db66100f5bca57/jackson-core-2.21.6.pom
+36111c3a4372cd5c2be6f4ec44a050382487920f3fc38ca3015c9c1678bd7c56  ./com.fasterxml.jackson.core/jackson-core/2.21.6/7a71e4eeb27e88ba462f8f085afd3e4ec6ecadf0/jackson-core-2.21.6.jar
+5ef5414e25c0a1f1970a507aeaf3e81fcbcc10b795dbf7f3f2c3bbe222f4493c  ./com.fasterxml.jackson.core/jackson-databind/2.19.1/a8b9a64255887e258c389a759f1362caa48e273f/jackson-databind-2.19.1.module
+d0581490b3a55b4a620f90f1f3cad2856e6f2d810e4e7b4caef080358539a8c0  ./com.fasterxml.jackson.core/jackson-databind/2.19.1/df62196a8877cedde4f6a889b120a16d5b0e9dc8/jackson-databind-2.19.1.pom
+bd4817d0b91794aff6f4b116b576bfedc9277be2d6c651c9566f552222c6a550  ./com.fasterxml.jackson.core/jackson-databind/2.21.1/29ca38f7f0ac55432f1565f30ef18504a0677f8c/jackson-databind-2.21.1.pom
+37a2c70e3b9774dc86aa59d06a6427e5de759ee380e66d952be34b22c7b9b5b3  ./com.fasterxml.jackson.core/jackson-databind/2.21.1/eafc0637c3602310456f5422507f272e768d0642/jackson-databind-2.21.1.module
+a8e0dd7f2bfd3e09a8c8b7349c61056fde9cb862f864ebc6f23193e5f6085f38  ./com.fasterxml.jackson.core/jackson-databind/2.21.2/2a6757313d6bcea6d69a17a0dcde20875b7e4caf/jackson-databind-2.21.2.module
+8c982f01f148d805f0aaac2339011244757e0df7c6ff8951f2fa3f433b8ed849  ./com.fasterxml.jackson.core/jackson-databind/2.21.2/71ab8ff75b4fd74afdee0004173fdd15de1d6a28/jackson-databind-2.21.2.jar
+cf8e0ecdc35f02da06e27f4157600ba9d7649c5272e4d6b795ef2a42f070a262  ./com.fasterxml.jackson.core/jackson-databind/2.21.2/7e936b60add5d9128b0e81ba70981159417980bf/jackson-databind-2.21.2.pom
+6bf8a0657b4697d1075c73df640250bd38036a740f9055efe1af31132f724a26  ./com.fasterxml.jackson.core/jackson-databind/2.21.6/464e38ba399a1fa5d7525d6ca884164b2e39ba4c/jackson-databind-2.21.6.module
+62134a98de12d0a421cd2f5b9854c8e63f10f524b0341e66cfd31a4326f6a329  ./com.fasterxml.jackson.core/jackson-databind/2.21.6/90fc0c39cc03058141d4312ccadb431a583d6574/jackson-databind-2.21.6.jar
+18205190a800163548cecfd817b3f330bb6b9522fa826bdc9b1db9fade997d32  ./com.fasterxml.jackson.core/jackson-databind/2.21.6/9bb89f1e2ab3f37e1b2f8fd148ed7a8b8d79b575/jackson-databind-2.21.6.pom
+9fafd73bb2463ca4372bfbfdb799432d8afdb6059d4f6af389358d962c019993  ./com.fasterxml.jackson.dataformat/jackson-dataformat-xml/2.18.3/34e7ebd03228f194b6a0ec93fc64a221f4a3eeee/jackson-dataformat-xml-2.18.3.pom
+c910dc2df178ab705cb949d99fed85d02b214d71ed9c42dc7d0936126fdc8937  ./com.fasterxml.jackson.dataformat/jackson-dataformat-xml/2.18.3/699c42b71df0fef51c26e7be22433a171dfd392a/jackson-dataformat-xml-2.18.3.module
+18279f49f72fabde030a91abce0d2ba5dd26b077a36d3ed198218e488d2d7d6e  ./com.fasterxml.jackson.dataformat/jackson-dataformat-xml/2.21.2/7aeeda1cef4980f51e0985e83519ec965c7a3fa6/jackson-dataformat-xml-2.21.2.jar
+de6f62543663daa4485c66d3e0f5bcc57fadb7b68831ca5e987876e7749dfccc  ./com.fasterxml.jackson.dataformat/jackson-dataformat-xml/2.21.2/aef211bb9b5cd468708f800ffca80eb7f43f472d/jackson-dataformat-xml-2.21.2.module
+3a751d3a3caeaeb2e3c5d0a40335b1f1e9b9b51e4e1bbbac80418953123d3b17  ./com.fasterxml.jackson.dataformat/jackson-dataformat-xml/2.21.2/d7eae4c2d9acc50b22ca385aa1b28857e844fed7/jackson-dataformat-xml-2.21.2.pom
+19ce42a330c29630c7af020cb0c6b144d362b90d83b232f5416704617a8ba2b2  ./com.fasterxml.jackson.dataformat/jackson-dataformat-xml/2.21.6/b010eb36463f1d0c63ac7e4f7bf892d9adbd61cf/jackson-dataformat-xml-2.21.6.module
+068ec943e74f089179b87a98033fe508771ed7e2b4dbbf32377c87deb496394c  ./com.fasterxml.jackson.dataformat/jackson-dataformat-xml/2.21.6/e384de99adc51e85adb0ab88dbbd58dc1103b185/jackson-dataformat-xml-2.21.6.pom
+ac02d4775fa765ae9b4de10c0f6e29eed467142a5ce48586125aeb2460f86ca8  ./com.fasterxml.jackson.dataformat/jackson-dataformat-xml/2.21.6/ef50b9b0e20c1c2cc6cb6861dcda94d4860d624e/jackson-dataformat-xml-2.21.6.jar
+4f011176d742663f5ef54aacf9c097adcd8b670a6a8d48c2107e86d5367b8207  ./com.fasterxml.jackson.dataformat/jackson-dataformat-yaml/2.19.1/6f8dfc3e48f85d8052aed25b95487af71167bc62/jackson-dataformat-yaml-2.19.1.pom
+37a339cf1e4d7bfc0db97697cf5ca465007de0750560c69232a2891013cbc6b1  ./com.fasterxml.jackson.dataformat/jackson-dataformat-yaml/2.19.1/9679fec0e75b50b68d870bdda94668fc97e76ffa/jackson-dataformat-yaml-2.19.1.module
+d25551812fa0c14f37cabaa9401e63eadcea42ce36311183af5622d5bc8a1bc7  ./com.fasterxml.jackson.dataformat/jackson-dataformat-yaml/2.21.2/61694c28cd9661c97cf160c9858ec9658360ae71/jackson-dataformat-yaml-2.21.2.jar
+b14ad4c469ac2625b81b84d30ffda148a174422508f837c721b8080dfa9f9182  ./com.fasterxml.jackson.dataformat/jackson-dataformat-yaml/2.21.2/a3504da3c5f02f13fb774a4af91b83a82a4488e/jackson-dataformat-yaml-2.21.2.pom
+35bbfa18de48d36fadf6d380702202889dbb8153841451d3893b3fb598549024  ./com.fasterxml.jackson.dataformat/jackson-dataformat-yaml/2.21.2/f3d2c0028661402c5a111309e2fbb7eac6f8a024/jackson-dataformat-yaml-2.21.2.module
+00bd536a421af76440e80cf45ac34f7abc573032f5d509eb0f7bc3336d6a2b42  ./com.fasterxml.jackson.dataformat/jackson-dataformat-yaml/2.21.6/36b05510358db603a68357dc6fc010cb3c704015/jackson-dataformat-yaml-2.21.6.module
+e5a4ea8c86f9f8d068bb280b69be5c450f263343b4bf1d81be8586d4e8d5c698  ./com.fasterxml.jackson.dataformat/jackson-dataformat-yaml/2.21.6/b2feb0a032b05b3bb731ec4941777991db8ebf27/jackson-dataformat-yaml-2.21.6.jar
+f6ef3b9b51bdc768cdd83f3e6a411ed43bf30c5d5523367894a7d119d5a06bdd  ./com.fasterxml.jackson.dataformat/jackson-dataformat-yaml/2.21.6/d6298c0b1eb68fd93f2d70581f458f780c78df51/jackson-dataformat-yaml-2.21.6.pom
+21abcefa1356376f0ae20ab385eaa0d229d2aa59bd09d4f08bde462bba0bf16a  ./com.fasterxml.jackson.dataformat/jackson-dataformats-text/2.19.1/5f8f1a7949ad71fd0d48866ceeed377851f6ff6c/jackson-dataformats-text-2.19.1.pom
+67a9eb4034f282dbf4f47b798812941be389c6014b09dcf4d8c24ca78d9f3e95  ./com.fasterxml.jackson.dataformat/jackson-dataformats-text/2.21.2/4e6c8e2a195dcf10ec74b5737d9cf46bba89e0c4/jackson-dataformats-text-2.21.2.pom
+9241fa25b5f024cf0f193b4fe50e32dcf9e93c1ca7e8663c0b3a832a52f36052  ./com.fasterxml.jackson.dataformat/jackson-dataformats-text/2.21.6/bc6f856b38c1f201e512f74bcc50db754894dd5/jackson-dataformats-text-2.21.6.pom
+f29d97892c7a314aad52af633cb8722015e408bf7d6e62f5b1fd95a8077df057  ./com.fasterxml.jackson.datatype/jackson-datatype-jakarta-jsonp/2.19.1/2ef34565c86d4c804d020e751f0125dca2405a3b/jackson-datatype-jakarta-jsonp-2.19.1.pom
+40d6e93dccb9d02123d5d570acad05bddc08a7158972f3780b88c8fc6976b4c1  ./com.fasterxml.jackson.datatype/jackson-datatype-jakarta-jsonp/2.19.1/9e89c21b17108d55aada37206e78e1e442c1ce04/jackson-datatype-jakarta-jsonp-2.19.1.module
+ffbbea0358b88b92e83c9e930d13325a95dd8ab9e842afcff054ca956fa3d083  ./com.fasterxml.jackson.datatype/jackson-datatype-jakarta-jsonp/2.21.2/8c8a2448d738511a1f6004b741b55eef0eb3bfe3/jackson-datatype-jakarta-jsonp-2.21.2.jar
+453ff6a85ef28516d496215871bb0f1d3e7a5025cd1d1dccec0291c6802145cc  ./com.fasterxml.jackson.datatype/jackson-datatype-jakarta-jsonp/2.21.2/a1345ed2b71f8838b93b10fc73d4b345769433ea/jackson-datatype-jakarta-jsonp-2.21.2.pom
+054dfd0c4da00414c620e803225c79a28da63309be274c972efc1856b3797757  ./com.fasterxml.jackson.datatype/jackson-datatype-jakarta-jsonp/2.21.2/a2ede1ff7dab9504e409ce17a7702268661dba21/jackson-datatype-jakarta-jsonp-2.21.2.module
+7f7b9a1c779cfa55fff8e51a364aed2ecee173165ed76bd6ec32c472cdd5b99f  ./com.fasterxml.jackson.datatype/jackson-datatype-jakarta-jsonp/2.21.6/191e21103b8d896a646262117a1a896249b6f081/jackson-datatype-jakarta-jsonp-2.21.6.module
+9d7df47837386dfbbc269f702c4a004a28d5770a7ea49b5d06590672b9c69b9c  ./com.fasterxml.jackson.datatype/jackson-datatype-jakarta-jsonp/2.21.6/269cc68ffd341365527c0c92713950b1049ec977/jackson-datatype-jakarta-jsonp-2.21.6.jar
+acbd6ef50f61f094810c883f3769dc6b6717c24ce2a51f8f5dd6b7a219baa5f8  ./com.fasterxml.jackson.datatype/jackson-datatype-jakarta-jsonp/2.21.6/57150bbdf61c032951bdcf3f6f9b284537e8f226/jackson-datatype-jakarta-jsonp-2.21.6.pom
+ac89cc98e2ed18cb9250ad2790a45dd79d77ed7211ff94bbe4b66d1f98bd063e  ./com.fasterxml.jackson.datatype/jackson-datatype-jdk8/2.21.6/8fab8308e73397bc63942c114633393be9e754c8/jackson-datatype-jdk8-2.21.6.module
+ffcb606cc9fec4ad22c096fdc101bf1b6eb17b5f53c741ab306632ecdf4a438e  ./com.fasterxml.jackson.datatype/jackson-datatype-jdk8/2.21.6/aa2264dbc7db8b40b8ed3e22ca034bf575dd23d9/jackson-datatype-jdk8-2.21.6.jar
+ab0ddd3d7725a8f30429c6b16923a1dcfd8659983ef5547f0bc63af16f1bbd30  ./com.fasterxml.jackson.datatype/jackson-datatype-jdk8/2.21.6/e72d05a2f1bb8d8732e38aa8b59527e112a878bf/jackson-datatype-jdk8-2.21.6.pom
+0007a6c152af52be906a835a204c603398e80c4d04d6c1010682f247e419b010  ./com.fasterxml.jackson.datatype/jackson-datatype-jsr310/2.18.9/81dce19388c2281475675bb35f920959954695db/jackson-datatype-jsr310-2.18.9.module
+208faf2a80ebb12a5e9e05a055999ddf156f2ad4e6a55d679bea99920e4ef0c2  ./com.fasterxml.jackson.datatype/jackson-datatype-jsr310/2.18.9/97141a17fea0f3264e8d494bc2fa0f052fef0ade/jackson-datatype-jsr310-2.18.9.pom
+05be7a7a90fa67495f61aa3c4fbde9b66fea97d223ac569fa1d38387532cd4a7  ./com.fasterxml.jackson.datatype/jackson-datatype-jsr310/2.19.1/13f117ebd00d4cf98442dd57bdf370456dbf14e6/jackson-datatype-jsr310-2.19.1.pom
+79ca94dff7b06e52f8918f366cd845f12ac2f54471e85a08fbc5677e02c35cc6  ./com.fasterxml.jackson.datatype/jackson-datatype-jsr310/2.19.1/1bc540f527587fd754d8c73c0410b09e3a6610a2/jackson-datatype-jsr310-2.19.1.module
+a083d57cd1c4a28fefcc6bd071740779eb7fc1c22a3c1b40451b5477c443f02f  ./com.fasterxml.jackson.datatype/jackson-datatype-jsr310/2.21.2/65b0cef8d997561541b7db6bbb1f6d42913b60e0/jackson-datatype-jsr310-2.21.2.jar
+d057788828df815e98e018c9b00401a11e1ba3272d34d98476a736ac6d97ef7e  ./com.fasterxml.jackson.datatype/jackson-datatype-jsr310/2.21.2/85ac8584e3344c64972d53a8f9ac6b5b40dfd20b/jackson-datatype-jsr310-2.21.2.pom
+396571509a7db65bfac777a659ab6345dba38186dac7fcab5ae8b3555398cbde  ./com.fasterxml.jackson.datatype/jackson-datatype-jsr310/2.21.2/f9605e23dcd35c5760d6876efe5e0af24d16d33d/jackson-datatype-jsr310-2.21.2.module
+1d82027afe574c63e24df72eb109f98de02dff3bb5adf81f0174b27088490067  ./com.fasterxml.jackson.datatype/jackson-datatype-jsr310/2.21.6/2819ad4d57206281d29a0b5829d35781abd5529d/jackson-datatype-jsr310-2.21.6.jar
+3a3e818ff7b9d31dd1557ad52adbba33edc0efd0f7d8dfd323d5727beb7e74ed  ./com.fasterxml.jackson.datatype/jackson-datatype-jsr310/2.21.6/abdb91ee9d35fa96fd08985877efff5bfeef7399/jackson-datatype-jsr310-2.21.6.module
+4fe1e9d01a748463fa8e9247ac29c124fd60e4d748abec8bcfe54e7ee7da2792  ./com.fasterxml.jackson.datatype/jackson-datatype-jsr310/2.21.6/e7a72699e95ce65087732e6924145babf5b8b761/jackson-datatype-jsr310-2.21.6.pom
+44ed0eab4cec8c725542ff2b4e702b9045587d921b67f4deab80fc0278b40dbb  ./com.fasterxml.jackson.datatype/jackson-datatypes-misc-parent/2.19.1/f96bc940ce9604ebf98fc486d6801d0390d32092/jackson-datatypes-misc-parent-2.19.1.pom
+223033eabcc1b9c31da9a0716ac3af7b3869ec3d0b4af5ae0c1956742c3faffe  ./com.fasterxml.jackson.datatype/jackson-datatypes-misc-parent/2.21.2/fa782b56c08f089a56e47b92569184ef388a8cd5/jackson-datatypes-misc-parent-2.21.2.pom
+615623acadbce8155cf7eb0dd080276fb8eef55088bba75d90325ea1fb8498e8  ./com.fasterxml.jackson.datatype/jackson-datatypes-misc-parent/2.21.6/9a67af8315d375fa9d53b96eec7a6038ba6f79e6/jackson-datatypes-misc-parent-2.21.6.pom
+e631a73cbbd5c3742ea2d6cf05d3f6db0d96d50f9836c49878e86c437ff6aa8b  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-base/2.19.1/e998cfe971e96ddcde4b3112f5628b8c19e81c09/jackson-jaxrs-base-2.19.1.pom
+670df785ffdec3e19c82198622a9551b6e7c0119023d1a2b6d399b871cbe5bd3  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-base/2.19.1/f7fd8e7ebd758d421e391caae3ac84dad3dcdbf5/jackson-jaxrs-base-2.19.1.module
+ccf2c9c3a4b572873b274dda372bfc1b857953dafea7c0c622ec628106df12b8  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-base/2.21.2/5e174576b051672cec29c71a88138ee090b0808/jackson-jaxrs-base-2.21.2.pom
+ae6a5c413ebbea682aa03ddc23cde2825ccf78e847b65e02d885247f2b8005a7  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-base/2.21.2/76b4928aa0d2a6fc117ae9e4b433c283e77f0c5a/jackson-jaxrs-base-2.21.2.jar
+23d5b56f240e82e74925ab0ef15255b0423e020b383d762c92b2732653561f97  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-base/2.21.2/b2e0722d2ed2c7b9464983a264c301b53c8b434a/jackson-jaxrs-base-2.21.2.module
+1378f960b1382a3afee649ae26e0008e212fb2f85172fc5ba177d50ea6a2837e  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-base/2.21.6/4b598381fd6fbf29fb79f2145b8a01ac49bacb93/jackson-jaxrs-base-2.21.6.pom
+b0a63eba5fc534b71a0984adfcf2059eedad1fb754f1a71aa1aca77c01f5bde4  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-base/2.21.6/97ea75e5e12a54151d797871ce253f3dcb0a4b95/jackson-jaxrs-base-2.21.6.jar
+b576b75a37844d0b52888111b6480432b1826dcd7f9b9ad9b1fe8e98a0fa570e  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-base/2.21.6/f2531ebdb0fb120c7494f069666d09cfd11b3adb/jackson-jaxrs-base-2.21.6.module
+d9b9b3c25b7337d69c7433828ed2695a26a8e382580d7d8c4b70a9789cc7bfac  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-json-provider/2.19.1/ae9503c8ee90ac899a36eab8f94744fa838d8522/jackson-jaxrs-json-provider-2.19.1.module
+ea5addad6f0dfce863f9742fe70be6a581f4ba5bdf1fd42e8582f3b5c136b19d  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-json-provider/2.19.1/e9d5d44d62369e520af91989736af0b48d5be08b/jackson-jaxrs-json-provider-2.19.1.pom
+a5375a2a9302b79e93ed2869e978f282f1daafc0dd1fa26a746c9d72c4389023  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-json-provider/2.21.2/74f8270733e6e1ce94b5b65ecec42e2ef2a61ac1/jackson-jaxrs-json-provider-2.21.2.pom
+5816149ab7d233c3a78c6ca2582b37ae269285ee9bd8181d0ba1091946e8b52e  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-json-provider/2.21.2/c9343103e24868be70d4b11a8c95d97b1dd1496c/jackson-jaxrs-json-provider-2.21.2.jar
+ef4879715ec62ef966bde151fa2a65ee82ac22c9768ca49c380c9f54353ab615  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-json-provider/2.21.2/f83d15d55a35762f310bf2a3f69d47a0a8d7bcc9/jackson-jaxrs-json-provider-2.21.2.module
+2eaae2ef3bb0fd392cfa73058fba6f760bf8776204cec512aeb3eac314e118a6  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-json-provider/2.21.6/386d9782cdab1c6c24c337ab6c31171064dc6c25/jackson-jaxrs-json-provider-2.21.6.pom
+feae37017fb962dcec548f6cdbc734ca4ce62c0e2dd927d67f87d023e6c2ca51  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-json-provider/2.21.6/79c0d8f08cb8be151962bc7831598b3fe653b91d/jackson-jaxrs-json-provider-2.21.6.jar
+f0e2b5be02affd5d5bdaa26614c6870a05f131d74a3b8a1f65eb44396ead2b02  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-json-provider/2.21.6/d340a78dc5fa969acf5bae2c1d8b42122700fc67/jackson-jaxrs-json-provider-2.21.6.module
+4bd201f6e0877e4abf378bd8e862a7b9bd59033af3d5cb7b865372f6d5d31e26  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-providers/2.19.1/2403daaa7ca4f11e2a1f67b70250722b2eca3ca4/jackson-jaxrs-providers-2.19.1.pom
+6637bc3335dfb5343ca05ce364d094cab22f7e4c2c27b7c82f944863bc0af364  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-providers/2.21.2/5e9fe857ffc9790c524480a23f4f31a90016f39e/jackson-jaxrs-providers-2.21.2.pom
+a9eaa2c9c27503758703c3d22c8ad71d1b9075f528e5eef7a84ba07d2080ad09  ./com.fasterxml.jackson.jaxrs/jackson-jaxrs-providers/2.21.6/59cd679307c051e9913429de70241b2fd04ca4ee/jackson-jaxrs-providers-2.21.6.pom
+a4fc7d1c13770d5a00b59b558b0a2bf1afd97014a68b168114de6e49635ac827  ./com.fasterxml.jackson.module/jackson-module-blackbird/2.19.1/4e1e19ccf43adf5b26c15baa797f88550507c16c/jackson-module-blackbird-2.19.1.pom
+c848d95ab2519176e311987bd6eec063cb6b90af88328b4e198bfe63c89bad2a  ./com.fasterxml.jackson.module/jackson-module-blackbird/2.19.1/ff5145bd59d07aedc7c40a6a9c196e5eb2b86a21/jackson-module-blackbird-2.19.1.module
+13b7994be55331a6deea34081ab250c3760cd9e7b1490b4acb51100dce112db1  ./com.fasterxml.jackson.module/jackson-module-blackbird/2.21.2/196b9e4ed1181e67255ef2e24feff5d7d95dd4a8/jackson-module-blackbird-2.21.2.pom
+5ed62cdcd357a24b73de9280e167aa014d7b4c17d04823844d482274cf07097e  ./com.fasterxml.jackson.module/jackson-module-blackbird/2.21.2/4995eacb1887b4147fccb4c54726ffa49e0a80f4/jackson-module-blackbird-2.21.2.jar
+61ae0080285e0d896dd2ed49910b2402d31e85cd18ed59c6732b0b203d5a3280  ./com.fasterxml.jackson.module/jackson-module-blackbird/2.21.2/b2e0ecd462846aa1bea1a892b4fdae5d55a5188/jackson-module-blackbird-2.21.2.module
+1a6f2a769d7467ba02b8500f0829a2e9cf533962fd948f93153b7b63265ede9e  ./com.fasterxml.jackson.module/jackson-module-blackbird/2.21.6/1797d6fea8d00e297d73ad34c6c7fb1064f2339e/jackson-module-blackbird-2.21.6.pom
+8b71ddd60b6b43c8043d61725b3cd2547283b65110236d23f03b25b34d46c4d3  ./com.fasterxml.jackson.module/jackson-module-blackbird/2.21.6/211488674f6ce7f470cdbdd1161f8fbf2c6b359a/jackson-module-blackbird-2.21.6.module
+bcff5314db96ec1080e05047130ac5eb0aefaf0286ed5a153abe44dd117d79ce  ./com.fasterxml.jackson.module/jackson-module-blackbird/2.21.6/fea65279927fa51a442cff5ea5d320339d91eaeb/jackson-module-blackbird-2.21.6.jar
+846e1d3696927310e8085c8c4b8abb327664b5f94a4c9916da4dfd8d49258ff7  ./com.fasterxml.jackson.module/jackson-module-jakarta-xmlbind-annotations/2.19.1/43ea5e8ffb559d33d2cb6d30124b4a60a8b003bb/jackson-module-jakarta-xmlbind-annotations-2.19.1.module
+0a7bd7a9a1259ff86727857a49953ccefe2e5d07928e28e96ce7da0dd76ded2b  ./com.fasterxml.jackson.module/jackson-module-jakarta-xmlbind-annotations/2.19.1/e6f3c355ce4aca2880886c523b931c3962c56f93/jackson-module-jakarta-xmlbind-annotations-2.19.1.pom
+c2357fc964b885904ea880a3ca25692abae158bc5b3ce21cbebea64c8d24e432  ./com.fasterxml.jackson.module/jackson-module-jakarta-xmlbind-annotations/2.21.2/950756f4ba3f78417c8fe608184363263c3cb8c0/jackson-module-jakarta-xmlbind-annotations-2.21.2.pom
+f507551c823b137c8487275fc171652a78a4f083732e349e1d3cb42e568dd7e4  ./com.fasterxml.jackson.module/jackson-module-jakarta-xmlbind-annotations/2.21.2/b9a345a6e358c02d906735956c7607f58072b963/jackson-module-jakarta-xmlbind-annotations-2.21.2.jar
+074e96b39e42418918ed18cef4ca2201b74c3f9fbf546c3b6a70477441fb58fc  ./com.fasterxml.jackson.module/jackson-module-jakarta-xmlbind-annotations/2.21.2/dc1a6ab8f6fedb568331a4261466c74e7842209d/jackson-module-jakarta-xmlbind-annotations-2.21.2.module
+b1f11421533c0452d7ea257554f76f201395e1c1a29e1a3fd9da0a0c33fb3a3b  ./com.fasterxml.jackson.module/jackson-module-jakarta-xmlbind-annotations/2.21.6/a9808f8d7360b8879574daecd442a481aac900bd/jackson-module-jakarta-xmlbind-annotations-2.21.6.module
+9fe4f941ba14dfa49b6120a0f2c307b06bfd60bce797f9cfed72a2abca8befdf  ./com.fasterxml.jackson.module/jackson-module-jakarta-xmlbind-annotations/2.21.6/afbff446a73bd29e50b1532505ed534d344f47c7/jackson-module-jakarta-xmlbind-annotations-2.21.6.jar
+fbc21a46d79a79b6705d240fcb6dce5e0d187010b0fb24a6f28fc9ebfde5ab53  ./com.fasterxml.jackson.module/jackson-module-jakarta-xmlbind-annotations/2.21.6/d732dea22c880de7127f1507020d5d4abebffea0/jackson-module-jakarta-xmlbind-annotations-2.21.6.pom
+4eb248c5e781ffa3774e1c1e30e2fe5263f12d694aa9970f8af234c6ee7e2ac9  ./com.fasterxml.jackson.module/jackson-module-jaxb-annotations/2.19.1/7941a3fdf7fb7e98b0f2430706270c1db43cac8f/jackson-module-jaxb-annotations-2.19.1.pom
+e8a11dd900e61652d6fab7268b76cb433fbd2e205a85208a43ba8ac30d73e068  ./com.fasterxml.jackson.module/jackson-module-jaxb-annotations/2.19.1/9fd448899f0e61f69fcac8c88d5824be97ecb48e/jackson-module-jaxb-annotations-2.19.1.module
+19a2bf33136c5b68292ae7a9aed6ebcc9d5b38526b40f70d93ad34480a50e832  ./com.fasterxml.jackson.module/jackson-module-jaxb-annotations/2.21.2/5245641d1e9dccb1b46da785d19548ca3159614b/jackson-module-jaxb-annotations-2.21.2.module
+e0cf16ae8f89b16730ce2c56091f195682fa1036882c0089a549d54f3a6dcb67  ./com.fasterxml.jackson.module/jackson-module-jaxb-annotations/2.21.2/e432148db21fc721cfa2c4fa3af9f5edf5160353/jackson-module-jaxb-annotations-2.21.2.jar
+fe1ce4203c73caf6fd4c9a55a3fbdd9960101874b1741dd5fee46437b8c974f7  ./com.fasterxml.jackson.module/jackson-module-jaxb-annotations/2.21.2/e4836bb59e0b7745c18427a0559672768b773d08/jackson-module-jaxb-annotations-2.21.2.pom
+c444f5422cc8b2c5525244491fd45c96621cfa654cf8e0d4861a9fab9d35491c  ./com.fasterxml.jackson.module/jackson-module-jaxb-annotations/2.21.6/9bd347786577ab71387f3a787ef9f1e9c45b3ed4/jackson-module-jaxb-annotations-2.21.6.pom
+1a2bd8597a5ea42e3960fd147e040cc589117dd69674caf49bc5135a9c05d75a  ./com.fasterxml.jackson.module/jackson-module-jaxb-annotations/2.21.6/b457d0b5d5ff9f2d6e762b1570eb4bccea16f9cd/jackson-module-jaxb-annotations-2.21.6.module
+567a9460db5e15a1275dfc7068416a990cd8410baa427cfca7e57f37e914ddd0  ./com.fasterxml.jackson.module/jackson-module-jaxb-annotations/2.21.6/b8713cd5ad08bbba00d01eb9221fda4c5ef7bb76/jackson-module-jaxb-annotations-2.21.6.jar
+24f5c6f75fad85d7e2e3f600ef4832a839def8a2bf1e6f2fc5a0577cef54e01d  ./com.fasterxml.jackson.module/jackson-module-parameter-names/2.21.6/3a563782d9fbcfa17ff1c5fd1074dba164e4b69/jackson-module-parameter-names-2.21.6.jar
+9ff8d526768fad3b82494a6012e6a0721c9bd646eacd58574210b5026ec4d8fc  ./com.fasterxml.jackson.module/jackson-module-parameter-names/2.21.6/56ac732c28c25703f425593c1aea3cfe4221b241/jackson-module-parameter-names-2.21.6.pom
+16266c7f9707124b1faba2c29f19ea3e50f38b9b1f63d2cf7cc537b4803059f3  ./com.fasterxml.jackson.module/jackson-module-parameter-names/2.21.6/cf4df59a5e59a1869436d99acd4151f717a8580b/jackson-module-parameter-names-2.21.6.module
+bb267429c4792fa8e9f09712b28c466d1b4de5e201ace5e287c113f8a6963346  ./com.fasterxml.jackson.module/jackson-modules-base/2.19.1/7225cf225aeceb554c82448a7a6d6f314189d2d/jackson-modules-base-2.19.1.pom
+a952c6f9ea36dfea1d463182d5f06a7452db6751dcb28fc1add3748abffa58de  ./com.fasterxml.jackson.module/jackson-modules-base/2.21.2/dde2b594e40eadfca1c86e5c673b7d09788fb2b7/jackson-modules-base-2.21.2.pom
+216c182aa562e9cd0c6903f988ac6fc72d97735db5f8348b9101fb36b8a70f4d  ./com.fasterxml.jackson.module/jackson-modules-base/2.21.6/f8b5deb199a25ab09bced8fb7efc83e2652c4132/jackson-modules-base-2.21.6.pom
+23d035eecbf4cf422fc31b3455243a8ee618f51d6d2531ef69fa531c515811e1  ./com.fasterxml.jackson.module/jackson-modules-java8/2.18.9/77ce8d8f2151b4630587856517bf13dddc32aaf0/jackson-modules-java8-2.18.9.pom
+7fc679f1a7b746f905bf6a0c5c7d3cddaca236715a756a8cc01e8b8a50f1954e  ./com.fasterxml.jackson.module/jackson-modules-java8/2.19.1/4ef9df171f7bf40aaa122f2d83d6c586504bb81c/jackson-modules-java8-2.19.1.pom
+4f428c21279bc34bd44d51c2796741e77afd7f9db7ff4a931a43c7b01a1c4595  ./com.fasterxml.jackson.module/jackson-modules-java8/2.21.2/91cab6168e9e000e7ac569fbf0820e6071dfc8d4/jackson-modules-java8-2.21.2.pom
+21488268202856ca661cd0ba5bf0adb0e3810a386c0565a3f9457a25e9c69972  ./com.fasterxml.jackson.module/jackson-modules-java8/2.21.6/b76d4f5fe2e8b80ad4cfaeb6fdb3f65833c067da/jackson-modules-java8-2.21.6.pom
+d5bbfd3c8445230e498b6092de809afd65cf504d013932dab7b3dfd6e9f3a4fd  ./com.fasterxml.jackson/jackson-base/2.18.3/78fde8c8211a5e64c6409704a011bbe16def9e12/jackson-base-2.18.3.pom
+585960c8dfbafb01088d596162186022190781a81380abc204cf2804a6a0a120  ./com.fasterxml.jackson/jackson-base/2.18.9/b3511105d77790d8f2514e9fd3e91eda1a7db451/jackson-base-2.18.9.pom
+b73170086622718aa7d6c1ac0a949b6550f9bd14a44672c1a3f2b8e7b7682e14  ./com.fasterxml.jackson/jackson-base/2.19.1/d559d5dd385493b5f7257645886c1bbd36acf215/jackson-base-2.19.1.pom
+60d4eb66a000a33fa37e7cb51e2550dabe7467a0b8ac60806d7d3ba9728ccd64  ./com.fasterxml.jackson/jackson-base/2.21.1/e64ae31e6f8d16d2ec5eb754010f01f97644f905/jackson-base-2.21.1.pom
+38c7898c763b8991fffbd769459972e0176bf0c505c739518c70f7c57d16eed7  ./com.fasterxml.jackson/jackson-base/2.21.2/5ddd1e1406585a858d4313b25340207c0004c94c/jackson-base-2.21.2.pom
+d0a9cbfaeeeb1335555647a316a1c39d5d045f4c072eeb320626b3df2666ebc5  ./com.fasterxml.jackson/jackson-base/2.21.6/2d9115e78996cdb6fb371b9270f18b64f6f7a8eb/jackson-base-2.21.6.pom
+f1d4c6aeb32118650c805fe9bbc5ee940fa8f2cd7d0f04fa4360551e9a27b290  ./com.fasterxml.jackson/jackson-bom/2.18.3/a0020677d60a0b6a0467f1f9babdf89963a9a872/jackson-bom-2.18.3.pom
+ef1f91d82ed18a1c3567c3288432a2d6f50b6bbeba18ebed92c21fcb10f28ad4  ./com.fasterxml.jackson/jackson-bom/2.18.9/96b51574457fb355940f010df9e4536fe49afb54/jackson-bom-2.18.9.pom
+ba6d68eeab3a1cc13a77a8ade2197ff9a32aa1cffeac72847d49badd82e1b9ce  ./com.fasterxml.jackson/jackson-bom/2.19.1/849979babb3cff0dc2a47cf13d43e379d17b4839/jackson-bom-2.19.1.pom
+8d7c78dde10f4d08e7296cef084cf30b77adcea7a36e23d1520793fdec63ff28  ./com.fasterxml.jackson/jackson-bom/2.21.1/e6c964e1f3a960423ce3db821820b529a05aaba1/jackson-bom-2.21.1.pom
+bc6c549e632927bb9d8a0ada20c8467b5007d3b797c7f5db03a9b60d1de59be3  ./com.fasterxml.jackson/jackson-bom/2.21.2/95f316969a6c188263d85990dfd79acc90346fd/jackson-bom-2.21.2.pom
+19cc2ca65ea8f623e035e1023ab9de8627fe5f578fafdaff491060fb4cf0b5ab  ./com.fasterxml.jackson/jackson-bom/2.21.6/1c9e93c5ff7c8ab6b81ba467efaf9770c4450bfb/jackson-bom-2.21.6.pom
+a93ad5b8462f8d5920b128647a9b9f236342b4fd4e71287da9f7187fd8642f02  ./com.fasterxml.jackson/jackson-bom/2.22.2/fdf0e145d8bd9e8d9b7b5d616bea98abe838dfdb/jackson-bom-2.22.2.pom
+d0822fac1a0226844b8ad445c920c49a4f619169d09b1010a7dfeed19910998c  ./com.fasterxml.jackson/jackson-parent/2.18.1/fcd5c9c72aeebb63d13eb4330842fdb8ae4f9a1c/jackson-parent-2.18.1.pom
+916e9bbf43fc0994292f3fde2d385764bd21060c60dffe9c695c091978087d00  ./com.fasterxml.jackson/jackson-parent/2.18.4/43524c62e922356ef183a0d1e430ef024ef5f75c/jackson-parent-2.18.4.pom
+639a2b63dd05da4e381081303985caadfbb7ad9f85b1d2320638f6b11f208365  ./com.fasterxml.jackson/jackson-parent/2.19.2/c3dda446ba6d44f47123d670847d8b005857bd45/jackson-parent-2.19.2.pom
+3851df627faeb46887b956104630b74a8bbb5f7de22e974cf15982e20e0373de  ./com.fasterxml.jackson/jackson-parent/2.21/ca493ce06a74692e8295df9e3129b39ca67af9b7/jackson-parent-2.21.pom
+7d45a7efb69df207bed7cc54b87a0bb012f10952c095570a273b49485da0d129  ./com.fasterxml.jackson/jackson-parent/2.22/32456e752caa8cffc0e6f72a3471ea184e0318eb/jackson-parent-2.22.pom
+eeb3853282c24964a93a6eb4c1bbcb60c8d09fd8e0ffc75ab64ad21045a1fa78  ./com.fasterxml.woodstox/woodstox-core/7.0.0/beb19c02e7e28a8a4acf4a9cc8c3280ec3b94722/woodstox-core-7.0.0.jar
+184c25e1bc38428af2bbeb67d77632ec9fe30a82cf20b10f513bed3f92c4e6e4  ./com.fasterxml.woodstox/woodstox-core/7.0.0/f4c197e0c22e770bbe5bf56329a529468ba3f00e/woodstox-core-7.0.0.pom
+0f5e18f2b35ebf6d839f7fd549972883f696c210f9ae3230afd2c20ba886c04d  ./com.fasterxml/oss-parent/55/24ad110e0e507856ae662736d6c6ef5b101a1689/oss-parent-55.pom
+8e54db60e1080e03b6ddb96b14db3e3e6dbde244a713040204106c167f135233  ./com.fasterxml/oss-parent/59/33c34e74c86d1510b5d798a517722c92ed0e924a/oss-parent-59.pom
+3649513cf597e9186da0855986a8c543e12bdbd805edeef9c124db56dd036544  ./com.fasterxml/oss-parent/61/8a4169cc2907589f72b053e7b9b02cb741bf1e46/oss-parent-61.pom
+25eafd96dae242b6b5a7108f55b2c14015b828daa5abe234289fd6e774a1ce57  ./com.fasterxml/oss-parent/68/f19ecade22562dcd5a3520a35d60225008c16a29/oss-parent-68.pom
+3856d584aaa1c8e33ce94c67244f71f6f70538a259ffe8e781761b9faaad875f  ./com.fasterxml/oss-parent/69/49119ef1bd90dce5e2ee8cba3730cbfb66067e41/oss-parent-69.pom
+fcbbf1c18c9047e6917d384f2064e21b42a58fc85fb0523a9e2e015eff7c619d  ./com.fasterxml/oss-parent/75/c6d41b946c6545194a0576ab31d94088cc23844b/oss-parent-75.pom
+9206b7dd67fb138036576c3dfca947a2a8f3e2c4d2d9c1f2d1dea519b3a4dae1  ./com.fasterxml/oss-parent/79/20a6340c8b8635db53252cb435825b73cf12bb1d/oss-parent-79.pom
+b0dacb1479cd4dbe0810d1aa335bf0fb9bc3c4ff55369c87597ba68f5879fe4f  ./com.github.cliftonlabs/json-simple/3.0.2/2056bb566483f7e1655359299353d41b1e2b631a/json-simple-3.0.2.pom
+fda65a9ad0e1ac0c88987106e89aa4d8b2a2495e7e042371efa83813f65b7295  ./com.github.cliftonlabs/json-simple/3.0.2/2337afdb06134a12fc0239299c3ceb2e9c209516/json-simple-3.0.2.jar
+2e11cc3c018f815799ceb8fbd24354b944d0df8916eb8ff97e32fb5ece1f2883  ./com.github.jnr/jffi/1.4.3/216392a625477812077a241310fc6d4c6948dbbc/jffi-1.4.3.pom
+402f3c4652ff33ef3c9deb81ee3e9487bd62a91605fe1f2bdf2e2d6f2f4bb4ff  ./com.github.jnr/jffi/1.4.3/c90b45b6fcca7cf3ce7b57ceab61743cb0d33fd8/jffi-1.4.3.jar
+278915be4feba64d6050aab4bbfb255d5daad494ac442e4826da55d2ac81cfe5  ./com.github.jnr/jffi/1.4.3/d285c749ff3d166bbf5fe9ac7419acc3686416c3/jffi-1.4.3-native.jar
+9dd9c299ca3ec9287db2ec26571a5cc611dc21a1a4f5d2ef1255a924face47a8  ./com.github.jnr/jnr-a64asm/1.0.0/17a5a92b79393a59e19ba38e1bdf8252a660e359/jnr-a64asm-1.0.0.pom
+53ae5ea7fa5c284e8279aa348e7b9de4548b0cae10bfd058fa217c791875e4cf  ./com.github.jnr/jnr-a64asm/1.0.0/a1cb8dbe71b5a6a0288043c3ba3ca64545be165/jnr-a64asm-1.0.0.jar
+ffed7976702b920ea7814fb6bd0814b6569fa84a7a2572f718bd49e0fbe5f548  ./com.github.jnr/jnr-constants/0.11.2/4b6121c2e34ef80b33e7fb015e897b9b0f4e4cf0/jnr-constants-0.11.2.pom
+1abad8ddc450d415ee6fc62bfd3c87b9db58e71b8b2e3b04c87570f78f66e526  ./com.github.jnr/jnr-constants/0.11.2/69b79430bfae933a01cf3f2977585e06fb5610c3/jnr-constants-0.11.2.jar
+bba7def4b2e32e3d48260d33c65b2c3e085264d2f95c13c0715232ea51ff4182  ./com.github.jnr/jnr-ffi/2.3.3/ceb4660ebbfbd79f6fefd906709073c5cf2b5292/jnr-ffi-2.3.3.pom
+c7671fa32080def6b4edbce102248f8b38a452f0ea094a233e6e8e4441075e67  ./com.github.jnr/jnr-ffi/2.3.3/fa9c1048fb2edde206460af2151018cb68a0a7aa/jnr-ffi-2.3.3.jar
+3a41a3d079a5efe17a6b2a9189e3658c076140b5d6582769147de99c8b3686fa  ./com.github.jnr/jnr-parent/0.0.1/6630b506a8c829dd74bdcaa67dbcd440e563dde1/jnr-parent-0.0.1.pom
+db64bc6168e87215741807114be0a0ceb3037d85132f155d119a0419a102176b  ./com.github.jnr/jnr-posix/3.2.4/7508f274461d0b741f0f36621a3edbeb80bef0ae/jnr-posix-3.2.4.jar
+c7e32e443be0adbd19bc7daa49f9f74adf2413ea62e8aa9f66df1348796f4bf1  ./com.github.jnr/jnr-posix/3.2.4/eca8d378404797b43c1c282ad969a00c901e37a/jnr-posix-3.2.4.pom
+39f3675b910e6e9b93825f8284bec9f4ad3044cd20a6f7c8ff9e2f8695ebf21e  ./com.github.jnr/jnr-x86asm/1.0.2/6936bbd6c5b235665d87bd450f5e13b52d4b48/jnr-x86asm-1.0.2.jar
+ea862ce3bd96ccb8ca36b8e9e7baef2da3fbbfbdc256baeaa8c8a873911074e7  ./com.github.jnr/jnr-x86asm/1.0.2/91de5c25955d1f321832738dce614b45e9939050/jnr-x86asm-1.0.2.pom
+b6c3237e24b8252a5a9c3a0e1ae30ef8f323412e74bd358548b7a9e527d676df  ./com.github.luben/zstd-jni/1.5.6-10/7e146ecb598af55d1f64d1c118af27569a848558/zstd-jni-1.5.6-10.jar
+223b3c737ed4c77666406149773fef35bee7b0bfeddf5b794e94c7a22a6a981f  ./com.github.luben/zstd-jni/1.5.6-10/952ee249cd522e424f496d38ae4ce48dd78bb780/zstd-jni-1.5.6-10.pom
+68c2a5aa6e8f345743093e52b5b9e0190ba4d5a5215c0a59b4d7d33647208cbb  ./com.github.stephenc.jcip/jcip-annotations/1.0-1/bdccebfbbbdd66fe56dcdf3bdee7b97a853cccc5/jcip-annotations-1.0-1.pom
+4fccff8382aafc589962c4edb262f6aa595e34f1e11e61057d1c6a96e8fc7323  ./com.github.stephenc.jcip/jcip-annotations/1.0-1/ef31541dd28ae2cefdd17c7ebf352d93e9058c63/jcip-annotations-1.0-1.jar
+f225458c91e5fe7a2f2ed0a0d0ba5b3f54b9638415ef0f6b1554ea7c411c7440  ./com.github.virtuald/curvesapi/1.07/6c2de0d27a102803776db7611eeef67ba073d93a/curvesapi-1.07.pom
+b31539cdcf189d9e68a1f6998cba09ea912f99f5f24bcd0650212b1af9d355a2  ./com.github.virtuald/curvesapi/1.07/863654849995f9d4f0ed2ed1a3870da3a108473c/curvesapi-1.07.jar
+44b8193b3809fe1dc90004c71ae1e9545ee7ee7cc058b3a3a8c89e7ed36cb874  ./com.google.analytics/google-analytics-admin-bom/0.107.0/5ce3a3026e3f7733b7cf59f404881b090e1f6434/google-analytics-admin-bom-0.107.0.pom
+c2ae114011c6247c2e8a58042f09d2a8a89ab4e9140d9a6e7e68526037f82af3  ./com.google.analytics/google-analytics-admin-bom/0.61.0/6f849c2c1e990e20575b9a1e3ceb927d5533456d/google-analytics-admin-bom-0.61.0.pom
+cee0872c23080f92fac26a5a63c7c5b367a290e8faef7e16e5fc816d8a9d8e90  ./com.google.analytics/google-analytics-data-bom/0.108.0/13fdb1990bf76dc2dd6aa6c0e842982d70603911/google-analytics-data-bom-0.108.0.pom
+cb0e7900d86f6f089dcc641367ad4f1d07ffad5fff9abaa5126940f925bd3d6e  ./com.google.analytics/google-analytics-data-bom/0.62.0/cc6bdee85a880378d624a5ef6d5261b380c3ef81/google-analytics-data-bom-0.62.0.pom
+ba734e1e84c09d615af6a09d33034b4f0442f8772dec120efb376d86a565ae15  ./com.google.android/annotations/4.1.1.4/a1678ba907bf92691d879fef34e1a187038f9259/annotations-4.1.1.4.jar
+e4bb54753c36a27a0e5d70154a5034fedd8feac4282295034bfd483d6c7aae78  ./com.google.android/annotations/4.1.1.4/c5a23d7076f3c7fd4b8f39b59ff02b1e164edc28/annotations-4.1.1.4.pom
+4ae83e68982bd0a670b80eace7c694a915a394ffc8349613874f9eb3a3fe4ea1  ./com.google.api-client/google-api-client-bom/2.7.0/3c01d25c707297ee9efeb4b9b0c6abdcecc8d89e/google-api-client-bom-2.7.0.pom
+a39b83c926ebf6a2f9188388dc5429bc741cb3dd10165775532067183f7d33ac  ./com.google.api-client/google-api-client-bom/2.7.2/1d0378e126e272580f838e090500abaed1734a27/google-api-client-bom-2.7.2.pom
+4c40ee75f94340c494cb2f1171508436ee77132a87812269c7e35accaee9588b  ./com.google.api-client/google-api-client-gson/2.7.2/6be097099c7830a8bf66eb3cba9d895b1fcfab92/google-api-client-gson-2.7.2.jar
+f2f5f67ef0b14a898a47afbfc0c26aa8814e9407e68e0d919bda1371e60efcf0  ./com.google.api-client/google-api-client-gson/2.7.2/b5848837cd44395fbbeb9b6c9a606b061ae7e5df/google-api-client-gson-2.7.2.pom
+738fdec23f62b13e9d2fa22ff25fcb587ca984c58dcca1b159034bd3689bb493  ./com.google.api-client/google-api-client-parent/2.7.2/eb3c238afaa9bb262b55ecce71c504c877224cce/google-api-client-parent-2.7.2.pom
+63b754b7c4a92347c4992c42d295812f8d2ed6b9e8743edba4a8c98b92e9ca9b  ./com.google.api-client/google-api-client/2.7.2/495d58d6e31c2c5e24a707a50d6355ba92dd3d0c/google-api-client-2.7.2.jar
+3cda425ca7f11a93f5c042f66376ab694022f28adb45f3d35e95e115ebfdc669  ./com.google.api-client/google-api-client/2.7.2/563434ea3c64ec053b9d8b005e657fc8220f5c2b/google-api-client-2.7.2.pom
+27125c5320de6196e36e0a8ec60ddc47fe833e393a7dcb718c5903991b1f7855  ./com.google.api.grpc/gapic-google-cloud-storage-v2/2.73.0/8f2f94033eeb2af4c50cd85bfa0e7fed972befc3/gapic-google-cloud-storage-v2-2.73.0.jar
+f48b4473742bee752714c4cd489bf386226a26b6cad4093e219d0f4c120b66ef  ./com.google.api.grpc/gapic-google-cloud-storage-v2/2.73.0/cf2ffe44e4deaa70932e8b08145a54df419ed46f/gapic-google-cloud-storage-v2-2.73.0.pom
+41a9371f9015aaf6725c20669f18200e69c9329b7facfd27471495c67c980f11  ./com.google.api.grpc/grpc-google-cloud-storage-v2/2.73.0/395dfbec2f96bd87dbd899a3298341aa1f01d031/grpc-google-cloud-storage-v2-2.73.0.pom
+585006a9888d824eb561fdf43f952ef8d94ada1ba5b0aa2dee3133af4d8aa2a8  ./com.google.api.grpc/grpc-google-cloud-storage-v2/2.73.0/59fee7e6ee4de0577c3d46ea2695856d9510b236/grpc-google-cloud-storage-v2-2.73.0.jar
+d3b120d6b6f941bc2013980aa5cc25d53b365c02681b3da0ef58aefaaa9cdc4f  ./com.google.api.grpc/proto-google-cloud-firestore-v1/3.47.0/47cec28ecc2e5318e182c44fdb067491c48d3feb/proto-google-cloud-firestore-v1-3.47.0.pom
+6afc14d3e8b28211a5d839207e4eb7e42e0a03e61e8d48f7df8a302391ba4843  ./com.google.api.grpc/proto-google-cloud-firestore-v1/3.47.0/dafdb0f31b0381a64b55117bc75210ae6770f6b6/proto-google-cloud-firestore-v1-3.47.0.jar
+d48ba85a3c27e0451d70c3457549e6192fd4c43da6eb6298550ea2a5c99f9916  ./com.google.api.grpc/proto-google-cloud-monitoring-v3/3.52.0/2f6c44fcee5ea70f415008606a94c61cb0fdcea0/proto-google-cloud-monitoring-v3-3.52.0.pom
+8238b3216aa59ffeed9a157833d7fcc844a7dc9f101b23d728f1cdec6c5c3ba2  ./com.google.api.grpc/proto-google-cloud-monitoring-v3/3.52.0/f2edbef9dbe715c4451d90698bd4e7a3edc4d58e/proto-google-cloud-monitoring-v3-3.52.0.jar
+a2068c8e1833855d22f47451cd07ef35a30ae9442f2059f8517c15e876f9176a  ./com.google.api.grpc/proto-google-cloud-storage-v2/2.73.0/6a02da02bd3af99c070064037ad791f66a4b2b5e/proto-google-cloud-storage-v2-2.73.0.pom
+e729c393340dad51b71096a50b637a5d813d8c6c6a09c27ffc26ed7e7c0578b7  ./com.google.api.grpc/proto-google-cloud-storage-v2/2.73.0/8dded002681993daec6602848f81c6ad8a5d5033/proto-google-cloud-storage-v2-2.73.0.jar
+81847658e0b3575a994f227a91a26ef2237339eaf3a7a57d3ef42e9387b38e07  ./com.google.api.grpc/proto-google-common-protos/2.76.0/6b5503a31f7940dbbfc64072dacaa559febecb9a/proto-google-common-protos-2.76.0.pom
+1a8c3d48018d033c39819a20d852f0273da7ec2a1a513e53567685a8593ba554  ./com.google.api.grpc/proto-google-common-protos/2.76.0/bffa31e61d6c87f4ba7d10c515659def46263735/proto-google-common-protos-2.76.0.jar
+054093151f0f351ead9b2496999fd660b2bdb51682a260f44719602410a4fe29  ./com.google.api.grpc/proto-google-iam-v1/1.71.0/293909b872d2fbad031b3320f59b8219cc1254de/proto-google-iam-v1-1.71.0.pom
+5da513ed901131f93b54dbf5dae2a2d74b492a154ba7496c3968cf0ef3561416  ./com.google.api.grpc/proto-google-iam-v1/1.71.0/b82e5a3fa45f16339d86063c162ed87e2482d0ac/proto-google-iam-v1-1.71.0.jar
+499d5aa4a554630bb59ee07e62da8e0b149c8a3f0ecd195940b4b87bd292c4ac  ./com.google.api/api-common/2.68.0/3b46fae2905ab50d909581fec3d7a697a55e2dc4/api-common-2.68.0.jar
+176eeffa2da7539441f08939bbbe28ece120c04dfcd92bac01b0994ffa2721d5  ./com.google.api/api-common/2.68.0/445b0958d238f7ea9ffc5b38b5a30416e7bd6a87/api-common-2.68.0.pom
+f7f98649eb5d7e70e7718e756eeb8957daba9a7f87415a78b933e985805b88d3  ./com.google.api/gapic-generator-java-bom/2.46.1/1177dc1e5aa4f5cf72bc32c72beef15800a29fd2/gapic-generator-java-bom-2.46.1.pom
+0e77e540154d1380b48c4a548e38a1b5183e764f5b274e85ae2f3c97faabbb8c  ./com.google.api/gapic-generator-java-bom/2.77.0/1c62125799a8b164f7c42853bce044d85b3e2981/gapic-generator-java-bom-2.77.0.pom
+75f78d5ea87c54b89038a6a2e4487d9b1c3be2928f5084c141fea64f96050157  ./com.google.api/gapic-generator-java-pom-parent/2.46.1/3d4e8574ca869c00455ef29e2450fffb7844823/gapic-generator-java-pom-parent-2.46.1.pom
+f737c2603e9a7452498a293756b18e7805e6886cca9fcd4b1654ecbe74138b28  ./com.google.api/gapic-generator-java-pom-parent/2.77.0/adf3f679f35d1fc406240684018a9d22496d55dd/gapic-generator-java-pom-parent-2.77.0.pom
+4dad300598516c7b665595df0cef180d8b4540a13387774fd5cd5cfd3c1d45af  ./com.google.api/gax-bom/2.54.1/1e23f9d7456422e70466f320fe665a84d61e2872/gax-bom-2.54.1.pom
+9f481dc5fef7bd5da2d0c9a06414b2a2252414b86b69347dd51d6c102750a24d  ./com.google.api/gax-bom/2.85.0/993b7d2fd499217b600ff7cd6ccdf9d3aad48361/gax-bom-2.85.0.pom
+9a0b2a7df172618ee4168815465dee14393f2cedd8b396b6bb9e447ac9edfb8a  ./com.google.api/gax-grpc/2.85.0/979de420e30163e9a73b211606b2aec3f6fa17df/gax-grpc-2.85.0.pom
+b995cf401d338a86323d60f3ec93949cf0500e67f8f71881d969cdb16e90302e  ./com.google.api/gax-grpc/2.85.0/b6338cc1e5d1a0b4f9b3cdda890196e10b9dc28d/gax-grpc-2.85.0.jar
+691711d729e86bf5c2dea4e3165d1c0c7acb6c2dff47f30fea673eb3a2eb8fa8  ./com.google.api/gax-httpjson/2.85.0/67728852c398bfad3e24ec8b32788886a2aedda0/gax-httpjson-2.85.0.pom
+c3ad56d3bdf967b0548f913816098db091cc56c1606e09fd701c081b5a7db513  ./com.google.api/gax-httpjson/2.85.0/7605ed9af36feef72f55329d592efd31ffd1f39e/gax-httpjson-2.85.0.jar
+c6e79d911ac55e74850738f106e1074fcad35959dc6f2b6e924403e620a42b8f  ./com.google.api/gax-parent/2.85.0/33f6f4c4338c615a149bda7f875b87815962148b/gax-parent-2.85.0.pom
+11cb25d6584daf9268b3d0f18b51e29d45d3d0e7a940dc57b922526a6cfd83fc  ./com.google.api/gax/2.85.0/46077a1f2d50f3f93334534a3b2f6a5c32a9513b/gax-2.85.0.jar
+39737500a880ba765abf5259f00066037e75d636e07cebce45f2aa1f2d712367  ./com.google.api/gax/2.85.0/63387bfd2b8d70e53f71ec2c9d989a84e307c829/gax-2.85.0.pom
+a00a1466c80f21318d134d77382082f2ffbad3fef537d1cb22ff9a913c9d95d9  ./com.google.apis/google-api-services-storage/v1-rev20260524-2.0.0/418e5e14864a415bd83e0011f5a7474a6fd071f5/google-api-services-storage-v1-rev20260524-2.0.0.jar
+5bf59ab3236f546409e8e113b18f89c7ff15b7b06f765b20af46c615596433e2  ./com.google.apis/google-api-services-storage/v1-rev20260524-2.0.0/701b36572ccd20e9ab8b9bab2fac6abdbe2e2c58/google-api-services-storage-v1-rev20260524-2.0.0.pom
+2857ba8da38859d261ae4d645049bff6a26cbbbd02a2b0bac1b1d54748b2fe25  ./com.google.area120/google-area120-tables-bom/0.101.0/1669dc0d813e77d14323db0c5a6ff416e3c36e3c/google-area120-tables-bom-0.101.0.pom
+645c7a96c52df7419756c0c2bf710c2739da2c49963ea99a9aa3022fb78cee07  ./com.google.area120/google-area120-tables-bom/0.55.0/34cc741678b0cfb5ee009b236fb64d25eb1d63cc/google-area120-tables-bom-0.55.0.pom
+6dd745ada36cc50524b5088419e9151831417c50f81087522732e46bc8a6f85f  ./com.google.auth/google-auth-library-bom/1.27.0/5b84419e371ee6f5fef40479dbe26fcb8e70d874/google-auth-library-bom-1.27.0.pom
+9920b33e08423939ae5aedb5d7a3bec01598bf26644ad8ba6e7ba5da8bf76a36  ./com.google.auth/google-auth-library-bom/1.30.0/e0960a6204c82fc9820e9f14eea845129e2b760b/google-auth-library-bom-1.30.0.pom
+1face4fb725b84f5112010a1f1a22c10c33f455bc8abf9fb24e5072af4dc3d92  ./com.google.auth/google-auth-library-credentials/1.52.0/3592a3aa779395457a9dd5ae1ef48068e39afd84/google-auth-library-credentials-1.52.0.pom
+fa78b2d850b944be7f2e4182e979dc21e3160e04afc79ee6155fbfe0499136c2  ./com.google.auth/google-auth-library-credentials/1.52.0/fd90348d8d92c50806aed452845fa6d4a47bb81/google-auth-library-credentials-1.52.0.jar
+bc33594e637ae83a1044a44ad3634a76d986ab9a5a72a43e0906b80f4b530646  ./com.google.auth/google-auth-library-oauth2-http/1.52.0/7f8ccf15883a2566b3ab0e691a81337859803ffc/google-auth-library-oauth2-http-1.52.0.pom
+bf998504deb2ac4c5b402fb8983dd08dd7a9ea2fd23817be273f09bb34a2ede0  ./com.google.auth/google-auth-library-oauth2-http/1.52.0/b908e3cc8d545955a19fc7887aa5b2aed8de7fe4/google-auth-library-oauth2-http-1.52.0.jar
+e5f71fa8bc52535391c645771422a4f49a16bd98d531edce1bf8d194e2644f5a  ./com.google.auth/google-auth-library-parent/1.52.0/280087fc21e4b713ee9a7fd8a61919e84746654e/google-auth-library-parent-1.52.0.pom
+2aec16e34ea3e011621a0322f4f36f8f9bf988bb54462b5570976e89ea07b122  ./com.google.auto.value/auto-value-annotations/1.11.0/a6b3d6cd083f5e03aad810d4bc2b08755cf91753/auto-value-annotations-1.11.0.pom
+5a055ce4255333b3346e1a8703da5bf8ff049532286fdcd31712d624abe111dd  ./com.google.auto.value/auto-value-annotations/1.11.0/f0d047931d07cfbc6fa4079854f181ff62891d6f/auto-value-annotations-1.11.0.jar
+5a0d1d718552e8a45dcce0128d1b6b9623fa971a82cd245753233ba7208cb29d  ./com.google.auto.value/auto-value-parent/1.11.0/4d1249846df8ae67b8ad313bc9a6174516fa49b3/auto-value-parent-1.11.0.pom
+5bf360731a5164435f732b46d2bb0ea922407e596dcab9362080c233ce74e5ad  ./com.google.cloud.opentelemetry/detector-resources-support/0.33.0/5ec009addaa49a0c70e82416fdd5f765817158f4/detector-resources-support-0.33.0.module
+7ba5d1b370ff18aeab098c30969477458e8022801e4cf35c7e10ac971de76fd5  ./com.google.cloud.opentelemetry/detector-resources-support/0.33.0/60c0f667210d048534da31c3330141dabb3d8806/detector-resources-support-0.33.0.pom
+94b0def27754083ceaa67b56a4d483d294e9f17066493df3ef7e81ec5c3bb2c0  ./com.google.cloud.opentelemetry/detector-resources-support/0.33.0/a6ba22e47f6234179803b5bab5030ebede575b6e/detector-resources-support-0.33.0.jar
+7a9ab87683a97357a95389ff3cec9684785648076f9b158d44da3becb93bb036  ./com.google.cloud.opentelemetry/exporter-metrics/0.33.0/6f0cd9f1481cf92e566478140aa4d26e159b5ad8/exporter-metrics-0.33.0.jar
+c084d0c8571e2d1eb31b4147a7dce102d772b1b12115c9560568832c02b1ff86  ./com.google.cloud.opentelemetry/exporter-metrics/0.33.0/8513a3f168cdbd4067c3f697d14a028b7559e353/exporter-metrics-0.33.0.pom
+fffbbd0a89a8976f409d311a110a26604d2c48964a9b70a0f5f6ceb48379548f  ./com.google.cloud.opentelemetry/exporter-metrics/0.33.0/ef338f20e570f2c0f9a4eb2746d4c1b2adc313d4/exporter-metrics-0.33.0.module
+eea9a3e11db783626cc15dd1835c1ed09f53b70a1fca8c58bf723ce813e9f843  ./com.google.cloud.opentelemetry/shared-resourcemapping/0.33.0/9c4f5ed770ccf34c3e78adadd979227fb9105de3/shared-resourcemapping-0.33.0.jar
+afefd1b6681a2b41fc41c1b3fa6f469bc85460538d83efa4ced0661d6d16ce84  ./com.google.cloud.opentelemetry/shared-resourcemapping/0.33.0/f9ec5d0569f2539ca413a57a714ee17c6206c88b/shared-resourcemapping-0.33.0.pom
+53b9873c383834fbe0459a297bd7af2bb950d2fa148a7cb7998722c8b1efbde7  ./com.google.cloud/first-party-dependencies/3.36.1/75dcff4564c8084fc74a2f34c0cf98376e49d764/first-party-dependencies-3.36.1.pom
+b8a28badf6a92a0f5aa6ac7ffa7ac5799319a22a734295ccf396c45a5407c2eb  ./com.google.cloud/first-party-dependencies/3.67.0/b738c0d98864f9f6cae6f97e38157f14f5bdf3b2/first-party-dependencies-3.67.0.pom
+026fa2f1faafcd57ffb57ba389949e9b3ea33d6b3c9b15e068f539f33c819d79  ./com.google.cloud/gapic-libraries-bom/1.45.0/8ca265bcf2a73ec55d74a7b230e81be8ed5de161/gapic-libraries-bom-1.45.0.pom
+f7353dfa86a6a27c680abb470c42b2a7709223a85101d271e58c2cba7e4f7ae5  ./com.google.cloud/gapic-libraries-bom/1.91.1/e0deb205919b101cfb5ce6260080019ca827dc3/gapic-libraries-bom-1.91.1.pom
+233f1b82874158f4568ff541af786fc854baf543c423ee3054938db4630120b9  ./com.google.cloud/google-cloud-accessapproval-bom/2.52.0/7b00ce824fee8e3a57eed1bb757ff12a4005f436/google-cloud-accessapproval-bom-2.52.0.pom
+14228e87494995383fa8cfc3ee11cef00c071bd123111be4e1937a126a87cb74  ./com.google.cloud/google-cloud-accessapproval-bom/2.98.0/8a78e00c8b6f3a7c70c22ede43c7ffc95da7744c/google-cloud-accessapproval-bom-2.98.0.pom
+04ef1c8b4d0c80e681a1453d6939dc6c122258d747f1340aacefc8c736898f11  ./com.google.cloud/google-cloud-advisorynotifications-bom/0.40.0/e2997dc8ee6c1060f790046518ef6f8871e9cd2/google-cloud-advisorynotifications-bom-0.40.0.pom
+eddcbba3b6162040b8c945f787d0760b940edc83bfb7ec6850503b855607a5ae  ./com.google.cloud/google-cloud-advisorynotifications-bom/0.86.0/e26c4b0586fe737b1216b2ef98c8e8652fb65de1/google-cloud-advisorynotifications-bom-0.86.0.pom
+c2bb30334c50622aed32396781bb2cbdc0789180a162ee2f273709754486bea6  ./com.google.cloud/google-cloud-agentidentity-bom/0.3.0/2e3f563bf6ce278f73a6a117770b600e0f77bcab/google-cloud-agentidentity-bom-0.3.0.pom
+ee337e3de8a9463176e715a083f0493a96fb3607d6b54ff804109e44f710421a  ./com.google.cloud/google-cloud-agentregistry-bom/0.4.0/f926bd7b532a079641f129454ad8230b54fc79d9/google-cloud-agentregistry-bom-0.4.0.pom
+44662df1485a7d6be2e2b26e3f051ec322b0a2a04823fe001cf960a2406ebb33  ./com.google.cloud/google-cloud-aiplatform-bom/3.52.0/ee04f21ca4fba33d77e1e0c39579610cbd5a3f84/google-cloud-aiplatform-bom-3.52.0.pom
+5712f4915cbe8222940c23212930a5730d360b6427810dfb0ea87fd1a142bf54  ./com.google.cloud/google-cloud-aiplatform-bom/3.98.0/a97e82306c83b5fe884615456eedf0c95afce148/google-cloud-aiplatform-bom-3.98.0.pom
+aa608406b6d5a89baa410c4a52ee5ee873d5e02044842ab37234d9cd7c690213  ./com.google.cloud/google-cloud-alloydb-bom/0.40.0/f9b6aa46b201c053cc15d8b9a425810d2512d1ca/google-cloud-alloydb-bom-0.40.0.pom
+5eb324fa129483cd4a562b724ec948c31a40c193c9c2adc9e1c0cc187e062373  ./com.google.cloud/google-cloud-alloydb-bom/0.86.0/b786fb2a921110ca615dc2c4a4088887959440e6/google-cloud-alloydb-bom-0.86.0.pom
+cd3d609cfb593508935a1aa006c5e920c360c174c602a664e83c6765a9435b38  ./com.google.cloud/google-cloud-alloydb-connectors-bom/0.29.0/37ea5bad314f18d40c592c04f043e3f0d40237a6/google-cloud-alloydb-connectors-bom-0.29.0.pom
+822295d524b1205e7db22ca7f4c27893ede05f9619a1172dce7e20191c42c734  ./com.google.cloud/google-cloud-alloydb-connectors-bom/0.75.0/89109e15f77dc78c3e13262ab779655986d92287/google-cloud-alloydb-connectors-bom-0.75.0.pom
+eec91db5eec70880be3fca43aa9b5e06a565e77e436789723c7409ec7dc73d59  ./com.google.cloud/google-cloud-analyticshub-bom/0.48.0/b59b73484b6cf076cef6b499e3bf6765ef96130/google-cloud-analyticshub-bom-0.48.0.pom
+211e02ae7fe5344581e6c386721e587934b2e62477ac856c50eb7d45cacb68a0  ./com.google.cloud/google-cloud-analyticshub-bom/0.94.0/a093fb2477585dbc1d93e9600e41127c7b12fbc8/google-cloud-analyticshub-bom-0.94.0.pom
+4ba42af968d8abbd38f47c083fda6d70cd22a5622961ffc68c8ffe21b33b3024  ./com.google.cloud/google-cloud-api-gateway-bom/2.51.0/d58104e9ee457b0f662e188138629daddef278d9/google-cloud-api-gateway-bom-2.51.0.pom
+1ddb4372f3299d17feeb3f50a18130bc4ae6fa35e80d2cf93ab68d744de27847  ./com.google.cloud/google-cloud-api-gateway-bom/2.97.0/fa7945d9f781dbd8547af75e290ebb12da958da5/google-cloud-api-gateway-bom-2.97.0.pom
+02836a377623f669face15c30c7c35b45abfd408dacdb88fb03b512b613a4c3e  ./com.google.cloud/google-cloud-apigee-connect-bom/2.51.0/e3f6ea82ffd49fbad35dfd8837f7a1d9b5aa59d5/google-cloud-apigee-connect-bom-2.51.0.pom
+0b259017b2662aeae6b186a7fad16f365d5cc5b0d5c7d3d2c6251d134918d4df  ./com.google.cloud/google-cloud-apigee-connect-bom/2.97.0/2aa90dc1fe7b1a9df353fc89dc63f54ca9edf2c4/google-cloud-apigee-connect-bom-2.97.0.pom
+f425299531471f6fd8a935530abe326d91a51baf8919293e89f087e36497162e  ./com.google.cloud/google-cloud-apigee-registry-bom/0.51.0/c2707551cd8df6c0bfe3d957f7e97ae9b5982422/google-cloud-apigee-registry-bom-0.51.0.pom
+5f25c67df9a7ad02280777ccda368d90eca58fe6f1ef6fefd6f060c99bf8f39f  ./com.google.cloud/google-cloud-apihub-bom/0.4.0/a88affcbf223acdaedb1c4cdb6b19e7273ec5991/google-cloud-apihub-bom-0.4.0.pom
+835ce1af53b03ad044ea57a9b2eba5f1b3975126a33262467a0f7cf03f8d3419  ./com.google.cloud/google-cloud-apihub-bom/0.50.0/87bab62fb57afe5d0f5f6cfd57293e769d3326ba/google-cloud-apihub-bom-0.50.0.pom
+de71303c42a6a39889a2a18eace8b5386bdae3bcf4ea39e4065b19c8f3ee0e02  ./com.google.cloud/google-cloud-apikeys-bom/0.49.0/e5040f731b61490648da3aa4e5c68bf0c0f46163/google-cloud-apikeys-bom-0.49.0.pom
+49b2a5f750f4ff4357199fc76c0e668504bca85fe148f2b30574cf9564fd3242  ./com.google.cloud/google-cloud-apikeys-bom/0.95.0/728551d0e11bafff020224a7b3a8fc47e72a3c2b/google-cloud-apikeys-bom-0.95.0.pom
+a10037588a1dd964775884c83a68188cc071e43cab8bea578a83c8c99043a487  ./com.google.cloud/google-cloud-appengine-admin-bom/0.2.0/5df51b3c9fd6c9189ccfb5f3f03ec953cb1bb75e/google-cloud-appengine-admin-bom-0.2.0.pom
+e25a6ebb721e103ef0d17bc4a2535b0340ff6484eb0d4afa09dcdc9563b3a91c  ./com.google.cloud/google-cloud-appengine-admin-bom/2.97.0/e9d5b825819487ee2d79a1818e83fa49a6dc6a6b/google-cloud-appengine-admin-bom-2.97.0.pom
+5e01a7671967db4d5f2fb04a0680cbf4ed2c2160297157cd96b40d84d77d1452  ./com.google.cloud/google-cloud-apphub-bom/0.15.0/3f35bb08909f3ca8d99bff82f43fb239f6381b41/google-cloud-apphub-bom-0.15.0.pom
+7f4058214fb7165be3f7db4479b7c2cb5c66c63ef19645f4ec02254820e9a9b5  ./com.google.cloud/google-cloud-apphub-bom/0.61.0/199e06c95a1b0212bdb07348ef1cd5f0e9004485/google-cloud-apphub-bom-0.61.0.pom
+a82c716ae4fc78e23a3b3bf97f0027018c585e6e935aac5949cc1bcb8aa5463d  ./com.google.cloud/google-cloud-appoptimize-bom/0.7.0/7587c91a030a56ed0cb432f8b43fd2d1e827e3ea/google-cloud-appoptimize-bom-0.7.0.pom
+d311ab2b5983795b114d548aa5f2ae2d4e315172e76967e984c38b265ed99e39  ./com.google.cloud/google-cloud-apptopology-bom/0.1.0/8ac5d98c8c49c04151afbaf1bbeb48445b8a86e8/google-cloud-apptopology-bom-0.1.0.pom
+e2554e7c76e40dff53337fe8560156dc797b9bb19817b37204e632f3ee028e9c  ./com.google.cloud/google-cloud-artifact-registry-bom/1.50.0/de4ead3b3f78b2beeefaf93e3082f9a2a7b700a/google-cloud-artifact-registry-bom-1.50.0.pom
+661c9df3b235104a1402f34f0cdf5dc9b6e1f6321e6c822e63d47f38a040a1a3  ./com.google.cloud/google-cloud-artifact-registry-bom/1.96.0/e718b5fcb76966d15645e4ca2f92cb7c60d144b3/google-cloud-artifact-registry-bom-1.96.0.pom
+675417fd3b0f3a919052c6b3e567119288fd08f0ee23c6a872abef37f5115343  ./com.google.cloud/google-cloud-asset-bom/3.101.0/5749bd91859b0dc7ecb0d6e7607eb6c98851c707/google-cloud-asset-bom-3.101.0.pom
+6bb7d6a882971488ae295ebf1581890d9561696911983aa59ae75dff408d3845  ./com.google.cloud/google-cloud-asset-bom/3.55.0/b6315e6493acc2b167d063ca04fecddb3cae214e/google-cloud-asset-bom-3.55.0.pom
+bd6644db992b28a44f718951239374eefae1c9db108ed13d2121e65d540d7383  ./com.google.cloud/google-cloud-assured-workloads-bom/2.51.0/374d2d2913094e4631287e584d54fb3e7e507e3f/google-cloud-assured-workloads-bom-2.51.0.pom
+72f76936c271206e7e96aca106b43ff694f762171f14d896fac8dfa03abe5305  ./com.google.cloud/google-cloud-assured-workloads-bom/2.97.0/ac378ebeed6e9cc527677213ec42960359339d8f/google-cloud-assured-workloads-bom-2.97.0.pom
+85f210e7818e52ac51ac808ed1b74170f0d9343c03b8a7ffbeb75c5b77b05328  ./com.google.cloud/google-cloud-auditmanager-bom/0.15.0/e60391f0afac2eade72ddc7a5464e05ec396f87c/google-cloud-auditmanager-bom-0.15.0.pom
+d4feddda5e808bafd61714110f31c8bcaf4a11e59ce78f61895587035959b969  ./com.google.cloud/google-cloud-automl-bom/2.51.0/727c11694f82d538b2ec74e16a6a720fd80c06fa/google-cloud-automl-bom-2.51.0.pom
+8ef1aac925899b4fe39e15cfe821e78f461bb6227eb8dca4e27deaa30946d451  ./com.google.cloud/google-cloud-automl-bom/2.97.0/db2b240c026fb87f95885e91c4137d567178eb39/google-cloud-automl-bom-2.97.0.pom
+cfb3e91c5d65de531674835495cf777e6ac8201f1a99b79afa17ae8425cebde4  ./com.google.cloud/google-cloud-backstory-bom/0.5.0/7ce5efdc3525174af04cc7c1dbba6495f065bbc9/google-cloud-backstory-bom-0.5.0.pom
+1d93c5c353b58d60106a85741a320502ce062e5b049feeb9ce3af8b930425b63  ./com.google.cloud/google-cloud-backupdr-bom/0.10.0/feb62561b9824d240ac5e7c05e892eb00119899d/google-cloud-backupdr-bom-0.10.0.pom
+6b842f951410ee9224bfb4715f96108d8d8f1e6b009b712628e60d3a5eecc988  ./com.google.cloud/google-cloud-backupdr-bom/0.56.0/7fec516d1820c40fda8728674ef930d383b6c5e5/google-cloud-backupdr-bom-0.56.0.pom
+df2909092196652608aa3576bc26d852b6f742fc97989f43d4a444757e3cf331  ./com.google.cloud/google-cloud-bare-metal-solution-bom/0.51.0/909c361dc213046a4da4f5e884575eba71477ea4/google-cloud-bare-metal-solution-bom-0.51.0.pom
+f143423fd82e706b9bbe637c40f473f69a1605dce5250c1282406ae80aa80bba  ./com.google.cloud/google-cloud-bare-metal-solution-bom/0.97.0/c96fc8098e2c9c3152badb8993630cd486c88d59/google-cloud-bare-metal-solution-bom-0.97.0.pom
+8b3ece4ff1395a4668cb12615b8989cdb30d4f3f18d647cd16db8e8b1e4845f6  ./com.google.cloud/google-cloud-batch-bom/0.51.0/ac8efe2896136cfd27741973cd423301e32b5fd0/google-cloud-batch-bom-0.51.0.pom
+c05dc179b196fb1e53f177cec19b899c93782b27de61cab1f1cf686c7c365309  ./com.google.cloud/google-cloud-batch-bom/0.97.0/fa93c5ed94ac03331998423dd3ce0021328b28f6/google-cloud-batch-bom-0.97.0.pom
+5a5100ca16809736dac01b0fce7fa2063f06379edeb957c228cea975cbe5024e  ./com.google.cloud/google-cloud-beyondcorp-appconnections-bom/0.49.0/2174169392905ca8134da476e7d96675276e29e7/google-cloud-beyondcorp-appconnections-bom-0.49.0.pom
+77f59e7b23029239489dc807b50b6990f170777e0b798cf6db2644905cd62868  ./com.google.cloud/google-cloud-beyondcorp-appconnections-bom/0.95.0/d34b917263a4b745ea456ae43336895e8293f902/google-cloud-beyondcorp-appconnections-bom-0.95.0.pom
+73e441f897d7ec5efeab44a4bae9616c2095b8b2685eebdc5935c5d2807bcd23  ./com.google.cloud/google-cloud-beyondcorp-appconnectors-bom/0.49.0/b7300017e39a38e683650a9f4017fcec1ecf471c/google-cloud-beyondcorp-appconnectors-bom-0.49.0.pom
+e737f34fb04ebb0036521337942b0b7132caf8eff3db058abb75e48ca919d555  ./com.google.cloud/google-cloud-beyondcorp-appconnectors-bom/0.95.0/7de446845fca28bb0f19d883e14bcda75b17d780/google-cloud-beyondcorp-appconnectors-bom-0.95.0.pom
+ca125e27c8dd3450f7f9f3f8e6387c5fa4110c668c33fb74c8b4aad8ef5b80f1  ./com.google.cloud/google-cloud-beyondcorp-appgateways-bom/0.49.0/6f642711a38d17a445f313470440630a70a807c/google-cloud-beyondcorp-appgateways-bom-0.49.0.pom
+59229d5655491540af90e9f87c9ee2c9a4ead17dc931c2ca0eda8697c3b0649c  ./com.google.cloud/google-cloud-beyondcorp-appgateways-bom/0.95.0/f95adb0a39c71f3d0c0271a6963ff0a620a478f2/google-cloud-beyondcorp-appgateways-bom-0.95.0.pom
+f368da27b280bb1d22b7e731467d190c10954876d3a8d613de587ffb44e2d8c4  ./com.google.cloud/google-cloud-beyondcorp-clientconnectorservices-bom/0.49.0/5ddeb6852f95f8194e8f6291ee53ff0cc8fdedc5/google-cloud-beyondcorp-clientconnectorservices-bom-0.49.0.pom
+b46ca2c61043bb76281752015295b0ae0ba6a8bf2d4e09596eddb26c1503272b  ./com.google.cloud/google-cloud-beyondcorp-clientconnectorservices-bom/0.95.0/8efbaf19e13fdfe39cc3a847b23d0cea229dc0ba/google-cloud-beyondcorp-clientconnectorservices-bom-0.95.0.pom
+1ed11d3ee5de46206cfec797206bad0e097afb65ba0cc33036ab7c87f470c3ff  ./com.google.cloud/google-cloud-beyondcorp-clientgateways-bom/0.49.0/ed6564bfcdc115a6a6c655465b43b79cd8412eca/google-cloud-beyondcorp-clientgateways-bom-0.49.0.pom
+bfdf95ad221eb8682502769bad3ef8577514ef2c8aaed3bba7fa06057276373a  ./com.google.cloud/google-cloud-beyondcorp-clientgateways-bom/0.95.0/6f29e3f17cd32fe96e84343b3265cc47132dcc57/google-cloud-beyondcorp-clientgateways-bom-0.95.0.pom
+aa70a2ca29ca53cc7cfafb70564d6420d8426dd093240cdaffa1984a7dc3238b  ./com.google.cloud/google-cloud-biglake-bom/0.39.0/f375f5caedd88467564dc41837341abe06daa877/google-cloud-biglake-bom-0.39.0.pom
+29891424174d55fc27b149fae750f31b453a2be2d74e3ad5bd4c230d3cb98228  ./com.google.cloud/google-cloud-biglake-bom/0.85.0/76b42f0140ec7a2f8a7bdf8e1a8de5976c1a0039/google-cloud-biglake-bom-0.85.0.pom
+9c81936bcba748273dd65be9074ceac479366ec04c66ac6f599341c0b0f8570e  ./com.google.cloud/google-cloud-biglake-hive-bom/0.2.0/f40f8a1dc0ceb5fc1c0d6e2bbacb50920c4345be/google-cloud-biglake-hive-bom-0.2.0.pom
+9269dffde17c331b67a3d2c9bfe8909f0ea00fa60ba2b79acbf35d5464c3d48a  ./com.google.cloud/google-cloud-bigquery-bom/2.71.0/e01ad70961f8a708e1c44a3d827f185322ecb2d9/google-cloud-bigquery-bom-2.71.0.pom
+c053f631c2899b06d50f5defc94a2954e04da25a6d452719c230802da60758a8  ./com.google.cloud/google-cloud-bigquery-data-exchange-bom/2.46.0/1029d0cb5221e7ecd26cd011ba55b47b912e445f/google-cloud-bigquery-data-exchange-bom-2.46.0.pom
+16b21c57d18aea565fef4bdb9d4723608b2d6819bbf62ad9014a2b4baf70b51b  ./com.google.cloud/google-cloud-bigquery-data-exchange-bom/2.92.0/6596e936004b0bf39c8d5a25c3e4a9bbe360630f/google-cloud-bigquery-data-exchange-bom-2.92.0.pom
+4e0a6f3c526f1a5b8cf739570454de2e8e947f234cd9b3f55feeabced86cf612  ./com.google.cloud/google-cloud-bigqueryconnection-bom/2.53.0/e72201ca5d6acf653329c8f84aaa0678002f9dae/google-cloud-bigqueryconnection-bom-2.53.0.pom
+32dd0832be5dac67dbb7331ac3bedfe75f8033e7463c81a7edb3445229760c1f  ./com.google.cloud/google-cloud-bigqueryconnection-bom/2.99.0/2d6e3d280bbe308561d3c7d671742ab53eef8d11/google-cloud-bigqueryconnection-bom-2.99.0.pom
+6dcb53bc9c3c80b100f18e1c6c5440be57a658df0f6cb433031210cde1726d6e  ./com.google.cloud/google-cloud-bigquerydatapolicy-bom/0.48.0/194d3966f5c6987d3adbd74af2a22568d0aa0c57/google-cloud-bigquerydatapolicy-bom-0.48.0.pom
+d19f4bc58da788e155f5dd42ef139eb827981e096c9a9abe6c3c4a924726722b  ./com.google.cloud/google-cloud-bigquerydatapolicy-bom/0.94.0/8cf9e8018425de1c9ea5f0af4b8214127803ef0c/google-cloud-bigquerydatapolicy-bom-0.94.0.pom
+0dbc0511b24c085de825e05d8dc5290a600fec33442e383f8721520d8b7c4858  ./com.google.cloud/google-cloud-bigquerydatatransfer-bom/2.51.0/ae573466a181aa91794c28831b1b86996eaf1e5/google-cloud-bigquerydatatransfer-bom-2.51.0.pom
+141cedf15ec363f0f3fc2ebef0e4d3eb8fb28d18d27473b5498f3580b5d5e3c8  ./com.google.cloud/google-cloud-bigquerydatatransfer-bom/2.97.0/dc7ccba1d6859daa847129112f5fe239613c1a1f/google-cloud-bigquerydatatransfer-bom-2.97.0.pom
+ae527f93322f382fb26e3b6a7801372523a56f7a15b2b22c7fef2241d9527565  ./com.google.cloud/google-cloud-bigquerymigration-bom/0.100.0/74e89265ef10f2daa53b518643d3c631bd797c87/google-cloud-bigquerymigration-bom-0.100.0.pom
+1c322be25aa32e538f3776ede3947fea3b8a4088387f850b677ccb5157a29988  ./com.google.cloud/google-cloud-bigquerymigration-bom/0.54.0/ca1b8b1a12461bf46de21703f07e253f746853f0/google-cloud-bigquerymigration-bom-0.54.0.pom
+ffb72c06f42c5761220f15ee43e4f59943ac4cde2c3b07ca032f568fcbf678ef  ./com.google.cloud/google-cloud-bigqueryreservation-bom/2.52.0/7fbf20d0f3ebd7512e53660cc6aa42f62adedc79/google-cloud-bigqueryreservation-bom-2.52.0.pom
+00a025a498da8c416b34ec0cf58b0a6755aee5c98d43ecee78180351ac0b4fab  ./com.google.cloud/google-cloud-bigqueryreservation-bom/2.98.0/e94d8e330c0f09dbf6a1f9d3b3833649c1ef7e95/google-cloud-bigqueryreservation-bom-2.98.0.pom
+282bccd8911a479a3f294a630d2606ef9dd922a9c92ae920c55375b5965c9e86  ./com.google.cloud/google-cloud-bigquerystorage-bom/3.33.0/3925f50869ffa026986bdd846dc4e06b56ac68f7/google-cloud-bigquerystorage-bom-3.33.0.pom
+a1961e9d20e002c4351b51ab81228bdeeec9d6c38c5227fa08283de7a0c9d3d7  ./com.google.cloud/google-cloud-bigquerystorage-bom/3.9.2/fab8caf13c52a5dddb97b7683af4c440a2f8f0bb/google-cloud-bigquerystorage-bom-3.9.2.pom
+6793ba2dcf71d6ae2e6364d7d4f4083b028e4870db169ab222fd30df7048dc1a  ./com.google.cloud/google-cloud-bigtable-bom/2.44.1/e21253e173ea7348e3ab07f40085d79970c62915/google-cloud-bigtable-bom-2.44.1.pom
+742e7a9ba3c631681ba63e59e7afcad8795ece5fe817354214d009a83b134fd5  ./com.google.cloud/google-cloud-bigtable-bom/2.83.0/d51b9ee21c439f94557b32d0130c7b2ce37fa816/google-cloud-bigtable-bom-2.83.0.pom
+b91cce413affe500c4fefa34b9a07adbb415c52b12337e50084d27941f482c8c  ./com.google.cloud/google-cloud-billing-bom/2.51.0/e8c64339b6a0cd10fa34eb83b5a90d2e896b92e9/google-cloud-billing-bom-2.51.0.pom
+02ccdfd2c407e96fe701f4ec126c8c22614df5d9a2ce11583f31c314d8083718  ./com.google.cloud/google-cloud-billing-bom/2.97.0/321c72044d38a3c0d1f6c644b20b633f6a072638/google-cloud-billing-bom-2.97.0.pom
+4a637cf2bedb5aa0cd33909cac5e5dd75899a012730eb135b4d9ac11d523daa7  ./com.google.cloud/google-cloud-billingbudgets-bom/2.51.0/d09bf34d9a9bd024846e7aaae07b412cc099d7b5/google-cloud-billingbudgets-bom-2.51.0.pom
+27aa6cb04b316a6e8e8b73477c1dbd26fa17de9135a6fc35de585b9a27c2c247  ./com.google.cloud/google-cloud-billingbudgets-bom/2.97.0/d96c4f6b8ed77a13a87cebae4e6d15d73cd5521f/google-cloud-billingbudgets-bom-2.97.0.pom
+edf2f130259a487d1a2db29835103c722de1829dc08d7c333c82b30797e68988  ./com.google.cloud/google-cloud-binary-authorization-bom/1.50.0/bb3ca0fdd7214ad597ba903c60376b68380ca774/google-cloud-binary-authorization-bom-1.50.0.pom
+e8a5eadc5ce62b124dbfdd771d60c7dc94d2f6e352b69f72273f77731f6bcf0f  ./com.google.cloud/google-cloud-binary-authorization-bom/1.96.0/dabb70d79a9422d035ab69d049851e9542ea4f1e/google-cloud-binary-authorization-bom-1.96.0.pom
+10df4668dcba9cb85cc05e856e5bdb0a0c8759f92d233805c4157a2056293e6e  ./com.google.cloud/google-cloud-bom/0.229.0/d08697a6c33f7c900c519766d53cd25a65cab5ab/google-cloud-bom-0.229.0.pom
+0a4eb464e5fc1cfbcf2fbf8777d4570c56ed6300ab6acd05b5a728693ac4cbce  ./com.google.cloud/google-cloud-bom/0.269.1/15ff24e26a1966d87128941c6800e48f0191b773/google-cloud-bom-0.269.1.pom
+f3e7972fabba6e1132c9483b38a02b3cd2626cc1529b9fc78ac62d05f75c9f28  ./com.google.cloud/google-cloud-build-bom/3.53.0/8b7843703cf4e789d35e41aeacdf7e9a495de8d6/google-cloud-build-bom-3.53.0.pom
+0b966aaf9a01955ba2172c10cc8bf912c1d35b476c754a255d2e99c9aeeca015  ./com.google.cloud/google-cloud-build-bom/3.99.0/b28d95c74afd94bacaa5afee5eec98212206a00f/google-cloud-build-bom-3.99.0.pom
+ef566b030d34a0ed64ccfd183d05bbd5ce1e55f733e75a3a0659a8c6ab87ea27  ./com.google.cloud/google-cloud-capacityplanner-bom/0.20.0/aa8c2b31754f4e09a68a49b46e27c9ab0962f7b5/google-cloud-capacityplanner-bom-0.20.0.pom
+9d89d6794aa37e555a66b6fd3422b3b74d576ec5e7bd75464249a339ee8e429b  ./com.google.cloud/google-cloud-certificate-manager-bom/0.100.0/a878f2787525ea45ce55248aafe7c4ed23b9b6c4/google-cloud-certificate-manager-bom-0.100.0.pom
+a93e49c4394195a66d258c7dfcd8117c0ce6799552466eafb49896ed389345af  ./com.google.cloud/google-cloud-certificate-manager-bom/0.54.0/24f09a680a81661ec936105c8a4e3f72f7494cbd/google-cloud-certificate-manager-bom-0.54.0.pom
+b9bc4f0cef619f9e81491ef4e34cde13e75ed02f0c6cca51634b68fb06470849  ./com.google.cloud/google-cloud-ces-bom/0.13.0/df46816442838447891521dc1ef7577ee7e31db1/google-cloud-ces-bom-0.13.0.pom
+408d70ac7592e2b6dc879c3e189e5f7fe78abbd4cdc34d867a8e6557e595f57c  ./com.google.cloud/google-cloud-channel-bom/3.101.0/ae83d6a451b9d97f4b19908c42b078ff7be172e5/google-cloud-channel-bom-3.101.0.pom
+9a4e56c2deb55e0242d4a20c88f12e87e6a70e40b80d4f1c86acac71b108005e  ./com.google.cloud/google-cloud-channel-bom/3.55.0/b37fff38385e72cab2dea418bb4bdd0815d949fa/google-cloud-channel-bom-3.55.0.pom
+aa3e89d4b6cdf663437fa80ea17dc4e170946262f34537824c43ce212eba48f8  ./com.google.cloud/google-cloud-chat-bom/0.15.0/c3e4a770a48424f582b55b866adeaac59c7dc82/google-cloud-chat-bom-0.15.0.pom
+1ec48441204fbe96b0e879882486b1e47b09405dab0ae6aa86ba6e3b0372b1af  ./com.google.cloud/google-cloud-chat-bom/0.61.0/cf2327465c5eb4c361085a7304ce429747d85cc7/google-cloud-chat-bom-0.61.0.pom
+dcf7ff0ee29ceeff60f0bca1a574c7f5add1187f42cc6205bcc7ebf2a042e016  ./com.google.cloud/google-cloud-chronicle-bom/0.35.0/105439fccf83d470bd531b34011bae7c2f997a55/google-cloud-chronicle-bom-0.35.0.pom
+92bfd8f0fd5b28700907d0e8024d6e9c38233fdaea8519d94927ac0c4ae18fef  ./com.google.cloud/google-cloud-cloudapiregistry-bom/0.16.0/453109f5b6501258d4bb2d404bb00f4f2b977525/google-cloud-cloudapiregistry-bom-0.16.0.pom
+6e31231885ed1aee77c6c0ee5a8eec499418d5007edc2169670d522ad3147b13  ./com.google.cloud/google-cloud-cloudcommerceconsumerprocurement-bom/0.49.0/ded892b0c44d625578eb21fa602f8663101e91b/google-cloud-cloudcommerceconsumerprocurement-bom-0.49.0.pom
+16e98d8ffae271315f2d4839b7ebe6b55c5bdd7d2ac49540de5c38c290679b24  ./com.google.cloud/google-cloud-cloudcommerceconsumerprocurement-bom/0.95.0/f08f233e152e03542f8e5d265b8a6406380037f8/google-cloud-cloudcommerceconsumerprocurement-bom-0.95.0.pom
+1fd22ba10ee0878097959e0f192e668a871c9add2447a19e7a912ec17810ba35  ./com.google.cloud/google-cloud-cloudcontrolspartner-bom/0.15.0/c3e187ae1f5cccaecf6b658d6952e034be87ae7d/google-cloud-cloudcontrolspartner-bom-0.15.0.pom
+458f55108fc61299afef7d2bb101e5f943d27c44c4cb52b0c619fd2fe22063e0  ./com.google.cloud/google-cloud-cloudcontrolspartner-bom/0.61.0/165a809697d9dbf9df012176dd01ba62cd710d49/google-cloud-cloudcontrolspartner-bom-0.61.0.pom
+dc0d2ed35dcd2e4902468195fdb741b58f907589b85f8996ab467127e36b6067  ./com.google.cloud/google-cloud-cloudquotas-bom/0.19.0/5b5711cf7a59a831aeb9b0033491e3a0bb26a89d/google-cloud-cloudquotas-bom-0.19.0.pom
+1e075c9eaf7ad5c79fbc42df9ed6a3cc1c85a1f1bc51f2e9631704c77ebbda7d  ./com.google.cloud/google-cloud-cloudquotas-bom/0.65.0/14844e2a68a3561704703da25b3b70ea89e98ecc/google-cloud-cloudquotas-bom-0.65.0.pom
+4eef760f75c185a1a35b0f58c79592a8cc2f56f1a0e25c621fb00df3d121438e  ./com.google.cloud/google-cloud-cloudsecuritycompliance-bom/0.24.0/11facf7188459069988a5f585d0d05b1ee02f61f/google-cloud-cloudsecuritycompliance-bom-0.24.0.pom
+c88d23afe395f5a896f5940556667fd4b6f7bb7de7b3636be87d1b193a8697f0  ./com.google.cloud/google-cloud-cloudsupport-bom/0.35.0/5e5cbbbe53ff07a8105b732fe91716d344c26234/google-cloud-cloudsupport-bom-0.35.0.pom
+a1212bf1e557ffda6d7761b10a030f4788a90818ac72d4469e70d72061a146e1  ./com.google.cloud/google-cloud-cloudsupport-bom/0.81.0/82a7f702efad47f698adbbfac6f1b0d991955b23/google-cloud-cloudsupport-bom-0.81.0.pom
+44340d069a3a820219c931a9d2f36b9d9cafeeaf54b08428d279600e4f0f1e7d  ./com.google.cloud/google-cloud-commerceproducer-bom/0.3.0/902c6410e04773475e900c897a82dd3867e0233/google-cloud-commerceproducer-bom-0.3.0.pom
+e26cd184dafb07f76454da5d5fddb723582a1a58d3ad5508f8e6f3feaf2c4ec4  ./com.google.cloud/google-cloud-compute-bom/1.107.0/b37b98e310326ea74f91e017a938a9079f1fd185/google-cloud-compute-bom-1.107.0.pom
+f4a7d8712c8c376c0a1a9c085eca236fba87b73c553a31eb57ce71879ab8bd3e  ./com.google.cloud/google-cloud-compute-bom/1.61.0/b66712a6d97c8dabfc5adda27852a71e701795a3/google-cloud-compute-bom-1.61.0.pom
+3e3ea40d4fd6a6dc08751b1d681b7e9aa5ea1704bea14b4c994124a4c82e0cba  ./com.google.cloud/google-cloud-confidentialcomputing-bom/0.37.0/eed52ba1f00ec06ef947e5d5691210e133e1de5c/google-cloud-confidentialcomputing-bom-0.37.0.pom
+706adc2b7cb89a1f6f04009c181d6ee3871ff32f0360e79a5fcf8de7f401a82c  ./com.google.cloud/google-cloud-confidentialcomputing-bom/0.83.0/d464eddef2e061ce0f91596a455e03d753102006/google-cloud-confidentialcomputing-bom-0.83.0.pom
+905ec4602bf903f220ebe7be7037b3a6f55842dd2bff3d1f16687108465bd2c8  ./com.google.cloud/google-cloud-configdelivery-bom/0.31.0/e0b1ab1eec7b4537d5475fa218fa0a298c0670f7/google-cloud-configdelivery-bom-0.31.0.pom
+8b320f4db8f4db4b4f26db04cc333c457f328b650c71dbd7b9b0df0b2651fd04  ./com.google.cloud/google-cloud-connectgateway-bom/0.3.0/1869d1fafc34f3fe1776f35a54bdce394f5a7c07/google-cloud-connectgateway-bom-0.3.0.pom
+19a8e8a0f0ed964bfc1261a238d7eda3b70d0c767434a14a11977ee7e5bb314a  ./com.google.cloud/google-cloud-connectgateway-bom/0.49.0/90b500b8b3ff564c81259033c6877a7e3e60b3be/google-cloud-connectgateway-bom-0.49.0.pom
+3ead68d55822f178d95cee7f2e2457ddaebf546932ccc19f987a045d21583e81  ./com.google.cloud/google-cloud-contact-center-insights-bom/2.51.0/40a0d4e20001b64fc863ba5ae53e3bde8d5fbc21/google-cloud-contact-center-insights-bom-2.51.0.pom
+e4c6265fb02cb9f9182ebe6e3b40816fab7e702d4a387eda10b5d23d8170bf03  ./com.google.cloud/google-cloud-contact-center-insights-bom/2.97.0/4ea5dec0ebc0cc3d9a1a231f32f68a8c46f3df32/google-cloud-contact-center-insights-bom-2.97.0.pom
+5241d0663cf373b637dcf2a628eed0474eaa41b9a2442006280a7138995598fb  ./com.google.cloud/google-cloud-container-bom/2.100.0/a113b5e7703a45d80e40c61073d6613838498ba6/google-cloud-container-bom-2.100.0.pom
+dd1e42a57fe701a9355c0878e75598b0093b2793df498d437d5ea6e8b619634a  ./com.google.cloud/google-cloud-container-bom/2.54.0/12983cc8ce95459597532005b940c8fe77d08f32/google-cloud-container-bom-2.54.0.pom
+1baa49ea102fb0b42c5cf09b99bb3b7783ec7297cdd9336f96e9d8ec3f5c116c  ./com.google.cloud/google-cloud-containeranalysis-bom/2.52.0/1007c9c83d2eef744b03d24aef6ce936fddee89d/google-cloud-containeranalysis-bom-2.52.0.pom
+37ed6253ab1b2531e35103a9cf296bfa2f83ea305ec97040552c1f7f4db7ad6f  ./com.google.cloud/google-cloud-containeranalysis-bom/2.98.0/11e8b35bb1e1749b8f608c9b25c5c536940f1982/google-cloud-containeranalysis-bom-2.98.0.pom
+bde2c60b162ec1d352cfd185e34788298744194519a1b7430e965ec9e4d748a1  ./com.google.cloud/google-cloud-contentwarehouse-bom/0.47.0/feb24da553f9c177aead0772329865390e0ae747/google-cloud-contentwarehouse-bom-0.47.0.pom
+398002a1624b6eb302d7defc45664a17ea80703ef4b622823ecad5f80f9607e2  ./com.google.cloud/google-cloud-contentwarehouse-bom/0.93.0/9dce3c753e1fa2578fed54d2816e5291fd6359bb/google-cloud-contentwarehouse-bom-0.93.0.pom
+c700c6f59c4a5988fd137ab2e0234372cc4aeae7d4d24c40570f1cff8981c3cb  ./com.google.cloud/google-cloud-core-bom/2.44.1/a6c393cd29d0892157e38a86ddb581865ee057f7/google-cloud-core-bom-2.44.1.pom
+ce93c6a717a3fdaab74f428945497a97ea445b28ef012c38b7ee14a961932dad  ./com.google.cloud/google-cloud-core-bom/2.75.0/d5e0b4246524a4510031d8d07f7a2b10bf1bc6f7/google-cloud-core-bom-2.75.0.pom
+1f45e087279be48801ce97225cd713d26fff1d6417c667852fd69ad4f6913b3b  ./com.google.cloud/google-cloud-core-grpc/2.75.0/d4b07b30844247b6de556ecbb397c375218d1320/google-cloud-core-grpc-2.75.0.jar
+429c7bb048d605f01b2c6e8e2b62c3d098bee1ea79502c91f50e57ef16d140be  ./com.google.cloud/google-cloud-core-grpc/2.75.0/e86603c9f20cc43a39c84a1dc714bea628c7abdb/google-cloud-core-grpc-2.75.0.pom
+91b49b51a16c8742ac956dad7f29448071a9b9691e8f31432ab8b304a8197c0c  ./com.google.cloud/google-cloud-core-http/2.75.0/cc6bee8058ae492e8766b404530cdd9e6515b50d/google-cloud-core-http-2.75.0.pom
+fbcfe5e65e7a556d1cc0d5a1bf84aad5d96422435e32123a46abf45de922f42e  ./com.google.cloud/google-cloud-core-http/2.75.0/dd79d26423c4454d80ce40ce728d6560d2c929e7/google-cloud-core-http-2.75.0.jar
+793ba957c908daf8e9fcedfc57af9a8c69972a17296ef1f466e4ec85c328cccb  ./com.google.cloud/google-cloud-core-parent/2.75.0/302cf947eddd77b16be3e89060a52947e0f5e1ab/google-cloud-core-parent-2.75.0.pom
+c17528e514c5f9d48b45f3d9f1b616f4c356acc4d71d925c9fd33729e7642abd  ./com.google.cloud/google-cloud-core/2.75.0/83f85bab893c7c70ea55fa3344838b5ee1c365ea/google-cloud-core-2.75.0.jar
+e7f7b3b3e684ceab8858518be895a3c86b5da43a698f8540393ba4bbac11cd11  ./com.google.cloud/google-cloud-core/2.75.0/ecb1bd042ac72b7f7754855543dfa6ff547c5247/google-cloud-core-2.75.0.pom
+dfd4e9a544b6eb6985110dc91983e00eddd309130c7372236883deebd1305014  ./com.google.cloud/google-cloud-data-fusion-bom/1.51.0/137e73982882f04a0972b5dc20221dc8f3e23b6d/google-cloud-data-fusion-bom-1.51.0.pom
+adf71a3dd9b0ee9057c10470d54514664a1d09efd84b16e4a4a08e05c630633e  ./com.google.cloud/google-cloud-data-fusion-bom/1.97.0/cf8345dca798929c73a8cacf7f74501c48fd2f57/google-cloud-data-fusion-bom-1.97.0.pom
+3bad63c508d319898b177378f1d017a4e7b7b8759de8b1a26cb23fbace495c02  ./com.google.cloud/google-cloud-databasecenter-bom/0.18.0/42b22ffe177f0e0a75d69b69bd124e30c720d925/google-cloud-databasecenter-bom-0.18.0.pom
+85076156ffa0e82a7076c9922b3ac01e8776cde6ea7827ef2f2550ffa4f67892  ./com.google.cloud/google-cloud-datacatalog-bom/1.57.0/e09f0b4c2e41b94efd062fae0da59a5f32edc711/google-cloud-datacatalog-bom-1.57.0.pom
+8b3f66666ef4129fee6456b356038b761803e61211ccadb2df73579b7eb87dce  ./com.google.cloud/google-cloud-dataflow-bom/0.101.0/aafaed2733eb6c96ac2c868d61197e5b2239dbc2/google-cloud-dataflow-bom-0.101.0.pom
+abedc496f420d9235cc15bb36c7168cef3533da473b37d94dd58eb8aed372eec  ./com.google.cloud/google-cloud-dataflow-bom/0.55.0/b9766ce1b09f6dc0f9d4071713bc30718ac44ae4/google-cloud-dataflow-bom-0.55.0.pom
+85db92030e56607b810dc47449773e1065faaa9dc417946efc78688787616b2c  ./com.google.cloud/google-cloud-dataform-bom/0.50.0/271c376c48516f702cf735cb778e18f38646c641/google-cloud-dataform-bom-0.50.0.pom
+082d7536eaa124455ed1e8f29e5537623a45a61de7c62cfae57fc5907c4f306d  ./com.google.cloud/google-cloud-dataform-bom/0.96.0/7e86fe1bf3b3a1b589ed501de5ab445b9277b69d/google-cloud-dataform-bom-0.96.0.pom
+44e72bb6a4b7debd1f9ac3010d93428dd7268180f744b74c1cc21d5cba7f84e5  ./com.google.cloud/google-cloud-datalabeling-bom/0.171.0/97f4a5b0c3f1f6395f02a7d274bc9734c75046ae/google-cloud-datalabeling-bom-0.171.0.pom
+8505e16c1f20619cfcd898ed3ac3adbea4aaeaf058f4572c0fba66931b505d8d  ./com.google.cloud/google-cloud-datalineage-bom/0.43.0/cb78db7a52f63d501ac224b18a638534d8a75da8/google-cloud-datalineage-bom-0.43.0.pom
+90502a84c767299233266d8dd80b2f77dedd9d968e63cccb2717d4a7e62dc87a  ./com.google.cloud/google-cloud-datalineage-bom/0.89.0/7c1f09109ff9032840b1157e176421ff6c6b696f/google-cloud-datalineage-bom-0.89.0.pom
+a3537831e13d5fb2d75606c512817ee1d2243ba87edf6e9fbd7f516e5beb089b  ./com.google.cloud/google-cloud-dataplex-bom/1.49.0/ddb5393fc10c8e948adad473911b8ec619180977/google-cloud-dataplex-bom-1.49.0.pom
+dd95ede2ec519a3a6b2c24ed2643bc01a776c3f2af3089dd66a0a7de07200a61  ./com.google.cloud/google-cloud-dataplex-bom/1.95.0/49c8ff1c2ea5005b4787e84b2add0735007cd212/google-cloud-dataplex-bom-1.95.0.pom
+84da9dcb5ba4e11bf12d193aad5193a8a8e189acda3dc7672e4909cf6ab8b53d  ./com.google.cloud/google-cloud-dataproc-bom/4.48.0/4446c69e0a0b0f54274e0541001e19c91c1b233f/google-cloud-dataproc-bom-4.48.0.pom
+fca4611cf0a5beecaaa3bfa079e911a0f831c0f87240d8ff4e77bd8f4e836ade  ./com.google.cloud/google-cloud-dataproc-bom/4.94.0/c61b06160f96f953bd1dc285533fab5650615eb2/google-cloud-dataproc-bom-4.94.0.pom
+7d20763c92a16afa757100490c1b9ddbbffd884e6af43fa07b47dd1675d315f8  ./com.google.cloud/google-cloud-dataproc-metastore-bom/2.52.0/77d5f377b8406b54e8be81bdf9fac5ebd44e8c82/google-cloud-dataproc-metastore-bom-2.52.0.pom
+0e732118935fdb692508f462a59235739da4171e4f1a2f5b47844aba4de57b31  ./com.google.cloud/google-cloud-dataproc-metastore-bom/2.98.0/1bdd847ed035d4849cc09caa245ee00be4926e9a/google-cloud-dataproc-metastore-bom-2.98.0.pom
+ed6794ba16ad8227b9300c03c4260f3412d54f7d32c447b50df51f28322e6607  ./com.google.cloud/google-cloud-datastore-bom/2.22.0/a9371a8a646d47a7a28b4451427b9e30c378eb11/google-cloud-datastore-bom-2.22.0.pom
+d5b735ae937b8aac4d256c9949ac0c14a3405a0bd1e7fe7503abdd25af1eb768  ./com.google.cloud/google-cloud-datastore-bom/3.5.0/1ee914b9d55f69c2847ff26381c5f3f81927adea/google-cloud-datastore-bom-3.5.0.pom
+ff7a98c1f90b800393157d58815bc27fd00742b2343c9b4d6092834cd2f95ae0  ./com.google.cloud/google-cloud-datastream-bom/1.50.0/a10303d7027f7de5a506d04a47b0fa763adcf314/google-cloud-datastream-bom-1.50.0.pom
+d8935a531c7d52369be2ce4cb9f8efa90d58736271d33296f960753fe5d9b801  ./com.google.cloud/google-cloud-datastream-bom/1.96.0/537f755c1ab17f60dd59f6efd020546e588a0189/google-cloud-datastream-bom-1.96.0.pom
+fe6b68043b964f7fd443616bf6709f25d996f71f0c43fddcda2fdcc70bed04f6  ./com.google.cloud/google-cloud-debugger-client-bom/1.51.0/778dbf38ef50b85baaa028a8712775f1bb0b2214/google-cloud-debugger-client-bom-1.51.0.pom
+7fe98166ff386de6641e04420c50f1d90abaace53433bbae79ae0021c61b475e  ./com.google.cloud/google-cloud-deploy-bom/1.49.0/b89fe0b4b36dd8e0e36807b404527a6bccc1b7d7/google-cloud-deploy-bom-1.49.0.pom
+398c25b9fc35190c3f8d70cd0ddc6d781189ada8057cbfeb23997f43f01f3263  ./com.google.cloud/google-cloud-deploy-bom/1.95.0/5c8ea5499904e5dbc0b7fa0ba44e28b4b0267d56/google-cloud-deploy-bom-1.95.0.pom
+7e3ab44d289014c92a3a6ec354689a151c773086fbe89390f3b32fdd8b86799d  ./com.google.cloud/google-cloud-developer-knowledge-bom/0.5.0/86834c612ae8c69e869ca612bdf8e90b3d061155/google-cloud-developer-knowledge-bom-0.5.0.pom
+2fb9beacaad83482091af327c2b41d5bf9ac9d5e56a3fc701f6c6237fc0504d0  ./com.google.cloud/google-cloud-developerconnect-bom/0.54.0/68cbbc602d39b6037fc8eb5425bb05cb26e61319/google-cloud-developerconnect-bom-0.54.0.pom
+30f8afb9314a412fc57807d4daf8e77e8dacdaca8728eb5fbece937ca70defed  ./com.google.cloud/google-cloud-developerconnect-bom/0.8.0/b1a1b0faf39263b97c3efdb56e4d7f10978f5753/google-cloud-developerconnect-bom-0.8.0.pom
+d808aaab648180ac95d01fe84e87b8236740ae7caaed82c36ae72e28f772b444  ./com.google.cloud/google-cloud-devicestreaming-bom/0.37.0/b6035fecfcd369a83b439ddabf0f5a84b9fc8917/google-cloud-devicestreaming-bom-0.37.0.pom
+4d4d97c73fbfea98478492e48cde9001848deadb6021a6ab77cbedf23852b89d  ./com.google.cloud/google-cloud-dialogflow-bom/4.103.0/3d1cfde80b259cf8adb9f4fcc77e74a264583498/google-cloud-dialogflow-bom-4.103.0.pom
+c960f4ba790fb5369530c53cf7e99139dc5261a0f588603843fb7916bb6ccc21  ./com.google.cloud/google-cloud-dialogflow-bom/4.57.0/4afd33b16f8216ece53569f29761a35d2c896ae0/google-cloud-dialogflow-bom-4.57.0.pom
+1f018491d13e901cdaec5abec83377bba8ca82416408ccc30a836a0e0b36c164  ./com.google.cloud/google-cloud-dialogflow-cx-bom/0.108.0/b844ce371333431bfa9ec8ccd6ff80e526f4f040/google-cloud-dialogflow-cx-bom-0.108.0.pom
+3e44a555738df704f8c5af409a0f9644adaa213a630f8edb70bb37d215cf0cbd  ./com.google.cloud/google-cloud-dialogflow-cx-bom/0.62.0/2ceb5165e72851aee603c5b395ff35abc3e8b5b5/google-cloud-dialogflow-cx-bom-0.62.0.pom
+918fbe1803307e06dbc8ab20fa44c1c94128862f73b448ebef60967615ddc94f  ./com.google.cloud/google-cloud-discoveryengine-bom/0.47.0/6e20a2aa08361f49e633a2a4f44245883219f4e0/google-cloud-discoveryengine-bom-0.47.0.pom
+ce534c1d4f39e8748b4ca0799ad448e41eac9603f70a6e3daa3e8b21fec10e2f  ./com.google.cloud/google-cloud-discoveryengine-bom/0.93.0/5f588bda41586802ef4a079c2835bb66a6f5d962/google-cloud-discoveryengine-bom-0.93.0.pom
+1a24e14d40cec6cb95f9fc8c752b30099295190d82a168062b49928e9e147dfa  ./com.google.cloud/google-cloud-distributedcloudedge-bom/0.48.0/3af9e06c3853940e412ac6ceabdb61a35b5d1f0a/google-cloud-distributedcloudedge-bom-0.48.0.pom
+77f48f3527ed5984b1f4a78daaa6666796e16efda3c819720d194aa04f7fb473  ./com.google.cloud/google-cloud-distributedcloudedge-bom/0.94.0/2d7ccd6b7e042ea1587b5f2708afb8878859e693/google-cloud-distributedcloudedge-bom-0.94.0.pom
+a8a508274cd66157bb8d08e498b03f25710958a5217c775ad87e0ef7f2e77687  ./com.google.cloud/google-cloud-dlp-bom/3.101.0/405f849e308b181268f3547a5c3bd4d1c6b3ab0d/google-cloud-dlp-bom-3.101.0.pom
+0a0b7712ea9275a2d5d9eca0c1dbf170352a165e36cf9b2614d5e1cd057eef4a  ./com.google.cloud/google-cloud-dlp-bom/3.55.0/7f2ad6f532a9336f78eaa0817e92f199c2e69972/google-cloud-dlp-bom-3.55.0.pom
+bfd42cdc8f9f607561482366bdd5d6dcc0e1f0d497fe3471c5dad20d7ddabd43  ./com.google.cloud/google-cloud-dms-bom/2.50.0/9e6909bb8e53e45784add824a58b323e32bdf6e3/google-cloud-dms-bom-2.50.0.pom
+bc5af9d1dd04b17e36493776e0c368a5c7f606f008f094c033412e9669789806  ./com.google.cloud/google-cloud-dms-bom/2.96.0/b457ce45ff99d7697eea9e00075f972d7f13f7cc/google-cloud-dms-bom-2.96.0.pom
+e5585ad94cebeee978f4a125320d5f13ce5b068a6ed10c910b6d982119229048  ./com.google.cloud/google-cloud-document-ai-bom/2.101.0/cc6ef6ef6f08671c92c45d1fae77430f7b84d898/google-cloud-document-ai-bom-2.101.0.pom
+7a20a050acac642cf68bace461d99466e349aec8436056f6294e25a94a9845c1  ./com.google.cloud/google-cloud-document-ai-bom/2.55.0/389e4a99d13cd4e89f0c157577b24f00b056c877/google-cloud-document-ai-bom-2.55.0.pom
+9800ba17d9d6712ee28f62ecdeb12e7ce33a76522f83871f6bf462c49e863eb5  ./com.google.cloud/google-cloud-domains-bom/1.48.0/ece0410aa5cf3f798e9a7bacf7540a05b3c93de4/google-cloud-domains-bom-1.48.0.pom
+9cdfd23d95d9dca48fadf23a5b25f2157129cb57c2a29a232db6c5f069f2cde7  ./com.google.cloud/google-cloud-domains-bom/1.94.0/a28a79ba282f05e94e3491cb3fcc9218c5e09d1e/google-cloud-domains-bom-1.94.0.pom
+b2a28da4f6496981ff96af8699346f0e127349e80ee31f1acf40578742796306  ./com.google.cloud/google-cloud-edgenetwork-bom/0.19.0/76771560ab247293e119914f302cf3b79b82d2d3/google-cloud-edgenetwork-bom-0.19.0.pom
+4b152422b4c35c3714278178873db790ea364bfba67efadec8b496ce46e0c9f2  ./com.google.cloud/google-cloud-edgenetwork-bom/0.65.0/8e0ebd31f3f265c2e2078cd7df4b96383ec62966/google-cloud-edgenetwork-bom-0.65.0.pom
+042bccbe970f380766717df470738bf1be2e394ee2769a443ab072f754fe9e49  ./com.google.cloud/google-cloud-enterpriseknowledgegraph-bom/0.47.0/adfa257d27d6f1ec5db4f6d8b6b8d2184fcf2747/google-cloud-enterpriseknowledgegraph-bom-0.47.0.pom
+b9462157b46d83530695760081eb883a85ffd4a70a1a146da2b70da5f76e9c2a  ./com.google.cloud/google-cloud-enterpriseknowledgegraph-bom/0.93.0/768fc438b8ec95d77665ce8cc0183912aa03aa75/google-cloud-enterpriseknowledgegraph-bom-0.93.0.pom
+4f6cc0a2ba9523b8e47a0f862bfe50f45ec9dc29ecbf56d321d0b392b99e40f2  ./com.google.cloud/google-cloud-errorreporting-bom/0.172.0-beta/a7e0e103eaa29ef46e231d2ed3f85a50ca5d86a2/google-cloud-errorreporting-bom-0.172.0-beta.pom
+85a1b63f66824c600e4db8491a014c8e1bb2306e976ef44452202d9c3d126423  ./com.google.cloud/google-cloud-errorreporting-bom/0.218.0-beta/96e21d49650a50658b42a055605b3d345eb852bf/google-cloud-errorreporting-bom-0.218.0-beta.pom
+d80c62b5b42b23e63bab90c4e07335fe1bf6d7979e92e2b701b6176a4b33e2fe  ./com.google.cloud/google-cloud-essential-contacts-bom/2.51.0/50c3fe1ecd4d94260c5923180433ac85a36c56fe/google-cloud-essential-contacts-bom-2.51.0.pom
+1c70652076f97895dd5648ddfd4d87be264233ebacb8cba377938e205178778c  ./com.google.cloud/google-cloud-essential-contacts-bom/2.97.0/144cb4b4cc4ffe5e030657ad61a169d4ee56f7bf/google-cloud-essential-contacts-bom-2.97.0.pom
+21db5089975fbdc44c16bcee65fe7ec691c0eeae51d2206212a9b3d6f43db0a3  ./com.google.cloud/google-cloud-eventarc-bom/1.51.0/851911e4d0182202ddd6326f4921ab147617427d/google-cloud-eventarc-bom-1.51.0.pom
+54cd3cd9ec2d0ac73950dac2031eea8f639ace0818b94cda4eec3d384335ed90  ./com.google.cloud/google-cloud-eventarc-bom/1.97.0/d2f6c5d29818c06fb5cc4410468ce3dc076d87cc/google-cloud-eventarc-bom-1.97.0.pom
+9268d1fe7882eb16b96e07b03b08bc5426620129fd53fdbf4a0df6a9b85a85a4  ./com.google.cloud/google-cloud-eventarc-publishing-bom/0.51.0/aa9bedb1f5a26cf7fe8e4f1538c2fa146025fcc8/google-cloud-eventarc-publishing-bom-0.51.0.pom
+43742c415a4f6297b2c4d875cfafd3e4f838c6755649eeca317ecb437327f79f  ./com.google.cloud/google-cloud-eventarc-publishing-bom/0.97.0/73733ad35e488783d8f83b261f29b071ba94e784/google-cloud-eventarc-publishing-bom-0.97.0.pom
+13285bbe80707b53de9879a8c130d55188cd8163cc615c2286dae25df3f53e39  ./com.google.cloud/google-cloud-filestore-bom/1.52.0/a67fd6bf65a2564a7ab488a3605d66a105be63f9/google-cloud-filestore-bom-1.52.0.pom
+c307b8446243a4a0eee023e975014f9ddf7339187b147e0a71912cf1b11434c5  ./com.google.cloud/google-cloud-filestore-bom/1.98.0/adcd66def47e8ae2799bddee601f98a400676c80/google-cloud-filestore-bom-1.98.0.pom
+04fcc5a77ebb49f00b3821754cf235481b00391c89d16fc2b2b8f2c1d95ef8b0  ./com.google.cloud/google-cloud-financialservices-bom/0.38.0/d39b86f078033e096c98ce99983478c9d4062606/google-cloud-financialservices-bom-0.38.0.pom
+b9e310b5a165c50a818be633f41e06fb5681f7305ba20150ebb508b90ceb2e7c  ./com.google.cloud/google-cloud-firestore-bom/3.26.5/cda142734cfc7c237d042e6b0af27eccdebd1f37/google-cloud-firestore-bom-3.26.5.pom
+3032820eb4630496a031b1b83d2a9aa63a9e78aa0d7cdb78aa7828e80a04b9ff  ./com.google.cloud/google-cloud-firestore-bom/3.47.0/1a0a770fbaa71b631dcd64ab76b4a10c157766f0/google-cloud-firestore-bom-3.47.0.pom
+f7dbe033cd3c434caa893e927c0294b02b3044cbc6492009727161013a83e1d9  ./com.google.cloud/google-cloud-firestore/3.47.0/5d4ad52ff9ab052b6820e5d05b811235191fc56a/google-cloud-firestore-3.47.0.pom
+ae12018914fbe3b55802476fa0a421c2cc782c06b59b198a713e9745242d0c4b  ./com.google.cloud/google-cloud-firestore/3.47.0/695bff6099f1456069d019edc2b16ac870044a2d/google-cloud-firestore-3.47.0.jar
+577f3d08df472fc5669af87abba5b2951df3db325e3658dd258eedae64f6b65a  ./com.google.cloud/google-cloud-ftp-bom/0.2.0/36aecf0308c0d71be977aa5fcc5ba935fcc8b02d/google-cloud-ftp-bom-0.2.0.pom
+3bf0951c2350d20f5cb7cab9f3656f7c0d8347d15597bc4b8d369e7aaeb7916c  ./com.google.cloud/google-cloud-functions-bom/2.53.0/e4f8ef2f5feb188712b889d8429f02e535e376af/google-cloud-functions-bom-2.53.0.pom
+098bf0d4013c45f98f76d79f5c4d5d0303fd540f8dafe0e7dc857630b720601a  ./com.google.cloud/google-cloud-functions-bom/2.99.0/118911c9558b0dfcbeca789ea7e1bf1d85ef5c05/google-cloud-functions-bom-2.99.0.pom
+002dc369e89040afecd03a9496e4f0255d5c1bcece9543866e7227eb015b1d30  ./com.google.cloud/google-cloud-gdchardwaremanagement-bom/0.52.0/66bd06500706be017251fb426def9a97af19b4ee/google-cloud-gdchardwaremanagement-bom-0.52.0.pom
+e57088a42f3279a12af01083a120b0cb1e119d2e1fbe238220b226654f2a0474  ./com.google.cloud/google-cloud-gdchardwaremanagement-bom/0.6.0/c8ccf9cdc9f17720f309ae3f887a1c24b57cebe8/google-cloud-gdchardwaremanagement-bom-0.6.0.pom
+eab55af454e6d671982a925d8a9d6075576161fb08f8cd19a9d90c1a297d1923  ./com.google.cloud/google-cloud-geminidataanalytics-bom/0.25.0/3d8279f97f2137c79fc5d3fb4096465628f03009/google-cloud-geminidataanalytics-bom-0.25.0.pom
+71f24b433fbb7ea5c6bced638c8f49c2e7665963fa193bddf1c18ba05c9d30af  ./com.google.cloud/google-cloud-gke-backup-bom/0.50.0/2061171ca474fea1280b4881b369cc25737e7cc8/google-cloud-gke-backup-bom-0.50.0.pom
+832217fd2ea7ac18ae06867f01e7be7a740b920593d59fd58465ce8c237a6b05  ./com.google.cloud/google-cloud-gke-backup-bom/0.96.0/bd13ad90368f86c8bae7c312917d9d0e3c45152f/google-cloud-gke-backup-bom-0.96.0.pom
+47b3f456bd06bb2d86e46765a62832cea4e205379d8e3ba7af947249c487203b  ./com.google.cloud/google-cloud-gke-connect-gateway-bom/0.52.0/ad400e464a3bd902b5fe634e54fbe416e6929eb2/google-cloud-gke-connect-gateway-bom-0.52.0.pom
+8c7837ff4d11f5417737a308155f4cdc000bfdf06f3a697a97e0c0923ea002e6  ./com.google.cloud/google-cloud-gke-connect-gateway-bom/0.98.0/82d1ae10e6ce75335781440561fc8d8da1f0cc17/google-cloud-gke-connect-gateway-bom-0.98.0.pom
+73fc9cba8192a291239fbc711ea639852705efb1384c37e1043977439a25ae2b  ./com.google.cloud/google-cloud-gke-multi-cloud-bom/0.50.0/fd331ce79fdd9e2bf8cc358b04e7009bfdbe8da7/google-cloud-gke-multi-cloud-bom-0.50.0.pom
+885da86dccd508f22a53ee513ab6632e293043291ad2636e0e2eede8e594bba5  ./com.google.cloud/google-cloud-gke-multi-cloud-bom/0.96.0/7a31879bdf6c63d85084e2ee7ba185829c77548a/google-cloud-gke-multi-cloud-bom-0.96.0.pom
+8d560b2bb27def4595637893cb3a4fc28f02c18d06de06e9ed0680324135c2de  ./com.google.cloud/google-cloud-gkehub-bom/1.51.0/fa07791aa51b2d26aa992b4da2052425eb9e68c7/google-cloud-gkehub-bom-1.51.0.pom
+4224ac25882d879850343da3e6ce0295eca224c5c0ae302f969ee579daaa149f  ./com.google.cloud/google-cloud-gkehub-bom/1.97.0/a9d36ca5420958fef84726f94b453f1040cb6be2/google-cloud-gkehub-bom-1.97.0.pom
+27cab442c985c4ed9c559769aa54ed819b7e1676bf50910e392cf4c5f3107044  ./com.google.cloud/google-cloud-gkerecommender-bom/0.17.0/f752996ec5fa57c464467a6f33423e8d57da492a/google-cloud-gkerecommender-bom-0.17.0.pom
+3ce3ef1544369c213b7238bcaf8e3e2e5a39613d489e2e09df399e03f6452b30  ./com.google.cloud/google-cloud-gsuite-addons-bom/2.51.0/224ccd760ec71dcd7534d564159b707eb5156545/google-cloud-gsuite-addons-bom-2.51.0.pom
+0bf96f8b677ac20f7861f22abd78cfe4f18912c306a9d6d821fb718c0f2c59ff  ./com.google.cloud/google-cloud-gsuite-addons-bom/2.97.0/b4a892d93a761d98fcdebedc9a49b2f7eed6bb27/google-cloud-gsuite-addons-bom-2.97.0.pom
+aa3dd9d4a5dac1b043328abbae30549f69311ae59d7662332d967489f283bd1e  ./com.google.cloud/google-cloud-health-bom/0.6.0/6f54044851f9ab25c1d11912b5b2ce8ccd2dddbf/google-cloud-health-bom-0.6.0.pom
+6f242c44a5add539457cbad98dbf4b57a366668bfe692cb592c39f70bc4c1b2e  ./com.google.cloud/google-cloud-hypercomputecluster-bom/0.17.0/284b73f59fd2216383aa531ddc6265af23dc5cc/google-cloud-hypercomputecluster-bom-0.17.0.pom
+13e8147341fae13168c194291880343abf2c9dc0137595b7bf1e3a9f46b6dc2c  ./com.google.cloud/google-cloud-iamcredentials-bom/2.51.0/cfd9b5d1570ac3b0cc8ab53f6d5913101dfe4e91/google-cloud-iamcredentials-bom-2.51.0.pom
+5e0b4e87a4917f6b94439ef12a1b5709f6f150c46e14007a9b211baad4270213  ./com.google.cloud/google-cloud-iamcredentials-bom/2.97.0/2fa04ce7bf4185262fb6c132cf2ea33ffcc4921/google-cloud-iamcredentials-bom-2.97.0.pom
+e77654d8c0136c2264ec6c48fec7e25b0e09453f6240a01a8f7a74e7ec5f17e7  ./com.google.cloud/google-cloud-iap-bom/0.53.0/a0846d437131d905d736f8352e4ab24f0f5347a4/google-cloud-iap-bom-0.53.0.pom
+0522bd668ab0db4236d4fc8a3b1611f03abff4c7c090dd5d165241f673e7d3f9  ./com.google.cloud/google-cloud-iap-bom/0.7.0/96e476f8af2e3c998fcd1944ccafdf309d6b1a1d/google-cloud-iap-bom-0.7.0.pom
+cf3c662f5c22f0a84afbbd02a2e22ffcc70412b7997eaeee8d1ff40133479ce6  ./com.google.cloud/google-cloud-ids-bom/1.50.0/53e9f38a5972cd0b08a03264f0491901a1fe7ad7/google-cloud-ids-bom-1.50.0.pom
+4ef1d0ac59579ea7b844ba89fc3ea05e850edc3128cbc99ae5c47c405a90e704  ./com.google.cloud/google-cloud-ids-bom/1.96.0/f472f84cde3ae9ee397cdd96a48188ba584f33c8/google-cloud-ids-bom-1.96.0.pom
+8bca8c69cd1a4dce7c8dde13419ff16f472cd4e8b21176b5f87c41776f085d54  ./com.google.cloud/google-cloud-infra-manager-bom/0.28.0/d610141491eeb7c7c1f0a8dcb8618ae7b062eeb6/google-cloud-infra-manager-bom-0.28.0.pom
+55ba81b245b8beb066839e350ec5421fa3c8f90078b7039e1959bfce7d94ddf1  ./com.google.cloud/google-cloud-infra-manager-bom/0.74.0/61cfaf71a85ba3b8b7a43faf6f5fa2e1e6db86f5/google-cloud-infra-manager-bom-0.74.0.pom
+e93f09463604b983b385a051ed6210e3e74458f9d8177e062b055ee7bb8625bb  ./com.google.cloud/google-cloud-iot-bom/2.51.0/7fdff81b72c1754d854c49f3bf120d04c2c98ea0/google-cloud-iot-bom-2.51.0.pom
+fa494c8ff9fece9757fd0786d6fef0226dfc014f47b2ebccc1bc9bbd344ffaad  ./com.google.cloud/google-cloud-iot-bom/2.97.0/bf8ceb70a62a1276aa48ba05e8a8d68d9488513a/google-cloud-iot-bom-2.97.0.pom
+60f302cce9eee49cf02331ac0dc0ddc837df61e91f9c62fd56f600135744fd7b  ./com.google.cloud/google-cloud-kms-bom/2.100.0/4a28d3d958808ebe1ae2df20adf6089a249a0da8/google-cloud-kms-bom-2.100.0.pom
+5444a5e44ff827a5e846498a089e40cf434b7afab9ad4223c7f48111c2457243  ./com.google.cloud/google-cloud-kms-bom/2.54.0/f20f7401ee0e68f0feb9a0e5e361abafda8e5d87/google-cloud-kms-bom-2.54.0.pom
+b5ca60468b760ac64a3bd8413cf4e352a9114a311ee2b7fd22d74f0fd08ef178  ./com.google.cloud/google-cloud-kmsinventory-bom/0.40.0/8b3d8bec6b60df01789f32ea4c6bb4f6b2040771/google-cloud-kmsinventory-bom-0.40.0.pom
+bb080fec6c2331460329f0b87a4fb2f1aec33c842b68c0b26b622220fa7c0173  ./com.google.cloud/google-cloud-kmsinventory-bom/0.86.0/abacd29d84ec8a875b7376ec73f79c314e5e370a/google-cloud-kmsinventory-bom-0.86.0.pom
+626146c35ca3eb70b7f51565726f931d177555ccf178b0ee25752d918f81f375  ./com.google.cloud/google-cloud-language-bom/2.52.0/c53abb9aff4686e5671e78caab431f913eb04545/google-cloud-language-bom-2.52.0.pom
+32cd30b2497780ffbd420a22f7d6f7a0692173924b92809443a16b97ba1fec33  ./com.google.cloud/google-cloud-language-bom/2.98.0/b40613c49ae30ce9e0bbb9c9e40b71f47c72808e/google-cloud-language-bom-2.98.0.pom
+86adb3d3562cb5ace4425573ceb62122312d9944926ec822642c4fcb3cd45195  ./com.google.cloud/google-cloud-licensemanager-bom/0.30.0/7cde48554b42e01ce8ff19ddae9ff32b8ef39b7c/google-cloud-licensemanager-bom-0.30.0.pom
+50966f2ea02e1ceeafe81e98dcf76cafdab3127bcfe939ed02d553cfdff95515  ./com.google.cloud/google-cloud-life-sciences-bom/0.53.0/73cbaa40a0a72537bf36c3390f9ce3a11e397333/google-cloud-life-sciences-bom-0.53.0.pom
+a049d212504a97deeac255cf8438fdc4e6b1e0f0176a12f028ea7f05eda2b3ed  ./com.google.cloud/google-cloud-life-sciences-bom/0.99.0/a36c4f57e39d52f3372eb3698547fc3c0a9b8509/google-cloud-life-sciences-bom-0.99.0.pom
+7c14770c76df73928ef6a40be09cf537f8a4d7c532a01450d53ca870d2ef3511  ./com.google.cloud/google-cloud-live-stream-bom/0.53.0/8f059651104914115d6189d69dbea59608bba12a/google-cloud-live-stream-bom-0.53.0.pom
+6115c4c812aa526b2205622810985720f41eb098747d67bc0d02cd3e841f0aa3  ./com.google.cloud/google-cloud-live-stream-bom/0.99.0/b2cd73d6e9fe432334296b1f5fb9384599083592/google-cloud-live-stream-bom-0.99.0.pom
+6670bdd9c6aac01a5dc4444928a4dfeefc4bf0b437ed614303900e63be4a5c2c  ./com.google.cloud/google-cloud-locationfinder-bom/0.22.0/86a9506e10690ee8041ab403eff2f88f33906d5d/google-cloud-locationfinder-bom-0.22.0.pom
+3dc9938c853bb3ed0790a1ee34bc72448cd8d02e1e79e8a29a236bb8b91faa95  ./com.google.cloud/google-cloud-logging-bom/3.20.3/91d9badcb6f33bf5e8a26fd1509e59699a8ead55/google-cloud-logging-bom-3.20.3.pom
+6a3e51d252874c95ded33d573a23abf360e5b06643a59879d2e86dd39a4b702b  ./com.google.cloud/google-cloud-logging-bom/3.38.0/80b0406ed89240f60836667c66d76f94dfb93322/google-cloud-logging-bom-3.38.0.pom
+77d120f87c8ca4e4c357d280e90cae6b48105ed18305224520de9a83d8678585  ./com.google.cloud/google-cloud-lustre-bom/0.37.0/f8b482baba540025ece2d981c18f1ff5ebd82463/google-cloud-lustre-bom-0.37.0.pom
+c82affbc99e4f984d0f1e89a290dbdc7d3859e7dccccab726a278abca63b7079  ./com.google.cloud/google-cloud-maintenance-bom/0.31.0/61b6d2ea085712260c03ea466261b4bbf86762de/google-cloud-maintenance-bom-0.31.0.pom
+08c44f0a81237f0ff15affc225018fb93d6c3ad27bc181547f95fedf6d1153de  ./com.google.cloud/google-cloud-managed-identities-bom/1.49.0/61056723632815ce1aafe4efca17c03d7fa5722a/google-cloud-managed-identities-bom-1.49.0.pom
+16113a6942fdf532068bb2453aa52d8aa08c97af89c6b4071d2f93ee507762d7  ./com.google.cloud/google-cloud-managed-identities-bom/1.95.0/5ba2251ff3457048928f62e2da00451200971b4/google-cloud-managed-identities-bom-1.95.0.pom
+de063834a5aeecf17ba39e2e667b0d94d805e736499474c43caaf34af1fdc2c2  ./com.google.cloud/google-cloud-managedkafka-bom/0.53.0/ebc173ff6df75c663b876f872da8f09b3b45ed32/google-cloud-managedkafka-bom-0.53.0.pom
+76de916c5cb49bcebf424d1825b6351c22f80674b34d8cb3b4d038051f1d575d  ./com.google.cloud/google-cloud-managedkafka-bom/0.7.0/41bbec4c30cae0772f80ec415fd60f40943f1c4c/google-cloud-managedkafka-bom-0.7.0.pom
+d6543b399a392d1ccc67f68e619cfd1e543aa92228469fb65603e175bbb2cf99  ./com.google.cloud/google-cloud-mediatranslation-bom/0.103.0/c08c6ba0099bac3898709bd7daca6e5540074276/google-cloud-mediatranslation-bom-0.103.0.pom
+7dbe24a23288ced6fa6940a1cd557d82e24e8994d802b436ec8caf7aed37bdcb  ./com.google.cloud/google-cloud-mediatranslation-bom/0.57.0/66630f333744dabf88acfde4bb7eb62adc9078b4/google-cloud-mediatranslation-bom-0.57.0.pom
+cbffa849f087c5dc164151114b1a211bcef40a15d3016b31d98af78fa43c97be  ./com.google.cloud/google-cloud-meet-bom/0.18.0/ed4f02195380cb56f019ecc3cf01a636a671ecbe/google-cloud-meet-bom-0.18.0.pom
+4dc9fb9ea6523f0580f2c63575d156fdb08a76589f08a695391fc6941435b360  ./com.google.cloud/google-cloud-meet-bom/0.64.0/8a92948ab242c77e7ed4d6bf6c4a28c82f29f4ad/google-cloud-meet-bom-0.64.0.pom
+8a70e6618356a56d03cfe10ea7e63a4515920924ddf54f387842e1e9a6e6614b  ./com.google.cloud/google-cloud-memcache-bom/2.51.0/1dc022cc1da7bcd403f3e4f4fa5e0e6c33187a5d/google-cloud-memcache-bom-2.51.0.pom
+fba771198c103e4a2c3d8b2765d70a22eb068687250ca848dd2497939afcf4c6  ./com.google.cloud/google-cloud-memcache-bom/2.97.0/e3a01d045b2e6c1785714a5abd56338e53097c8b/google-cloud-memcache-bom-2.97.0.pom
+1a8bb7c6efd0334f9848dc10fcc48b2b82d2039d8c2e6ab4924073ec10761693  ./com.google.cloud/google-cloud-migrationcenter-bom/0.33.0/74826b9095abe9ab38f9b64f47b3a47729b6f7f1/google-cloud-migrationcenter-bom-0.33.0.pom
+9f5c1b3fd03d65e221e5a522b73177b354a35e8448b3108402d9b0ad572901b0  ./com.google.cloud/google-cloud-migrationcenter-bom/0.79.0/2e125a13ea6faa1c1794d59e7c5fbdbf3ce9aaaf/google-cloud-migrationcenter-bom-0.79.0.pom
+38ad2746ac4b0ded97ae96f788b33ec11645bda0e1c574d759595d3db7a7167a  ./com.google.cloud/google-cloud-modelarmor-bom/0.38.0/cbd00ae48ddffcdc2937fe3e985a0a29eab0305/google-cloud-modelarmor-bom-0.38.0.pom
+37d6d86a11ddb862c025a605a7279defa74ef602cc7d4809a6395386e1b30260  ./com.google.cloud/google-cloud-monitoring-bom/3.52.0/444ea049eca7ecec16dd8126673200bb4330618a/google-cloud-monitoring-bom-3.52.0.pom
+8d97d962429219856be4401ac0cdffcd914fb949dc079b03cbdd772f3e4ba6f5  ./com.google.cloud/google-cloud-monitoring-bom/3.98.0/f721cb01236a89cace2143ea5f80c54748b80288/google-cloud-monitoring-bom-3.98.0.pom
+1e3a296108617862d947bfb455936f20802ef6bb2b58681baf8d52fbe1f66e6c  ./com.google.cloud/google-cloud-monitoring-dashboard-bom/2.53.0/d78f5033723239e4d84a56f20b5fe7506974c3cf/google-cloud-monitoring-dashboard-bom-2.53.0.pom
+ef686def874b8b4a5da5ce93cee311ccb087a6d43ef5691ff428f5095b467a78  ./com.google.cloud/google-cloud-monitoring-dashboard-bom/2.99.0/4bca1362916ca837aa178210f4e11a157392c16d/google-cloud-monitoring-dashboard-bom-2.99.0.pom
+0eda358e88a05653557cafe09bf52ea9906cea05f7aadd2bbe428200e3284106  ./com.google.cloud/google-cloud-monitoring-metricsscope-bom/0.45.0/5ac4e4d36413924a470efa8435037acb6b85264f/google-cloud-monitoring-metricsscope-bom-0.45.0.pom
+9a4f5a313ea0767c316c70d1d37d1d2764b989b0ff271bbd5d36fc233470b83a  ./com.google.cloud/google-cloud-monitoring-metricsscope-bom/0.91.0/4d3aed807d62e9145d827215cd2b6d25230710cb/google-cloud-monitoring-metricsscope-bom-0.91.0.pom
+46adab9e9dfa742332daea97809fb0f8f751a3c1fe60d3e4f807777b78fd1738  ./com.google.cloud/google-cloud-monitoring/3.52.0/32bd764babc108a57fc225bce1f39e1b74ad554b/google-cloud-monitoring-3.52.0.pom
+9727aa7d94d8dd036bffccf9abc5d18970b1e5e9827896f9907f7450ed10f5e6  ./com.google.cloud/google-cloud-monitoring/3.52.0/86d0cdb998c0313ce70ef3c38636d87c56fc4396/google-cloud-monitoring-3.52.0.jar
+6a2c87b35f4f2149ecae220f7885e8d937bb32f9f7d98f79fecf789dc2baae04  ./com.google.cloud/google-cloud-netapp-bom/0.30.0/5b22a4e8f21ab55b69322cd52bd94315440ac6f8/google-cloud-netapp-bom-0.30.0.pom
+465a2b297e11e534d10398b43efc5f6c82ecc28d6be17c4d2855dffdbaced4a6  ./com.google.cloud/google-cloud-netapp-bom/0.76.0/91285e65112567159e6a370e6a810694e8dc2f5d/google-cloud-netapp-bom-0.76.0.pom
+184321643f5e128d52289891361bfb8b347d55c1b8304c23c74dc4c392961521  ./com.google.cloud/google-cloud-network-management-bom/1.52.0/25bad3c3a559d2c00a80d1f23de5b5033a5688aa/google-cloud-network-management-bom-1.52.0.pom
+0cd3b51c2f8cb97126b9c2b34035f3ba3dcfed516fdc239badbd645c3127e421  ./com.google.cloud/google-cloud-network-management-bom/1.98.0/2df3531583347979acb53fc130d7a55401339722/google-cloud-network-management-bom-1.98.0.pom
+532415779b3ab68e27cc6bbfbd897c206fa6c2b8c4600fd59462d3d5c34c5e32  ./com.google.cloud/google-cloud-network-security-bom/0.100.0/51fcafc308b6fab6109b52f917a4fc9e9f9e5871/google-cloud-network-security-bom-0.100.0.pom
+ace71bc6eea300aa79655c3b868310aca0e72e9f3998f3638b817419f9a09161  ./com.google.cloud/google-cloud-network-security-bom/0.54.0/2228f3de0fac4c2986db7600a1ea5a3962a8e049/google-cloud-network-security-bom-0.54.0.pom
+97154be36535a7c8c607e65f4a88b02aef549aa3e5308f25d60b25ba480472ad  ./com.google.cloud/google-cloud-networkconnectivity-bom/1.50.0/3a2ac237381f922dedb8ca995b95a420c0cd5bce/google-cloud-networkconnectivity-bom-1.50.0.pom
+1b339603f3423b62ff320193633d3b5da5d01eececbaa2d47989324b10e6e2b1  ./com.google.cloud/google-cloud-networkconnectivity-bom/1.96.0/3e2626e7689ff33ff2ba7543f7523cc27b5039a0/google-cloud-networkconnectivity-bom-1.96.0.pom
+4b3dde362ca8ec1b9b9f47b1ee104598cb6d462fc7fb29a11a47259d528ca5ef  ./com.google.cloud/google-cloud-networkservices-bom/0.53.0/725adc1729ccaa05fb3f9db8856563a65d45cb76/google-cloud-networkservices-bom-0.53.0.pom
+d8b23526e61162cbb0b1e5c6cde3b8a3d0813f99b59d1cc7a3da6ee41471c7ae  ./com.google.cloud/google-cloud-networkservices-bom/0.7.0/177eeea230cc975058f2490a382ce9b4b39a6f99/google-cloud-networkservices-bom-0.7.0.pom
+569b801ab3e9f0bfb44fc77ccf6232cf3a6f2dbc17230473835ad5b52d980c0d  ./com.google.cloud/google-cloud-nio-bom/0.137.0/dd2bdd9ac435a10f005ab55120cd4cae03cf481e/google-cloud-nio-bom-0.137.0.pom
+b5493f957cd356e6a4f67a3d156cf69d21ffec04e4b7f186ec56f1aeae8dd906  ./com.google.cloud/google-cloud-notebooks-bom/1.49.0/48234e9b734ff05c837900cdedd6e337234ef713/google-cloud-notebooks-bom-1.49.0.pom
+f818f8d78db938f8230e2c0bcaaebf87e737849f4ec00f40444cb03f1a54d3e7  ./com.google.cloud/google-cloud-notebooks-bom/1.95.0/dbf9242155a0a3916916fff90c575ea91a696013/google-cloud-notebooks-bom-1.95.0.pom
+94492a2c8ea846703ea6fb03ac602381b3a7b8b5d9352e8db78fe89420a963c0  ./com.google.cloud/google-cloud-optimization-bom/1.49.0/1da1affe959e44f8c651e0d1d6b3a4d01ea30073/google-cloud-optimization-bom-1.49.0.pom
+764dd4a2853abfd3610a7ac383d04a77379bf1857124ebca4b702070eafe2eb2  ./com.google.cloud/google-cloud-optimization-bom/1.95.0/84f29e11c259b225337684389c4a31a1a0d43f4a/google-cloud-optimization-bom-1.95.0.pom
+333c9bda9550b95c986e556375b3c812034de8fd027c891b19a6a6307123a09a  ./com.google.cloud/google-cloud-oracledatabase-bom/0.46.0/1e90dea7d1b2fd55f000cba366fa7e8ad51aff29/google-cloud-oracledatabase-bom-0.46.0.pom
+5d07b675d29bfeb47e977eba94014a29cc907179b97d23200a1d4ce1b6cbebe2  ./com.google.cloud/google-cloud-orchestration-airflow-bom/1.51.0/824652ca836bd536bf8a87cc1eeed219b9c9668d/google-cloud-orchestration-airflow-bom-1.51.0.pom
+288511126d762547fde2588b7ecaa80c9b83e1b577318f24192d6bb4658518b1  ./com.google.cloud/google-cloud-orchestration-airflow-bom/1.97.0/5afad1dc36396dd24bd8109a5c2ed150579c7c08/google-cloud-orchestration-airflow-bom-1.97.0.pom
+46d980f9762530d7bb3854116912d3a8a45f31c1f6cbf5b87f55765cb67cb2c5  ./com.google.cloud/google-cloud-orgpolicy-bom/2.51.0/78e9ac0aa842f1966b6908e3b5bda560cb0134b6/google-cloud-orgpolicy-bom-2.51.0.pom
+b36a0c181dcc98ce136db4e0a5d7f226e1fc4b799b3a3068f6a85e729aab2e39  ./com.google.cloud/google-cloud-orgpolicy-bom/2.97.0/8353ba96c760a821eca0087dd149c2a9cfce963/google-cloud-orgpolicy-bom-2.97.0.pom
+dec3f7dc085caad63068150515fbe0a37ba5dcf3c2ba38ee5bb90a1c4d7a9acc  ./com.google.cloud/google-cloud-os-config-bom/2.53.0/e59842c85b699ead0b52290c5e23310a359ea833/google-cloud-os-config-bom-2.53.0.pom
+14f3d05b5d98b4c2d85e522fe532358d8836995405b7acb3fadd6416bb4b1010  ./com.google.cloud/google-cloud-os-config-bom/2.99.0/350f1d2dadb21f42c4657ecb1cbe016bb56547c4/google-cloud-os-config-bom-2.99.0.pom
+4975782cf9a8e7537133ec0277332ea4f204650721d74690366ccdeb442ad2c7  ./com.google.cloud/google-cloud-os-login-bom/2.50.0/52ef114a04a8080c811f49310e45d492a9da1e73/google-cloud-os-login-bom-2.50.0.pom
+28f3ef18c74c0f783c807e1b0d58934f341e33a6702eda029817a3d8d2311366  ./com.google.cloud/google-cloud-os-login-bom/2.96.0/bd79460ecf8195de1aafdd633c7d1674b9e59f38/google-cloud-os-login-bom-2.96.0.pom
+31f566e0500272e01bde26634e69c1d5a51d966a78d374be91ef5ba8828079e2  ./com.google.cloud/google-cloud-parallelstore-bom/0.14.0/16ad77f046fd37d1f2de374cbe677fff7651c194/google-cloud-parallelstore-bom-0.14.0.pom
+d20033a7eb7074413650d14528c6aebe2f614ea536083b0d06333ce7bf8ce389  ./com.google.cloud/google-cloud-parallelstore-bom/0.60.0/85091fe2b8851eaa511d9f6634252171e5fa19d9/google-cloud-parallelstore-bom-0.60.0.pom
+1b7ebdd264ba52e06a1f8876aa9ca29eb2bbdb66c43a440d8c9e0f4390e50ca6  ./com.google.cloud/google-cloud-parametermanager-bom/0.41.0/d8eb16af2efe7b0678a0f1af2a9faeef1a0dd81/google-cloud-parametermanager-bom-0.41.0.pom
+d5b7fb53920892f08745d5aa723e41634de45511c2eee3ac3d5c4e5807a3223b  ./com.google.cloud/google-cloud-phishingprotection-bom/0.128.0/b43a76cc43b7f4f6fe455d9840576e8ab9b576f6/google-cloud-phishingprotection-bom-0.128.0.pom
+5da191cda20432a20083a31c114524ac25da8e2f6aaf8bf85233e8e8abb01b70  ./com.google.cloud/google-cloud-phishingprotection-bom/0.82.0/fcf7bfa62f85af646df8cd579eb91666a16ae5cf/google-cloud-phishingprotection-bom-0.82.0.pom
+8409d2e47b0b367abfb18b2eb92c7894e765a96ce804d73f17cccc82b8345444  ./com.google.cloud/google-cloud-policy-troubleshooter-bom/1.50.0/b1906c1279c37ca9f9a689ed6396c142212c25ba/google-cloud-policy-troubleshooter-bom-1.50.0.pom
+6972214a9bba4e2ad573e3f01286baf8f170217577ce7a2687fa122909b94ee9  ./com.google.cloud/google-cloud-policy-troubleshooter-bom/1.96.0/ce1a468a89d7bf4aba2e8938254c320f496c9c9b/google-cloud-policy-troubleshooter-bom-1.96.0.pom
+909ae02f989503fc0051d96ceed513058cc8f9bb6aeb43e35def8a10edb73304  ./com.google.cloud/google-cloud-policysimulator-bom/0.30.0/bf8d35aeda023db6737bf0faa2af22e00d2a5ab4/google-cloud-policysimulator-bom-0.30.0.pom
+b625b1ab38a1ccae56d0adc954229d54380617bbc97fe35d284f317a6eab4f97  ./com.google.cloud/google-cloud-policysimulator-bom/0.76.0/5515d1e55c9cfdb777bad37088ba53143d4d6791/google-cloud-policysimulator-bom-0.76.0.pom
+4ecd6803a2e5a67beae0c3b6cd21c3452eef20e6c97fdfc0c79c52faa55738d0  ./com.google.cloud/google-cloud-pom-parent/1.45.0/e67da07f913a9e16b9f93151b7d58909b6f5af1b/google-cloud-pom-parent-1.45.0.pom
+10878c08ea65a5fe2f784277db9b1e3c0f048d9cf9fa20590579aacced2c3ec0  ./com.google.cloud/google-cloud-pom-parent/1.82.0/61270a73a637ed70915ecf4bf7e98069639e2bf9/google-cloud-pom-parent-1.82.0.pom
+87166c687752ebb768ebc421541c5100a2da9975d1452c362e5b82f8dcbb7422  ./com.google.cloud/google-cloud-pom-parent/1.91.0/b16a364a40608b9fba35a89d24ffe308d6eb4262/google-cloud-pom-parent-1.91.0.pom
+0fff568d61120e64c2d41f5f0508dd704ef23607727dea6558dc12a8699c9194  ./com.google.cloud/google-cloud-private-catalog-bom/0.53.0/26a9ee7bc5344a9cd5bdc4dfa8dd3123b5527bfc/google-cloud-private-catalog-bom-0.53.0.pom
+bc851e109b9f276c65eafa528c1351f13b9f8f6c29aae67ea1f1182fe70b1d50  ./com.google.cloud/google-cloud-private-catalog-bom/0.99.0/53ac9d8347be34af9524eac0e30896450ce5817a/google-cloud-private-catalog-bom-0.99.0.pom
+2bf77dd0be72022f43c87b0432ff35ff93fc44359fe0e6f72ed5fbfa0fb47b78  ./com.google.cloud/google-cloud-privilegedaccessmanager-bom/0.5.0/37356b1571452a248f3bdfb97b238059cc960fef/google-cloud-privilegedaccessmanager-bom-0.5.0.pom
+54708472575c9393bb2729c6272acfe7e249e4cf2dc2b9756813a8467f768f34  ./com.google.cloud/google-cloud-privilegedaccessmanager-bom/0.51.0/f791f9c0b2fc200aaf949b6074e7c4652b862fe8/google-cloud-privilegedaccessmanager-bom-0.51.0.pom
+2912d2170b4beb9927c56dac4e1f5b461d0009eb4ceeef2750665ed83f4a2056  ./com.google.cloud/google-cloud-productregistry-bom/0.3.0/1ceb1c10f1e070b63f341a8f1f98b982a17aaee1/google-cloud-productregistry-bom-0.3.0.pom
+934ca14a2c53d6e41512a89b8f3dc0e884a362795258b3492e6bb144e7b54524  ./com.google.cloud/google-cloud-profiler-bom/2.51.0/2116944d71789ac367561f05f2aaaf8bcc2e8948/google-cloud-profiler-bom-2.51.0.pom
+8757e25aaff47b702440053fe7278c7916bfc93239e8c3c5d327616242ff5d90  ./com.google.cloud/google-cloud-profiler-bom/2.97.0/cdaa1049ffd5c352a28536e594a1963e39da4dd5/google-cloud-profiler-bom-2.97.0.pom
+a2ee20a978121f7155ab7ab5df92fbecd2b35e71c546e5f0f067c9b95db7548d  ./com.google.cloud/google-cloud-publicca-bom/0.48.0/37bd85186fbd5860b9ed75b260991878b5bad987/google-cloud-publicca-bom-0.48.0.pom
+e7b6241571f99ec882d2164ff492732924fbf4070a8a06a49eaf92524938fb79  ./com.google.cloud/google-cloud-publicca-bom/0.94.0/a6adc729d6ee16e38f018a504c33a9ba5b331813/google-cloud-publicca-bom-0.94.0.pom
+d4b235cac9684e419a2c22a44d9f699e2f026390674e9260fb63c596e3a36f6e  ./com.google.cloud/google-cloud-pubsub-bom/1.133.0/3d8e1f6da7e56f84b5b6b399266f505c222d2164/google-cloud-pubsub-bom-1.133.0.pom
+28c5813f8cc46276ceab6cc8d1bd810e41b0e0759ef489b8d11eacfd176a50f7  ./com.google.cloud/google-cloud-pubsub-bom/1.155.0/246f07c0c8c9b36a1e5fc158ff748582eae37364/google-cloud-pubsub-bom-1.155.0.pom
+29a8710ff1cdf874c052bf2d8121957ecbd537c09d0dbcb488fcd1616658f5cf  ./com.google.cloud/google-cloud-pubsublite-bom/1.14.3/165aa81948932b83c9dff7f5522141809af9803b/google-cloud-pubsublite-bom-1.14.3.pom
+3d096f39ce3e097d9c796817cea317cf3aec7abdfa0f2c9ff3d3d1217ed9082b  ./com.google.cloud/google-cloud-pubsublite-bom/1.17.0/c6e6eead5884cdc207dd5428b411b8dc694b383d/google-cloud-pubsublite-bom-1.17.0.pom
+b5e0fac279f4d4bb5f3cf21bd21d4136dcd9c3507bd92972925284a6340e92f4  ./com.google.cloud/google-cloud-rapidmigrationassessment-bom/0.34.0/b95b33c378560bf0779c758185bcca26618077ca/google-cloud-rapidmigrationassessment-bom-0.34.0.pom
+16606bba11fd9d99a13133c21dba135d4a3c52bc65279c8f717fd75770ef22b4  ./com.google.cloud/google-cloud-rapidmigrationassessment-bom/0.80.0/788ab79a330cfd55455182be675c6c21cc155955/google-cloud-rapidmigrationassessment-bom-0.80.0.pom
+55c34ea34254cd827b4ab38f09a65ce883cbcc88ec22afbcc0a8460385af02da  ./com.google.cloud/google-cloud-recaptchaenterprise-bom/3.48.0/96384779d517da77a151f23f0067155b496f3dcc/google-cloud-recaptchaenterprise-bom-3.48.0.pom
+8d156252c5e27e4501d0e339980bf88f8f309fa46a5e5996bc0f9fe0a098663e  ./com.google.cloud/google-cloud-recaptchaenterprise-bom/3.94.0/2c7bdcad3930f9c057351322863748af98b049b7/google-cloud-recaptchaenterprise-bom-3.94.0.pom
+38d6ba3405304a1f151cc88abd4b4e00f03bdc0e08bf96fe0ee9d02ca3118202  ./com.google.cloud/google-cloud-recommendations-ai-bom/0.104.0/8fd074bc9862a32cdde012b31b0bfdefdc3188c7/google-cloud-recommendations-ai-bom-0.104.0.pom
+74171b13799421a62b276fc5267821d47cb4ed26bfe4b78d0d0893064131277d  ./com.google.cloud/google-cloud-recommendations-ai-bom/0.58.0/68fd153d8be81c7781b1671a1fcb7c932c1648ff/google-cloud-recommendations-ai-bom-0.58.0.pom
+373dc7f5169de4fa895d8bce52388bbd720a13d067fe8c6a60c2917a106969f0  ./com.google.cloud/google-cloud-recommender-bom/2.53.0/b749520795436695d3a3044d75866abeb06947cf/google-cloud-recommender-bom-2.53.0.pom
+72e14aa630981b1d39d87fb92d4a9a5f23133bdb0b6466fe9c8d4c3a6216efa8  ./com.google.cloud/google-cloud-recommender-bom/2.99.0/2cdd24d4cdc89e3dce6761189c50a45129a99428/google-cloud-recommender-bom-2.99.0.pom
+5ae5a21c2cf6c8e776b56dfa064384951dd7ea181722fd59ced26d45f32c095e  ./com.google.cloud/google-cloud-redis-bom/2.100.0/705242255f6f56219109b9a1b59173ac4878e2c3/google-cloud-redis-bom-2.100.0.pom
+b84b3db6066ca157d5f8dec5ea2ce229668f8cf229705d24b75b8f49bcd457a3  ./com.google.cloud/google-cloud-redis-bom/2.54.0/bca38819e7642daf05ff4465522b84a9b0423183/google-cloud-redis-bom-2.54.0.pom
+9e454770d65911f02e38e74ebab7573af85d76a9600f008a144cf62819d3e2a5  ./com.google.cloud/google-cloud-redis-cluster-bom/0.23.0/de38f11af599854974dce66373078086641e74b3/google-cloud-redis-cluster-bom-0.23.0.pom
+988afddce34c707b947465e99005a2099a6ddf94e084112a8be2582cc6b81a25  ./com.google.cloud/google-cloud-redis-cluster-bom/0.69.0/a8dcea68e2d92c65458761eb0b6505f7bf1d4a8f/google-cloud-redis-cluster-bom-0.69.0.pom
+d8d47989a9070a1ca3449ec918a57862fc66f31611191fd7086d23a42339cc3d  ./com.google.cloud/google-cloud-resource-settings-bom/1.51.0/7a7fddb9e1c9815aa305c18a2a0d1e9e6496e6ee/google-cloud-resource-settings-bom-1.51.0.pom
+c119b7502df426afba5c52741f76ad223b6274ca19839a1f3a34449c6f493c30  ./com.google.cloud/google-cloud-resourcemanager-bom/1.53.0/463da9203313bc88a6a8daaa0b24818c837b7d4f/google-cloud-resourcemanager-bom-1.53.0.pom
+bd0bb455906317357f80a0c7fdaa5a58b933df1c6ebafbfc0b63db7250d2844e  ./com.google.cloud/google-cloud-resourcemanager-bom/1.99.0/fb983a4d49d193feaac3792d440b31ed3e3bbd68/google-cloud-resourcemanager-bom-1.99.0.pom
+e14bf412dc3724b7e414b0b9aadd4e33129fc910004eaf30419de683a4c6853b  ./com.google.cloud/google-cloud-retail-bom/2.53.0/42ecd9e83f117af80538bc330392d5a3e6901dbe/google-cloud-retail-bom-2.53.0.pom
+a762b4860feedcff8502f7c61b61314a21b4163b073b0e3b116a64e9a2ad4f23  ./com.google.cloud/google-cloud-retail-bom/2.99.1/80434176357f099b90488fd3b50264a8de5fa869/google-cloud-retail-bom-2.99.1.pom
+ed491d69b468d66d7487cfe4115bec52d2525d95568fdbae722ad0d5cf4856e0  ./com.google.cloud/google-cloud-run-bom/0.51.0/5df9c42db05c199f21ebf4efca732c6fd6ab81e5/google-cloud-run-bom-0.51.0.pom
+9ede4c63546df612415365247ddef176e92f243ac3705908a7f4f7eb5badf216  ./com.google.cloud/google-cloud-run-bom/0.97.0/bffa5543fc65fac8a04f835942caa0395ed8de6a/google-cloud-run-bom-0.97.0.pom
+0143ce3870ba27ca6670549016c95702c0709938f37cb4758a87a73ab94a7266  ./com.google.cloud/google-cloud-saasservicemgmt-bom/0.27.0/6eff590ae0f5ea7417202780926c291ca6de5819/google-cloud-saasservicemgmt-bom-0.27.0.pom
+4d04ebc3564cf05f3858fe688d5ed6343efb7a5943d75975cfcc04824ed471c6  ./com.google.cloud/google-cloud-scheduler-bom/2.51.0/3036558269259723d0eb3677930e83b96b33370a/google-cloud-scheduler-bom-2.51.0.pom
+bdea74ee2afec9d225d7c8642a7e07903f3ec209f275b3147159a7af4813a387  ./com.google.cloud/google-cloud-scheduler-bom/2.97.0/67ae45a2780677f80fc9d9d009dca13eea984e12/google-cloud-scheduler-bom-2.97.0.pom
+d8ad0e7ebbd33cc3bf54fdc3b509405c84d24833babffbddd5203902db6c9f7f  ./com.google.cloud/google-cloud-secretmanager-bom/2.51.0/7f95c9ea6eb1804d5fd10d98631f1f911824c64d/google-cloud-secretmanager-bom-2.51.0.pom
+5aa26b24c38563d0d3dff6dfc6301a65e44cdcc4aec1817f5e8d9a978ea60b90  ./com.google.cloud/google-cloud-secretmanager-bom/2.97.0/8e34fbe6c0206250548feeea62951f07861ce27d/google-cloud-secretmanager-bom-2.97.0.pom
+cd80ff7e0f159168677b6ba77243d13852aa02910c3dae6e515b0fef1bb0584e  ./com.google.cloud/google-cloud-securesourcemanager-bom/0.21.0/898511a4c23f728bc0a6311a6fbf45341977d3c2/google-cloud-securesourcemanager-bom-0.21.0.pom
+be021663e5e2e884deb0777a7332ecd58754a220a912d0d117e1a636d43f46f3  ./com.google.cloud/google-cloud-securesourcemanager-bom/0.67.0/bf3f72c8c5746867478732ba1cbd1d5627c37295/google-cloud-securesourcemanager-bom-0.67.0.pom
+d38af45065bc0f4e1a194343afb0b2d934cb3f67d75205d996543630a65ff78f  ./com.google.cloud/google-cloud-security-private-ca-bom/2.53.0/fb1223db5ec198aceade82aa329a4f024888ac71/google-cloud-security-private-ca-bom-2.53.0.pom
+79429225e0bc4e342219c5276a487b8e2f2629f7e876956f11ddd8256cb5dec4  ./com.google.cloud/google-cloud-security-private-ca-bom/2.99.0/886dc339ad974e2486557a16737665130d1d1f60/google-cloud-security-private-ca-bom-2.99.0.pom
+f6e26116ff344b7235198df91179fdf51145710b34fe5c40f2ca2f668b442fc3  ./com.google.cloud/google-cloud-securitycenter-bom/2.105.0/6affd4cfbb690eea572554ca4fb06507f497acc9/google-cloud-securitycenter-bom-2.105.0.pom
+98315d0434fc9aac80a89e3377560c0697dd745d0a7372426c13779f65bb364c  ./com.google.cloud/google-cloud-securitycenter-bom/2.59.0/5c32458d062cea40ae253cf1a79701ae0d3b402f/google-cloud-securitycenter-bom-2.59.0.pom
+65cb3116327cf85f616a113f28fa3831694593ab8796d3ab80cfbc701c944fe6  ./com.google.cloud/google-cloud-securitycenter-settings-bom/0.100.0/e29f50d1681ea61617fa6bfe47269b845fc416b2/google-cloud-securitycenter-settings-bom-0.100.0.pom
+a9bbfba89879b2324e6c5d7683ce373936a885a50825d849519c4bc6bd2ba8a7  ./com.google.cloud/google-cloud-securitycenter-settings-bom/0.54.0/921e882d7e5dad3242fd3431309a3a69dd5fb5fa/google-cloud-securitycenter-settings-bom-0.54.0.pom
+ebac3bae16ce90bf27ba54edec000b39732c9c5b8e39d275085bfc364525fbe4  ./com.google.cloud/google-cloud-securitycentermanagement-bom/0.19.0/880b11f14ccb0f2d8c6862e5f7a01e4d09d9b174/google-cloud-securitycentermanagement-bom-0.19.0.pom
+5d84bd66300b0bcedf86df11a832e1ea167b6ab1e46698a7bb427fc4d5db03e7  ./com.google.cloud/google-cloud-securitycentermanagement-bom/0.65.0/b07c9b6c22e393b437dc756bfe1756b1334753a0/google-cloud-securitycentermanagement-bom-0.65.0.pom
+3d81f5f72efc36e438c6e47ed4d09dccb88c1e0d3aaf2b8cb3256a6e13bda204  ./com.google.cloud/google-cloud-securityposture-bom/0.16.0/bf69fccecd7d1c7e3863cc5fb544d98ddb6d45a2/google-cloud-securityposture-bom-0.16.0.pom
+82605d577990db1062c5d517a9dd1a7a61fbf75a4d28bf65a854d7845c1339d2  ./com.google.cloud/google-cloud-securityposture-bom/0.62.0/a32f653f1988383b619994eabaff77a1002a8f86/google-cloud-securityposture-bom-0.62.0.pom
+d77a9bd8255f7a0f15936cd077efc2af31ce2c810451c387d72220ceae73f622  ./com.google.cloud/google-cloud-service-control-bom/1.51.0/9b043fc7c93d8a3a8b009ffbf74266ab51654fe3/google-cloud-service-control-bom-1.51.0.pom
+c23f7c1622af0c2f44b18a1de8d71e317338cc2dea4983bf1df298e73c5d33a2  ./com.google.cloud/google-cloud-service-control-bom/1.97.0/25ab1e6ed090f0c8a648a197e42ae9d89fd8d61/google-cloud-service-control-bom-1.97.0.pom
+7b2119067652f10e28b56d8b15975f64c98e9831d471bdc9d05447b9892c2b98  ./com.google.cloud/google-cloud-service-management-bom/3.49.0/f0ba542a15976c1a90e41042451d4e0a1c6b2c0/google-cloud-service-management-bom-3.49.0.pom
+4d45eb2b2b015414e805636998d80eb6d8006d3821076c2d06c3a5f9526115ff  ./com.google.cloud/google-cloud-service-management-bom/3.95.0/ad7c0cafd9c2561c5e02615fe009c60c82ae6af2/google-cloud-service-management-bom-3.95.0.pom
+6834b6f1c2d3971856ea7834ce8488354ed4ccc81e240277aaa6f47bc4d14822  ./com.google.cloud/google-cloud-service-usage-bom/2.51.0/3a9ca03065065e4851a3a7f4a3d6f1bcc2faf3f7/google-cloud-service-usage-bom-2.51.0.pom
+c25bd139132afda8aafb2213fa0238205693aa3a428c7097a50d4746f652c98c  ./com.google.cloud/google-cloud-service-usage-bom/2.97.0/c2e3c45177363ed43f615cfe28f4fc7a04af02f9/google-cloud-service-usage-bom-2.97.0.pom
+8720f41e736bc1c4d6c40008792953d766dd55d8a2b875a2a412431223b3e61e  ./com.google.cloud/google-cloud-servicedirectory-bom/2.52.0/a0cb6929d97a0dc7fdc5ea79c91f97179e236be4/google-cloud-servicedirectory-bom-2.52.0.pom
+502d0963e3f20fc926a35bbb6c9c7c3c960b9a58720377c69b8b8466de829d8b  ./com.google.cloud/google-cloud-servicedirectory-bom/2.98.0/70ee77b1ead98d4c5e46d8e667079604eb751fb8/google-cloud-servicedirectory-bom-2.98.0.pom
+5027a7505a0cad7e27b92b567aa42f8462fc3d5b745a8978908c2752b72ad75d  ./com.google.cloud/google-cloud-servicehealth-bom/0.18.0/98c28ef482240f797f5f24d8641deeb9256b4e7b/google-cloud-servicehealth-bom-0.18.0.pom
+a1f60f37523ee7ab3c16d38d684cb5bfe1cfc611d2b19337469ea7e791a9ff68  ./com.google.cloud/google-cloud-servicehealth-bom/0.64.0/d37cf0581fc3a406992ceb5bbbf4005138e5b473/google-cloud-servicehealth-bom-0.64.0.pom
+306d2d132377c4bb89d919860f9d748a121c2195af9d286c4b51c51aae779177  ./com.google.cloud/google-cloud-shared-config/1.11.2/feb6eff6b7ccac2236649ddc95055124cee64d61/google-cloud-shared-config-1.11.2.pom
+1bafae72e2be7950d5956b39385cb967b23ae1e9d6f52f28a46a5fa44b2f83b0  ./com.google.cloud/google-cloud-shared-config/1.17.0/f5358042a53a3419ee4c3165bbe3a308000e2607/google-cloud-shared-config-1.17.0.pom
+04cc9dbb1076a77cb6d2c63ca7aec9cd930003eb6eea008bb19c56be64495cd4  ./com.google.cloud/google-cloud-shared-config/1.21.0/76a845a76503b8c1d667e1be01c62c6ac8afd710/google-cloud-shared-config-1.21.0.pom
+c5047dfdbc744b0da7f9f99d0483a62f3de4dcf1204f368c59f9091a8baec898  ./com.google.cloud/google-cloud-shared-dependencies/3.67.0/c5368cbd5b03769a0481c3e84fc545e42bb1ae3d/google-cloud-shared-dependencies-3.67.0.pom
+13b929b89719131ccbd063c885752f291cd7bff243628d00188a747eacc7e54f  ./com.google.cloud/google-cloud-shell-bom/2.50.0/86f1fbc18297580e83dd7bb71a9ac6370cd710c0/google-cloud-shell-bom-2.50.0.pom
+b7551640a2ff11ec78384b7ce6915d5e03b9ab1f3b8ad9f8d7eac1da21683c51  ./com.google.cloud/google-cloud-shell-bom/2.96.0/9da04cd4b22c1f3f24a8d2af03197c602c5adc28/google-cloud-shell-bom-2.96.0.pom
+5118518c46827643a444ba73ff32a6d9bf337880601d484215150424115c97e3  ./com.google.cloud/google-cloud-spanner-bom/6.122.0/bdde53be7e852ebdf5c6c1fbf479cc04da1f7130/google-cloud-spanner-bom-6.122.0.pom
+85a64558e0344c7f194ecee3d71d4767aba71d6f42748e9e663963c45d7ff925  ./com.google.cloud/google-cloud-spanner-bom/6.77.0/5c5aa1fc51802e25f2d88db505cc42991583a1dd/google-cloud-spanner-bom-6.77.0.pom
+32eb87fc0492281545f8ba8cdbe0577e0196660db3c661bd33fea124eb4c5551  ./com.google.cloud/google-cloud-spanneradapter-bom/0.33.0/f12b1c2b8be223b17b78e01314c41ee147b12955/google-cloud-spanneradapter-bom-0.33.0.pom
+43ae4171b1952a6ea83f4632abcaeeba139d076e7297bbe20eb7523003c3eb99  ./com.google.cloud/google-cloud-speech-bom/4.46.0/9d13d036799baf061d952182a0654349faaa5a22/google-cloud-speech-bom-4.46.0.pom
+ad5176c052928406de1dff3a687540102d8ce1affea5307a227d8b892c3148b6  ./com.google.cloud/google-cloud-speech-bom/4.92.0/d734d94dcad58f4b7b911fd853b531566e84f0e4/google-cloud-speech-bom-4.92.0.pom
+c5a0e5fb5cdd1f4978069d48adbccaa4f5afb95dce0108012b80570d9f285089  ./com.google.cloud/google-cloud-sql-bom/0.3.0/483b97c2db0c92e9551ddaa337b4b2ada728b9eb/google-cloud-sql-bom-0.3.0.pom
+8f1a481a1d296b3bed3e00566703dca652e2d42689d2671288c5686289cf532f  ./com.google.cloud/google-cloud-storage-bom/2.43.1/98ef38806ac1976979e7adf02f8adf441c078ecc/google-cloud-storage-bom-2.43.1.pom
+85e8b3a2b639f755aaeaf75f4c229ec70b5ca403483fc885e33357c1ea7ae4ba  ./com.google.cloud/google-cloud-storage-bom/2.73.0/aa8307423dc17971a20ddfe79ba56d745fbc98e9/google-cloud-storage-bom-2.73.0.pom
+ce459d614eca8798d2a940a2e318a55d499143a81f8eb50ffa7256ac9566ec9b  ./com.google.cloud/google-cloud-storage-transfer-bom/1.51.0/13c01771f95fb856f952cac687b065dc5fe319e9/google-cloud-storage-transfer-bom-1.51.0.pom
+15b7d994773ee5298549c464c76405e30b6f9819d9f2ad89ec3604235abb8120  ./com.google.cloud/google-cloud-storage-transfer-bom/1.97.0/25fee0a0007a4a742059c81a36ea95690b80b2b7/google-cloud-storage-transfer-bom-1.97.0.pom
+bf5715c7afb9d4d28214ed04b35ef1d1682133dee4d612165163c0e2cfae57fd  ./com.google.cloud/google-cloud-storage/2.73.0/3d7493370c3cd43143fd3e94d7fd1c31e2937699/google-cloud-storage-2.73.0.jar
+88266c4e30c057fcff618cf8b598f89f066d68b193374dd2dabb2ea45fa1e587  ./com.google.cloud/google-cloud-storage/2.73.0/f8be18191bbf221934c7a692c8d6fdada1304f00/google-cloud-storage-2.73.0.pom
+191080d41a5097bb9b89c4ddbc6e58344db9cd23698038b7c4b63ca54a0aaa54  ./com.google.cloud/google-cloud-storagebatchoperations-bom/0.37.0/f14edd945ab85d3d4b2d0e69c93a9d88ede713e2/google-cloud-storagebatchoperations-bom-0.37.0.pom
+842bc250942973f6c6fa65dcc271b105737512dfc40e9e57eb7a3756988c4183  ./com.google.cloud/google-cloud-storageinsights-bom/0.36.0/e1084a26feefc6a88de09d6f2ae8cbd3411ad204/google-cloud-storageinsights-bom-0.36.0.pom
+48df303b366a353d6d3a4cc734f81056adc8b5d88c630f588a318aca6d90737e  ./com.google.cloud/google-cloud-storageinsights-bom/0.82.0/b19337f9809f7591a6c7a4e8e298da302e1d04ee/google-cloud-storageinsights-bom-0.82.0.pom
+45154a56814596de57b3d4643bd96d4ef865375147c1cd463307152d51bba249  ./com.google.cloud/google-cloud-talent-bom/2.52.0/c453ae68655305ef6b01452a0b202392637cc579/google-cloud-talent-bom-2.52.0.pom
+1ea1c634032d3129af646731359bf935a455d6746f32685af149f9d39df763ff  ./com.google.cloud/google-cloud-talent-bom/2.98.0/a28bf04d5b0a0b5bba06e63acd4428336b2e5e78/google-cloud-talent-bom-2.98.0.pom
+b4cbc69eab56b29db838533fd228a6bdff0a4ceccb210d24cc3ce63a30f2e9e8  ./com.google.cloud/google-cloud-tasks-bom/2.51.0/5aee9d28838caefd07a4e63140787b00e4a96249/google-cloud-tasks-bom-2.51.0.pom
+63b9cec24fce1d1ec7ac30a5577cb2861c2bdb5dfd22ae7947a15173c5444266  ./com.google.cloud/google-cloud-tasks-bom/2.97.0/96606db930c138a2c157b22a4571d4b287b6378a/google-cloud-tasks-bom-2.97.0.pom
+88da0f9915871a9dae494543ccdeda991ebb0f282543802d0864351a1e871e65  ./com.google.cloud/google-cloud-telcoautomation-bom/0.21.0/2e95128aad09ef56410a66008f0e3c747cdad7aa/google-cloud-telcoautomation-bom-0.21.0.pom
+fdaa41958be77d86b4bd9df7337268d130c31a555c7822cea14d8ace73609eb2  ./com.google.cloud/google-cloud-telcoautomation-bom/0.67.0/1d6ef885dc52c6e9a2eb8b9b1b0c5d67a973da71/google-cloud-telcoautomation-bom-0.67.0.pom
+28139ddfe057d32e9da660245a6201dc73fc4a7fc4be8561f4f1eff6add29cde  ./com.google.cloud/google-cloud-texttospeech-bom/2.52.0/6c1d1d7d7aa2494d35c416ef8b9363faa273a048/google-cloud-texttospeech-bom-2.52.0.pom
+e986f83dbb1c49490476a9c5546b399da1cb90d5d65b62284610bb0fd7c3d778  ./com.google.cloud/google-cloud-texttospeech-bom/2.98.0/c7a4b84a8accf6dfd94b5a2161168e8eb05ad749/google-cloud-texttospeech-bom-2.98.0.pom
+3d002e4340a9912cfa6f425d8e3606ccbb9126f706444f4d6f10674c64dbba10  ./com.google.cloud/google-cloud-tpu-bom/2.52.0/60c8e84cf13d3171d778b417707a34a0caf1edcc/google-cloud-tpu-bom-2.52.0.pom
+d34f189a03bb7ccbb2fc6d39b0766eb632c3c80dd5192d6f0edd68d6c93e09a8  ./com.google.cloud/google-cloud-tpu-bom/2.98.0/38749563ccdba3b87fb7adadb9651f7c226e06bd/google-cloud-tpu-bom-2.98.0.pom
+03dd00816d7156da3c755e56bb8e5acb9e043eaaff4922dea1169b88016336d8  ./com.google.cloud/google-cloud-trace-bom/2.51.0/f4de7b8fd04234e99288e08495bba44a554d5b13/google-cloud-trace-bom-2.51.0.pom
+de856182ca151cb673744b3ae6528418144cc2f1dea10aaca132a37e1db4fcdb  ./com.google.cloud/google-cloud-trace-bom/2.97.0/a76c81b4c2cbf2f643719f2bf5cf2c79f8906619/google-cloud-trace-bom-2.97.0.pom
+fbe03d6804a4f1a81148bc4cc287783ce12557a18b7e3d9a5f5866fdce4d553a  ./com.google.cloud/google-cloud-translate-bom/2.51.0/6e3fe887e0a11ed1771f7768e5ba62c2f0dd087b/google-cloud-translate-bom-2.51.0.pom
+8fd1e85649f00c60735e3b8b2885573177e3099c4fb97c5419361ab8c447a38f  ./com.google.cloud/google-cloud-translate-bom/2.97.0/7745fcd0bb1e0444a8c93df4d23c3f60c75fe200/google-cloud-translate-bom-2.97.0.pom
+1a9e188397b7660416a46f74eb76b28083bb2d72dfa878332856a3a095c1a82a  ./com.google.cloud/google-cloud-valkey-bom/0.43.0/1ab472fcac29e01ef697bd3dc4210c8def4b9715/google-cloud-valkey-bom-0.43.0.pom
+901ca74d03286d4db7a6c404b1629b6a32de207136c54d7da6578116aec709e4  ./com.google.cloud/google-cloud-vectorsearch-bom/0.19.0/ab7c5cba76f7339f97ab351ffdf27bcbb4eda1df/google-cloud-vectorsearch-bom-0.19.0.pom
+6780f92cd3e6c0b974ca6a40aa6bbc11a9021a7eabb5f2a8b0505a0da4435411  ./com.google.cloud/google-cloud-vertexai-bom/1.11.0/de34887aea5e8746da608e11a05eb31fea899f8d/google-cloud-vertexai-bom-1.11.0.pom
+1af4b958506f357ef503d3dd0c54847c6df9eeb87be6ef9547016d364c6d7762  ./com.google.cloud/google-cloud-vertexai-bom/1.48.0/cb57ace90c30f9e7911a05feeb9c970288418394/google-cloud-vertexai-bom-1.48.0.pom
+a53ca67be52cc349cc5099fd2c8455728911056c4dfa759119462e6ec724fb78  ./com.google.cloud/google-cloud-video-intelligence-bom/2.50.0/a09391dfb839c1b74450513a602959473377c4e/google-cloud-video-intelligence-bom-2.50.0.pom
+e880201d703ce209ebb634c23426c2105f914dbcb61b3be38f2ceda3eb3d0e25  ./com.google.cloud/google-cloud-video-intelligence-bom/2.96.0/d54c7e0b0025ca813fdce6b6dbc063e7830ea153/google-cloud-video-intelligence-bom-2.96.0.pom
+7f1d6a65517a79661583390e0dc3e377a83f118e13b52958d81a4c7093cc8790  ./com.google.cloud/google-cloud-video-stitcher-bom/0.51.0/274dff64a2b9b35e243b220d3710a61ec023de15/google-cloud-video-stitcher-bom-0.51.0.pom
+9ccc1ea3f3a31fa7a58bc5fb0cd340e363763033ee9499c3c19686f715bae79f  ./com.google.cloud/google-cloud-video-stitcher-bom/0.97.0/602edaba30a3b655a13c8c73d2d163485fbfb043/google-cloud-video-stitcher-bom-0.97.0.pom
+ea28d2416613d90d9b7b7bea5fcc2605a7406c40e8a9b4e21ab2ab2fde123d90  ./com.google.cloud/google-cloud-video-transcoder-bom/1.50.0/fc01e89007b96154ed9c1e64f47ff3e498daddd4/google-cloud-video-transcoder-bom-1.50.0.pom
+9c41a7602e74e6bf6704050e37194736a5fb06097aa627f1f3d9e3c2524eee79  ./com.google.cloud/google-cloud-video-transcoder-bom/1.96.0/a779adab10feaa612044f44aa912a4e80b5e9139/google-cloud-video-transcoder-bom-1.96.0.pom
+b1b14c925415387ac5a384a55a9bc7dd08875ef2317a46cb02bafdff7a42d867  ./com.google.cloud/google-cloud-vision-bom/3.49.0/c86840e146e2a57619b7943af49bf8cc2eae6ad3/google-cloud-vision-bom-3.49.0.pom
+89a855fb932bac443fa1b765a6d326a32cb5cfcff65272037fbaa32eade4b3e7  ./com.google.cloud/google-cloud-vision-bom/3.95.0/7156ca6b2b8f665a23175933cbcab42649157472/google-cloud-vision-bom-3.95.0.pom
+b06e3a4aca284be2db2aaf5217d792d6144a72da8f3d10c68612deb8d3c6068c  ./com.google.cloud/google-cloud-visionai-bom/0.54.0/473c017d8aa31e18e415d5dede42f907bf159d28/google-cloud-visionai-bom-0.54.0.pom
+5ebc38eb94b9220caebe3c3e973fb74c421745e3e685f81283107401d8778ff1  ./com.google.cloud/google-cloud-visionai-bom/0.8.0/6a0eb1d1294a2e2b388bcbf6ef246810a118b1c3/google-cloud-visionai-bom-0.8.0.pom
+5ee2ed8b7fe5933f100d241bd6f6dfcf350b71a37dbbc3971cde337c7906bf19  ./com.google.cloud/google-cloud-vmmigration-bom/1.51.0/a589c496dcc1a19bf8c6bd1f08cc842350063cd3/google-cloud-vmmigration-bom-1.51.0.pom
+22bcdb84ee92569ac6aa7b38275f0b78689bd4e4b0ae07a45a291fe960adfc76  ./com.google.cloud/google-cloud-vmmigration-bom/1.97.0/31ec470b7376c80404a7539c1e25154309b34840/google-cloud-vmmigration-bom-1.97.0.pom
+688d80541d2c8ea72b56f96fec1e74e18f431f4f95a1082d472b8785953b6511  ./com.google.cloud/google-cloud-vmwareengine-bom/0.45.0/f0070e917069a591e5da17fc767e5978f67d3676/google-cloud-vmwareengine-bom-0.45.0.pom
+51b58c79a4863f678270214e19d935d9cebf9d3d160d4ad487ecd2e0c17316e7  ./com.google.cloud/google-cloud-vmwareengine-bom/0.91.0/8c41c5acb8f12782ca5fff93e323da33b2950e75/google-cloud-vmwareengine-bom-0.91.0.pom
+ac10d3887855ae6221d55724e6e9d199171de7479dcd335542f8f769fda13694  ./com.google.cloud/google-cloud-vpcaccess-bom/2.52.0/b2cd35b23105e40723f55944c712140c0007cac5/google-cloud-vpcaccess-bom-2.52.0.pom
+42ab3c0edefc57e3ce9f9e2e8b103d46da819a841083398261959eda318fb1f7  ./com.google.cloud/google-cloud-vpcaccess-bom/2.98.0/250c099f09da7649d21a4893151efb1d01066498/google-cloud-vpcaccess-bom-2.98.0.pom
+35ca0dc6a4e860b1888e025c77859d8308238100ce94d0a6af2a0c12b8aae1bb  ./com.google.cloud/google-cloud-webrisk-bom/2.50.0/4d8089655f1fe44ae2cc028c7ad0fe61ba99195/google-cloud-webrisk-bom-2.50.0.pom
+d6ed5abbfde817afa72492a14fc8dc0cdd548c163617f3dc788742bcbd6511ce  ./com.google.cloud/google-cloud-webrisk-bom/2.96.0/d572e4b958c620b9b5b8322631d3172ae9eff6e8/google-cloud-webrisk-bom-2.96.0.pom
+23864783de983c7dbfaabbd8a35d9d32763a66016cc423c2a3329d310371cd97  ./com.google.cloud/google-cloud-websecurityscanner-bom/2.51.0/e90dfd237a91604ed6be0d4d6497098ec731a703/google-cloud-websecurityscanner-bom-2.51.0.pom
+c66f2b1aebae2b2e1d30ed0e333e2763a5ec5a45c750ddb4a25bda91ad46d436  ./com.google.cloud/google-cloud-websecurityscanner-bom/2.97.0/38dc640190c7ab1c94f03f478cae7bbe74a3597c/google-cloud-websecurityscanner-bom-2.97.0.pom
+a5a98042c5e74041c51e2416e288c597d8f74e7b417f0813cd220c07fe653f9c  ./com.google.cloud/google-cloud-workflow-executions-bom/2.51.0/894c5b478c90290f074e39fbd485020009836954/google-cloud-workflow-executions-bom-2.51.0.pom
+5fa76968e46cd2bc4609d70d2ab4e21084b6760465ab5801c60ea0a7ce55056d  ./com.google.cloud/google-cloud-workflow-executions-bom/2.97.0/cb5157b4f4806c87ef2cc355f5abe1e726238220/google-cloud-workflow-executions-bom-2.97.0.pom
+9bfe3dc93ae7424eda1045d4ff056c11e9c6d7ec90ec8650251dbb6900b093d4  ./com.google.cloud/google-cloud-workflows-bom/2.51.0/6c7d095b96268ef8691ba70e0aded5e210fc1aea/google-cloud-workflows-bom-2.51.0.pom
+e6859d81dc6f85544f5ced9389440c1a69062589e42ece241f2e7c0c8356e421  ./com.google.cloud/google-cloud-workflows-bom/2.97.0/85e249c5e2350d54d7012ff695a0fb90dfbcaa7a/google-cloud-workflows-bom-2.97.0.pom
+1ced466882b5a2c009bfa533acd67bdf01415dd05a30224500f1ecc35c387b6e  ./com.google.cloud/google-cloud-workloadidentity-bom/0.2.0/a00fbaeb327fa6a3c4358a53082cab23b397f25c/google-cloud-workloadidentity-bom-0.2.0.pom
+c51c08e9a8a460387bc06990f5cbea252e66e845417e6a1bbe6d45535a465694  ./com.google.cloud/google-cloud-workloadmanager-bom/0.13.0/750d3fdf5b75878bd9a6b56847d2e90d84769390/google-cloud-workloadmanager-bom-0.13.0.pom
+3fadfa3b8598064670ea72bc466ce8a4e37195830e029878b758838fcc41af01  ./com.google.cloud/google-cloud-workspaceevents-bom/0.15.0/e252e288c711382e6b04fe08ae98c3f5b24fc3a9/google-cloud-workspaceevents-bom-0.15.0.pom
+4311ab2fbe6035f1ac33eb013056b34f22812d12d1082a827248c14530a53e55  ./com.google.cloud/google-cloud-workspaceevents-bom/0.61.0/37fc6c4c73289a6bb83590ccf8ced434f02ae3b4/google-cloud-workspaceevents-bom-0.61.0.pom
+340e486b7d90a4caeb37ee8590c1a7b16de5bd4c59de7608732e0799ad50904f  ./com.google.cloud/google-cloud-workstations-bom/0.39.0/ed0991d957ccf7b735a6e12e28eaaf7095158962/google-cloud-workstations-bom-0.39.0.pom
+2acaf8d6e4c3d9e236526255e9448e77da9e602de2b21346c26530050bb42f22  ./com.google.cloud/google-cloud-workstations-bom/0.85.0/3bc0cdce0858a8232c55804967d1c2b376741ebf/google-cloud-workstations-bom-0.85.0.pom
+cc777294daec0cf0c0efcb8b19ed486bf96278a0e38697e68b30c266c8423c52  ./com.google.cloud/google-iam-admin-bom/0.2.0/978f9c709a4e5abc3e1d74466bae10d15c54d5d8/google-iam-admin-bom-0.2.0.pom
+44023d7f3f81df7e302f282f0a3dc37fb403696e88769e067bff74f5539a06f7  ./com.google.cloud/google-iam-admin-bom/3.92.0/ca1a9a7d606a26290bb626dba9aa169b5db3d692/google-iam-admin-bom-3.92.0.pom
+e376782b00f72af4b5c17f86c8dd64d26d3e6320659e4030f4cb68bfa1610990  ./com.google.cloud/google-iam-policy-bom/1.49.0/731230a31cca79436e4804a31cc3f4d6d462e9f1/google-iam-policy-bom-1.49.0.pom
+1cb5782e18c493ed03312b44386c70ffd8acf9db87811be45418818923b9a632  ./com.google.cloud/google-iam-policy-bom/1.94.0/37c7882e228e9e904574a953804d8581ab3782e6/google-iam-policy-bom-1.94.0.pom
+e0c6805f54d327b664f77348a270e942cde7362d6e40ff33bff1677109aae609  ./com.google.cloud/google-identity-accesscontextmanager-bom/1.52.0/728f785a210d26b1655ce98584a051d07ecb1a4e/google-identity-accesscontextmanager-bom-1.52.0.pom
+47c390fa4bebbe85fcf9fe6b9a93b3344201d3e517e3aba16435844688d18d05  ./com.google.cloud/google-identity-accesscontextmanager-bom/1.98.0/5de71b0dd74bdb6be8421d5109782a5938165a92/google-identity-accesscontextmanager-bom-1.98.0.pom
+90f939b880d2f285ba205017dce59eb2357b3015a48b4230cc6eb8275ce0ae41  ./com.google.cloud/libraries-bom/26.48.0/24e185e96f2a58bec87effb48f8ee9820a930168/libraries-bom-26.48.0.pom
+0824b5aa6307d366f1faad9e16291f2994fd177035787e37a1df72fbf3cdcd41  ./com.google.cloud/libraries-bom/26.88.1/801bec291e16ba9161a273c02af2d196136dbf60/libraries-bom-26.88.1.pom
+f31e92c796fb1b8921ad5ba46440034d0231ca77dfe1e78578ddc68bdc8cf072  ./com.google.cloud/native-image-shared-config/1.11.2/940e5745f5997949949614c1599f76daea9e24f7/native-image-shared-config-1.11.2.pom
+68873d083d1267941fa962f63d67394b35e9d40cafff414f2e62b437b4b7628f  ./com.google.cloud/native-image-shared-config/1.12.0/9fd65251f70fb352ac06c3e58f9fda7e664b9852/native-image-shared-config-1.12.0.pom
+a08fbd84730027fc754ae28d027386fae8728064dd4a1b6428f9e821fe1129fb  ./com.google.cloud/native-image-shared-config/1.17.0/38928ec32ca50498c8701926bf54c6be98dd25b8/native-image-shared-config-1.17.0.pom
+da3f6399ffd7d5569cd1c2f179a745c83b1fa9f3d447dc2818975b9f237c331d  ./com.google.cloud/native-image-shared-config/1.21.0/aa33469b1011970bc876703ca35040052ac5f3bf/native-image-shared-config-1.21.0.pom
+f014d78f9ea67ba2c2346a7357639dd14aae2609c36010ac6bcd5c1dba3e02f8  ./com.google.cloud/proto-google-cloud-firestore-bundle-v1/3.47.0/7fda889a41cbd1e96592eaf9fbe6d9f58b9fce16/proto-google-cloud-firestore-bundle-v1-3.47.0.jar
+c3b25429340cbb3abeea608fee8431765b3867348a03aa1dc073e308bfb869c8  ./com.google.cloud/proto-google-cloud-firestore-bundle-v1/3.47.0/cc32235c52c7dda7bd10e0cc7d3f01049cf5ea12/proto-google-cloud-firestore-bundle-v1-3.47.0.pom
+495fad33e77a1767e258110fffedad5eccc2ac29134e5faeac070796b4b4eabf  ./com.google.cloud/sdk-platform-java-config/3.36.1/7d0dd7e9dbd04f53f4f96ada72156d10210095d9/sdk-platform-java-config-3.36.1.pom
+ac58d42dad21271e2a8bde822e156a4a2204150227e7a0e11163837b4f67e47e  ./com.google.cloud/sdk-platform-java-config/3.58.0/6a4627d612d5408ada3a3fa6e3f7de3f0715e71b/sdk-platform-java-config-3.58.0.pom
+9d4fa6a0accb89bb4d5f5d36c6802d6b1bdfdba129204437c5839f719f3e838c  ./com.google.cloud/sdk-platform-java-config/3.63.0/6c3e86d4f3e675862958be22fadce6da8e02faf9/sdk-platform-java-config-3.63.0.pom
+e76d749fbd8b8d159a0f7aa64fc967151c9236516e5d59e4d88a0feadd198589  ./com.google.cloud/sdk-platform-java-config/3.67.0/af66aa8d7eba3c7259a187619c472466a30532c5/sdk-platform-java-config-3.67.0.pom
+db37e195003528be3b2653d2ab17c76d55a8838d25cc65b08c3b17b8119d8215  ./com.google.cloud/third-party-dependencies/3.67.0/f52cc60d412cf5faafa09aa88ced4c98dde62811/third-party-dependencies-3.67.0.pom
+766ad2a0783f2687962c8ad74ceecc38a28b9f72a2d085ee438b7813e928d0c7  ./com.google.code.findbugs/jsr305/3.0.2/25ea2e8b0c338a877313bd4672d3fe056ea78f0d/jsr305-3.0.2.jar
+19889dbdf1b254b2601a5ee645b8147a974644882297684c798afe5d63d78dfe  ./com.google.code.findbugs/jsr305/3.0.2/8d93cdf4d84d7e1de736df607945c6df0730a10f/jsr305-3.0.2.pom
+82b0f6694c5758ab8bb07e05630208d50f589d4b5e04fd0a046d59cdf7ba3d1d  ./com.google.code.gson/gson-parent/2.14.0/68e3b333bb1f2594e68d6daa05ed730118c3e394/gson-parent-2.14.0.pom
+1fa0122c0e3733192642861c36be4c6f799a795327a23bdd2922691b6e9ba480  ./com.google.code.gson/gson/2.14.0/b64d82caaaff2b6738542937315c4fbded69e4e5/gson-2.14.0.pom
+2cbd119bf1961c28788310963dc80ba65f58cdeec1dd139c8bdb1240faa2c36f  ./com.google.code.gson/gson/2.14.0/efc0e34ede4e3204eaefb84a00e55e8c86634382/gson-2.14.0.jar
+ca6529bd6d79090f0ab6f5da452eb4fbb29377b48e6a806e7612396dcb2998e0  ./com.google.dagger/dagger/2.42/6652ec8b63dca31148378f5341481f51471676c9/dagger-2.42.pom
+7ad8147fdb5dfb481b7cde8c70da73afbaa21430ce757fcd96709fcfb6a4d56b  ./com.google.dagger/dagger/2.42/e0c9267991f4c4e167fc612947a948ffd27f3017/dagger-2.42.jar
+189e09ad0489c325e90daaa9d5c8f406330602fa366609bca07cbcdad03ab9da  ./com.google.errorprone/error_prone_annotations/2.48.0/6494b9fb7b673abc421d271e6db4ce5d063e2576/error_prone_annotations-2.48.0.pom
+4667724877f1d37a689202da191e23efa7657c62eef93ccdac406eccfe5cdd0a  ./com.google.errorprone/error_prone_annotations/2.50.0/74ba43e49ab1184d41634af2ef0047e82c4064b0/error_prone_annotations-2.50.0.jar
+71a0680d277324bab46bec4b00f6f111c1b794a931d0d8cda79bcb9246982f92  ./com.google.errorprone/error_prone_annotations/2.50.0/99e2454fb122cc003933b3db9779b347517caa90/error_prone_annotations-2.50.0.pom
+b33fa8a45c9f1794a5008c0b2d83a84eb28b5d0117a6d156f003f9f09be7410f  ./com.google.errorprone/error_prone_parent/2.48.0/604dd46e4822373154eb73af1a7b5f322322d4f/error_prone_parent-2.48.0.pom
+abf45a019db125b50ff55134ec2af94ae3519761038adf0a60b9bd7b4b8b6254  ./com.google.errorprone/error_prone_parent/2.50.0/cda4405b7a45510d6b373442b0855a87a5a05175/error_prone_parent-2.50.0.pom
+5b982788825c0f8165e0e7d5ba00947416a6f28407dbbd9bd05d529cfc33322b  ./com.google.firebase/firebase-admin/9.11.0/c530bd656fc1b002b557e7ef4375a3959ece4a8a/firebase-admin-9.11.0.jar
+8a504725229f28eac653941f1d2ac25a60badc6c39b5258cd93a30d35cbea066  ./com.google.firebase/firebase-admin/9.11.0/d07a121f499a5bf7a6696b3d2170a87f95319fa2/firebase-admin-9.11.0.pom
+8460c950127ca3598766161e38b4ff8d63b4d69fb8310a16e00b351350010c11  ./com.google.gradle/osdetector-gradle-plugin/1.7.3/6cc8296fbe51550ce66640da56f2eede027bba96/osdetector-gradle-plugin-1.7.3.pom
+6b4692f913a21b1fb603169ee78ba8f3e4ab2af9d762af9ca88b79126c1c0ad1  ./com.google.gradle/osdetector-gradle-plugin/1.7.3/a0b3fd1a2f168402909f950a8d42aefb3392f602/osdetector-gradle-plugin-1.7.3.jar
+c54beff37f6d42d43e14722d54a522c9ad51ef97fc5b79277e62a3ebf882f3bb  ./com.google.guava/failureaccess/1.0.3/12732d7aa78945d26029ab0dd54d5f824b6fe740/failureaccess-1.0.3.pom
+cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb  ./com.google.guava/failureaccess/1.0.3/aeaffd00d57023a2c947393ed251f0354f0985fc/failureaccess-1.0.3.jar
+95a58001e919fc2200f4ca6bcd63443167c2a1dcde70082eb9742f639381a281  ./com.google.guava/guava-bom/33.3.0-jre/a22651bccb11ef3b00937a2daba3fcfd9524d607/guava-bom-33.3.0-jre.pom
+fcf27543dea4c4757d3b7648b2fd17d9fea536fd8655a8ebf1201df50940d73c  ./com.google.guava/guava-bom/33.6.0-jre/3c163c5af625a917ae8546fde124fe293f04f1e5/guava-bom-33.6.0-jre.pom
+f8698ab46ca996ce889c1afc8ca4f25eb8ac6b034dc898d4583742360016cc04  ./com.google.guava/guava-parent/26.0-android/a2c0df489614352b7e8e503e274bd1dee5c42a64/guava-parent-26.0-android.pom
+b3b6b6aa7099c11817acee85b322fd91f7ee32aea69fe083ee36c8735ec06788  ./com.google.guava/guava-parent/31.0.1-jre/eb78b5264bd92cca5655396c44420eef3ad3ec0f/guava-parent-31.0.1-jre.pom
+7220ede61026596fbc720ee4b93246fa2d14f328058532b59ef053de397c7d83  ./com.google.guava/guava-parent/33.4.0-android/b58bc4ee7ad508a20cc41c776e8eef8fa78dfa5d/guava-parent-33.4.0-android.pom
+374bd31f61b1cf612bee9ab2e4d70bbdf77dd85a49b431f809d4fbdc901f2dd4  ./com.google.guava/guava-parent/33.6.0-jre/469150942403df9bf176fa537722b22bdff80530/guava-parent-33.6.0-jre.pom
+4015e615a5674755c88d8112d8bbd763e8afde561be76c6790699edb5d5608f5  ./com.google.guava/guava-parent/33.7.1-jre/d607c14548fe157b9cb83c69d13ed65ebeb59b8e/guava-parent-33.7.1-jre.pom
+2be566920c21c60c5ccaf2827867caff766646e2113b7fcc3ee9c24a40b2f396  ./com.google.guava/guava/31.0.1-jre/d0ec1628dcc04e4835721416103672384ea3136f/guava-31.0.1-jre.pom
+b45b78944280054311c53da9270809fb40dcabc408ce66ce55730099b4f57d32  ./com.google.guava/guava/33.6.0-jre/724de73fc994fb5091e2956167fdfad912bd2d30/guava-33.6.0-jre.pom
+2baf73ce839ae48e4b9e0083e256b0e58fc3bf8fc78fc3fbe797bbc89011216e  ./com.google.guava/guava/33.6.0-jre/953b6154dd574882f7a674c32b8b118024bd3232/guava-33.6.0-jre.module
+dc573e1fca4fd5454f4a5fd3d7da2df03002876a4175bafc14a95980dd7713b3  ./com.google.guava/guava/33.6.0-jre/c376b13067cc99a5774403530953f7b05a91e218/guava-33.6.0-jre.jar
+c012eccbfb1e12a0c06ed23175cccd19c8a0dcb43f1a1694771583a906d95e56  ./com.google.guava/guava/33.7.1-jre/632d4d26fe00443fcbdc08ef857bc11082b17e71/guava-33.7.1-jre.module
+b5b380db232d8d956457f124a5ff8ed34958e074dcd20651404b522986aefedc  ./com.google.guava/guava/33.7.1-jre/6e5a0bf7d481f4ca4b92d63e104ea322389f1c3c/guava-33.7.1-jre.pom
+796d8e28ac64e83a47c4c5935a8fecc4682650a04bbdead738ef0f5a3a0e6c46  ./com.google.guava/guava/33.7.1-jre/77e37866fb969b4ff6710faaefd3a86067730ada/guava-33.7.1-jre.jar
+18d4b1db26153d4e55079ce1f76bb1fe05cdb862ef9954a88cbcc4ff38b8679b  ./com.google.guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava/1b77ba79f9b2b7dfd4e15ea7bb0d568d5eb9cb8d/listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.pom
+b372a037d4230aa57fbeffdef30fd6123f9c0c2db85d0aced00c91b974f33f99  ./com.google.guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava/b421526c5f297295adef1c886e5246c39d4ac629/listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar
+d85e81afb8a03a89ef4628abc645cb81ffbecf60cb21b1f8735a1c7afb639a23  ./com.google.http-client/google-http-client-apache-v2/1.45.2/3660ef97f88158854847f9db5870c92604aaf633/google-http-client-apache-v2-1.45.2.pom
+6899cd621d157f8a64e9167cb1d51117f07e58223edc76fcfa08a916b1b2dc7f  ./com.google.http-client/google-http-client-apache-v2/2.2.0/428496b760c67ab68b4ac858efbc8db5527721a3/google-http-client-apache-v2-2.2.0.pom
+aa62efa466a08426bfdf1dfac22b76738075057aa09f44324a569585a92c1441  ./com.google.http-client/google-http-client-apache-v2/2.2.0/77a2632d2053aea40e639f38aa70bdafd49b81d5/google-http-client-apache-v2-2.2.0.jar
+620fe5bc633acf62446cbe483664fc3691695bafa706c35f1238a788fe201ac6  ./com.google.http-client/google-http-client-appengine/2.2.0/93e51f9afddd8b40fc6e25ca42caa1bc9c5d8f9f/google-http-client-appengine-2.2.0.jar
+a0f9bee139300cf8c4343f9142d76c2bc2bbe611069f18693bcab1f54b1e5b58  ./com.google.http-client/google-http-client-appengine/2.2.0/97bd1b03f65870105b9c900f42ba9e2c8435198d/google-http-client-appengine-2.2.0.pom
+2bd0ba17dcdab5c043b475d04775caa611d420dc56108b18e34d93d279b026b9  ./com.google.http-client/google-http-client-bom/1.43.3/9a17add6a76b5a09d9ad9f9b80f70abcdd9984b1/google-http-client-bom-1.43.3.pom
+d25e78ef34250d3f6e099da7721a53741205975a5d0ef33e265106694222cc19  ./com.google.http-client/google-http-client-bom/1.45.0/bb5b102631eca17011cec25db0475610ea8a4755/google-http-client-bom-1.45.0.pom
+f48025682d8ad32c247e7929785b601351f63bb19c86e3696fe04ee7c934b925  ./com.google.http-client/google-http-client-bom/1.45.2/e4592f37d2a4aeddc3c2034cda523485d1068195/google-http-client-bom-1.45.2.pom
+c22d6a9382391ab1c09c82ba13ab5f4611fb6cff36c6a595a50b06c538563f59  ./com.google.http-client/google-http-client-bom/2.2.0/f5d05c807bc3af7480cb9ee238586ec3335c6eb4/google-http-client-bom-2.2.0.pom
+3242dc7e91d355d118a355c5d586271bedfeb84c3f2f6fa2f3b9b42503a4dc59  ./com.google.http-client/google-http-client-gson/2.2.0/2e991335e2fed8f78fde7e52834dcbae4659d3d5/google-http-client-gson-2.2.0.jar
+129bb1d33c7b40766ee64565e402aae0bd3789afd45cefb03410b025ada3ffbc  ./com.google.http-client/google-http-client-gson/2.2.0/4bf69eb1e0ac0550ba016d8ebf97df82054ff6db/google-http-client-gson-2.2.0.pom
+12e80ca1646371d1fadd67464c33f810695483bb06deb8c2547da7dea8995ba4  ./com.google.http-client/google-http-client-jackson2/2.2.0/9cf93780eeed3816bada2baac335981c55ae71ce/google-http-client-jackson2-2.2.0.pom
+a31b42bba74a1b83a29cd3a816b00f26096aa808d2581831e575b94fa9aec2c8  ./com.google.http-client/google-http-client-jackson2/2.2.0/bf6784a10f12c4cdbf0bf90fe1a742ec9cf75149/google-http-client-jackson2-2.2.0.jar
+70aa0897ea19a572ad6713a004c0cf337a4a9483e327d560ec573c71a8322fe5  ./com.google.http-client/google-http-client-parent/1.45.2/27aee349875b5b353b026858e4f747f6d95d5ac7/google-http-client-parent-1.45.2.pom
+c9bba4ecf38b0e7c0c20da48fb3a5b249cdab781669734e612c215088ee8860c  ./com.google.http-client/google-http-client-parent/2.2.0/c0f8a11d7f549e132f2f5fe5024746aa19bd8368/google-http-client-parent-2.2.0.pom
+36cea7079c550aeb12fa7366a1ae65d503eaf15bcfc4f50124fde2a8f784e568  ./com.google.http-client/google-http-client/2.2.0/8321c1af1e7c5ce9ffb243b9bbe90c56fa60de9d/google-http-client-2.2.0.jar
+65d90baf1aec94aec049e30ad7ba7edbfb50d8cb7477deec0b41ee65abb64627  ./com.google.http-client/google-http-client/2.2.0/9523053b5c37cae4ea3c80a23c5fa61dd0f7c11d/google-http-client-2.2.0.pom
+c5632aa56d17613506b20f6f813b9ad1fb015bc00493aa00e2eac5ccde607cae  ./com.google.inject.extensions/extensions-parent/7.0.0/4c0fb5ef74fe62cbf3eceab7d0fa2994fcb198af/extensions-parent-7.0.0.pom
+4ffe9814891bde135983097e387fc273cf20f8c607d28a0dbe13eb2c472f5679  ./com.google.inject.extensions/guice-servlet/7.0.0/14029f339a21a63bae450f6832a606ea2d538296/guice-servlet-7.0.0.jar
+9036734f88710cbfd71c4e1d666ac61f7ae9add484ce8134310e962c4b73d648  ./com.google.inject.extensions/guice-servlet/7.0.0/9685516b6989704abd8e44c1cfd9aadf8deea353/guice-servlet-7.0.0.pom
+49aebfee3e6ceb861a882b9df3fcf3bc9f5aa4625257378b0c6cdab84a3f4f64  ./com.google.inject/guice-parent/7.0.0/3d7b010bedf3b20aa46c4d1275d2c0e08a6c861e/guice-parent-7.0.0.pom
+9446ac2f27aaf0303a59a237e2aa95daa1dec75881f8923772f47d33a4dc7977  ./com.google.inject/guice/7.0.0/8a4e5e56f3ca0ab48c617d8da51dca843d4b78dc/guice-7.0.0.pom
+de5b0e359bd7b03ca42806b368846efd95484380fe05ae2a4ea71bc338c59c00  ./com.google.inject/guice/7.0.0/ccc518677b9367d45f99dfa592c9b039f07687d3/guice-7.0.0.jar
+14570838500034fc1b47c8205ce1c9d6b255c1ccdd2d1afdcdcbf75e89b24a33  ./com.google.j2objc/j2objc-annotations/3.1/9b801c234cf6d618dc7bd025bbb0dc833c4c529e/j2objc-annotations-3.1.pom
+84d3a150518485f8140ea99b8a985656749629f6433c92b80c75b36aba3b099b  ./com.google.j2objc/j2objc-annotations/3.1/a892ca9507839bbdb900d64310ac98256cab992f/j2objc-annotations-3.1.jar
+f6819c4fac9938685dd73a20d28d0c5646a4866789b2687411b6af1653e401c5  ./com.google.oauth-client/google-oauth-client-bom/1.36.0/64b64019da1c1219a2e281d28b1fb306d543366e/google-oauth-client-bom-1.36.0.pom
+592f669e723bdfe332ca588bfe93445ae7f1d1ee4b7dfc58eecea47108c3e45f  ./com.google.oauth-client/google-oauth-client-bom/1.39.0/db1c6342398c63d3bf9bcd078e6823ca8091b151/google-oauth-client-bom-1.39.0.pom
+36429a83d83800b34432b9f269145f67068b943d840078d68397850686e4873f  ./com.google.oauth-client/google-oauth-client-parent/1.36.0/32d4a1c2fbd6656548fface6fe05fb8340098cfe/google-oauth-client-parent-1.36.0.pom
+3a7e5a88b19afc57bf89f8ec32c6b91605d7b94277dadaefff49999463da0ea6  ./com.google.oauth-client/google-oauth-client-parent/1.39.0/f447065227a01bf7130b42ac5f5656df47d266ec/google-oauth-client-parent-1.39.0.pom
+446505d9707bd62a739b0769002e589f07f3f97964837cd5f96d6b8540b6ec24  ./com.google.oauth-client/google-oauth-client/1.36.0/77626cd66a9925ebf997f5d3ad6f0a6d52d48c0/google-oauth-client-1.36.0.pom
+27fc61ee2d526e33d31350b5ea383091c0879345e261f9b2e6fcc97a20c86f88  ./com.google.oauth-client/google-oauth-client/1.39.0/99f02f3c46c68c01dfc95878456b009a13229c88/google-oauth-client-1.39.0.jar
+8393b042bd2ee5dbf4a1d3e19a6060ca23a24de469a0cdcff44f240e9b3809b5  ./com.google.oauth-client/google-oauth-client/1.39.0/b539dab5a10444327326dba223134f9492f8a266/google-oauth-client-1.39.0.pom
+03c1ea642f867ffca1e5a971bb9cdda5412aac80057afc59d90f0456fa388202  ./com.google.openlocationcode/openlocationcode/1.0.4/3b25efa7adeba46b9afae2e6a8c6d2b9bc3f4feb/openlocationcode-1.0.4.pom
+6def2a51d45a1e054f58605b133a3e84a6c5d2c42651961cacedab796b9c5fa0  ./com.google.openlocationcode/openlocationcode/1.0.4/bf842ef299059c10d448f2a9ef97d63300e6844e/openlocationcode-1.0.4.jar
+b8ec91ceb1ea20c0540bba08f654d1b0e82a2cbe57f0fbf2c80f6a9dfd531263  ./com.google.protobuf/com.google.protobuf.gradle.plugin/0.10.0/4d8b2aca2c53a39aae519e6c89e924bf6eefaf6e/com.google.protobuf.gradle.plugin-0.10.0.pom
+080e2984173238b50e064c226afffbb1b0233520295c790a7fd3d6ae4593f063  ./com.google.protobuf/protobuf-bom/3.25.5/1da93689fa589dc4dc5dce60844b47d28105842c/protobuf-bom-3.25.5.pom
+186a6810d415e1861455331308b075c7f9a6a73968c346321e2bfacad3e9b15b  ./com.google.protobuf/protobuf-bom/4.33.6/d6c880713cc523b00c63646de77ad18227d13acd/protobuf-bom-4.33.6.pom
+a75dd68be48c7840a465a5a1c23c9f6a2a4b20ae704d0e50ee8b63717a3ba9df  ./com.google.protobuf/protobuf-bom/4.36.0/59334d6859cecf08e53bc927f1878e558d4cc543/protobuf-bom-4.36.0.pom
+d6592abaa335e02502854e23f5425a6af4abfaa580ad44dd63d2a07f6a396645  ./com.google.protobuf/protobuf-bom/4.36.2/b898392229ff694e425b7106e2e9c72fe1e7c883/protobuf-bom-4.36.2.pom
+42137dd8f5d9520801e9e54058b6bd65e4a33a233babb3f241cc48cf73870f27  ./com.google.protobuf/protobuf-gradle-plugin/0.10.0/9845714fc75317422bfa1cfd08e3efb6a6254ddf/protobuf-gradle-plugin-0.10.0.jar
+7976e51a9dfcd438c0a511967048f59f9c4b0a0af7e4b5f7b03579b89116cf5c  ./com.google.protobuf/protobuf-gradle-plugin/0.10.0/c9080151c478ba52d7ebf3f6159c221a00b33991/protobuf-gradle-plugin-0.10.0.pom
+13edb44ad54309fb183a0e5e2c95d4ddf68857ffb7f25438a04a5f781b005b85  ./com.google.protobuf/protobuf-java-util/4.33.6/730a417866d3a40afad882642b4d203480bcff22/protobuf-java-util-4.33.6.pom
+8e40de8e522770e83eb445bfad0fb55ede64648faf70367f27e62c4a578b90b4  ./com.google.protobuf/protobuf-java-util/4.33.6/c5f52781da480ad6bedeaed63373dbb8449df123/protobuf-java-util-4.33.6.jar
+7cd42e582feff394c96db4b33714f19eba189691cfe84c34d774b6865bb1d923  ./com.google.protobuf/protobuf-java/4.36.2/833e3118d478cfd108114a6d342f42cf9e9861f1/protobuf-java-4.36.2.pom
+0773e72eaf375e1285df330575bfec5bda5da674d544d0e142a17f89c8f754da  ./com.google.protobuf/protobuf-java/4.36.2/dbc5fbfc3936fb569a910679e971842a556a4d3d/protobuf-java-4.36.2.jar
+8c8054c27a7466d91678f0e1dd0e07b4f9339d5a6ce39abef98d366cc1a19d59  ./com.google.protobuf/protobuf-parent/4.33.6/879bd07a492b77f8f0c7e8893d49290d6b6981a2/protobuf-parent-4.33.6.pom
+aca76fe571fc9045367d14e45a6fad85e2a6b8f1f5b411d2a386df089e2111b2  ./com.google.protobuf/protobuf-parent/4.36.2/ad37dce9c6ae0c6045be8fac71c9d2518892a33/protobuf-parent-4.36.2.pom
+cb89a125fd3d6c1ee86ee65a2bcbd7c3ac7c3fab1a806e0c466f162882053cb7  ./com.google.protobuf/protoc/4.36.2/6bee3915c39e9f678ed542fb7fa8d32d6008ac7a/protoc-4.36.2-linux-aarch_64.exe
+104cfa28eaa45909f1802e7937badf44b7dc12b3fde5d2007d7a5da6ff177fe6  ./com.google.protobuf/protoc/4.36.2/aed69dd3dcc11c9633c15c61c9df99ba74f0fdd5/protoc-4.36.2.pom
+f6ee22d65361338459208da8bff801c9ca689741cba9187b34990dd45198f864  ./com.google.protobuf/protoc/4.36.2/bb3742d0c403ab2c01a307adc1a33460ad8c1ba4/protoc-4.36.2-linux-x86_64.exe
+7b52c72156dd7f98b3237a5b35c1d34fba381b21048c89208913ad80a45dfbd7  ./com.google.re2j/re2j/1.8/12c25e923e9e4fb1575a7640a2698745c6f19a94/re2j-1.8.jar
+df62699335cd46fc465f4c03b8c581d3d507792212d27b65adb923b4c27de4e7  ./com.google.re2j/re2j/1.8/91b92ab0d4f59608ae2ab151c91194498001bb26/re2j-1.8.pom
+e09d345e73ca3fbca7f3e05f30deb74e9d39dd6b79a93fee8c511f23417b6828  ./com.google/google/5/d94d040e8ce2ae7ff75945227e262e369445f736/google-5.pom
+90b11dc413da82070ef15fc943282c1408e6ffd34fa68998335fea8603b5ff20  ./com.h2database/h2/2.5.252/993ba74eafa574df15f4809f8082a12f67cad34b/h2-2.5.252.jar
+97c2e15cd195265053aea74bcf24f0ba5eefcad8eb5995a114e7bd96b0fb5028  ./com.h2database/h2/2.5.252/bf90fb0b78c655c2316401fafa481a5d63c130b3/h2-2.5.252.pom
+fb57976568f419bdd00409622bfdb7805ee260ad3eee865a5123c415ab432d1e  ./com.hivemq/hivemq-mqtt-client/1.4.0/11759dd2d8f7ace02d0f6fda4593791f85e6bb3e/hivemq-mqtt-client-1.4.0.pom
+d475fc1ea175d15c29ab61085ffb3c0a42521f4967698c484294d6f0c6f69e9b  ./com.hivemq/hivemq-mqtt-client/1.4.0/c9da0ecf34ffdc79c653a8a1a1fc651d646531a2/hivemq-mqtt-client-1.4.0.module
+22cb6148254e14a391818c08f6d4769294a61de7fa2c44fe3e20b03089a4be0f  ./com.hivemq/hivemq-mqtt-client/1.4.0/dc79a72e21930c4ea74232b6b5f032ce58d5338c/hivemq-mqtt-client-1.4.0.jar
+152680589a359acd73773e3e7d9d9842007b7b86d8f8e0f828e1f87a81ad5d6a  ./com.kohlschutter.junixsocket/junixsocket-common/2.11.1/5b26dde6e124b5bdfd34408faab7c3b04c678616/junixsocket-common-2.11.1.jar
+e42cc901035f6fe4de81d3fa81489f51497256840325b5ea238c27eaaeafad09  ./com.kohlschutter.junixsocket/junixsocket-common/2.11.1/b7a262268e1b7d45a6d153bd109001eb733f6f16/junixsocket-common-2.11.1.pom
+1feba66cfe7caad16bc1327398e084231232457652c685c843e250832b5d8060  ./com.kohlschutter.junixsocket/junixsocket-core/2.11.1/51281c9174a2872c2b307ccbfc660f168affb65c/junixsocket-core-2.11.1.pom
+4da90eeea129190a9c2550218455153d4ae82ef26e0fc1b5d93df8f1c1733ea1  ./com.kohlschutter.junixsocket/junixsocket-mysql/2.11.1/429b7cb0e3f9b015ff08361f0236fb19353f1b47/junixsocket-mysql-2.11.1.jar
+6be2ce1a6ebfa6751aca1686bceb0dd786b99850e4ebfd3da7b4def2155b80ca  ./com.kohlschutter.junixsocket/junixsocket-mysql/2.11.1/c34a2bafecd1fa781eff468d17c8fa08fc94521/junixsocket-mysql-2.11.1.pom
+2ad948d53161c80f1d61a82fe51ce2078db0085b76f02e374ada027d09ca3b6f  ./com.kohlschutter.junixsocket/junixsocket-native-common/2.11.1/2cc1be2554dc685949811fc8dbb125a21132319a/junixsocket-native-common-2.11.1.pom
+9aa0db38f76b499e36c2b56e7bf5472ceb19ad4d21ebe71b25d1bc81f0336040  ./com.kohlschutter.junixsocket/junixsocket-native-common/2.11.1/8c6130ade4d0ba76ebc9200c87f65c77ce582e79/junixsocket-native-common-2.11.1.jar
+a8d113f45dfd981680b60922cdd7676b86f4745a720845a9bce6a68f2145b661  ./com.kohlschutter.junixsocket/junixsocket/2.11.1/b2b18f691e8a3e6f62a77523ca42064a2ff2789/junixsocket-2.11.1.pom
+10183e42777aceaf44816f4db20ab0ad71c832c3decbc11b0afda5c360a19517  ./com.kohlschutter/kohlschutter-parent-multirelease/1.8.7/e23ded575933f3b816b59500966d6df26ac1885d/kohlschutter-parent-multirelease-1.8.7.pom
+a0d9eb4809940a7e3356c9780c340349f13eaafc1994ed804c123a23e8dafb47  ./com.kohlschutter/kohlschutter-parent/1.8.7/8bec54c4474fb06c6640ff439f6953949b0fdb5/kohlschutter-parent-1.8.7.pom
+b76283eabe4c931fb2afa39c121f470ac1cde8708fd3055b0e28ea8bae76b797  ./com.microsoft.azure/msal4j-persistence-extension/1.3.0/65548f799ac1410a1721e8c155e82c51d2c3bd98/msal4j-persistence-extension-1.3.0.pom
+dfc41c817fbfa76057af6ffe4379dbca6a5e16b8e87df8bdda23f371756c2d09  ./com.microsoft.azure/msal4j-persistence-extension/1.3.0/8a8ef1517d27a5b4de1512ef94679bdb59f210b6/msal4j-persistence-extension-1.3.0.jar
+414d4fe3c66c7bb1a741014f352e5f0a8329172703e7fbb0020d232a8c8385b1  ./com.microsoft.azure/msal4j/1.23.1/6c722b514873b24a4e1ce9c22dca36ea3c22bdbe/msal4j-1.23.1.jar
+a204dcd63fc4783a42a5629383ade0d73de9740297978262ebe6ff4d5118f926  ./com.microsoft.azure/msal4j/1.23.1/b29df216475eed99d805433f7c499643a6a774dc/msal4j-1.23.1.pom
+06bd0a5c382cdc4af2fe9a9a97bc05eaa032c82dd60d3d4819c7f2e5e3bd792f  ./com.microsoft.sqlserver/mssql-jdbc/13.6.0.jre11/69499a7f7bff7c7f452184e4114caa71e7b5904c/mssql-jdbc-13.6.0.jre11.pom
+4c566e4022c4dcf1489aeb639fe49a0f6ffae3d796fdc2f56b5b8882d4c3bf5a  ./com.microsoft.sqlserver/mssql-jdbc/13.6.0.jre11/9c438510cb1e19d2db0a152e9f719a32f11e1177/mssql-jdbc-13.6.0.jre11.jar
+69084713593a4aa8d07c383619b9639276f08bccf8faf1c562178147d389b1e1  ./com.mysql/mysql-connector-j/26.7.0/43e30438c4c8707272ead3cd3167a1e07abb2c3c/mysql-connector-j-26.7.0.jar
+0a9a1b8493dbf5a711909595d2cc54373897f2a1c4a1810da71079e3ca6aa544  ./com.mysql/mysql-connector-j/26.7.0/fbdc51cf8b20426cf6de5a5aed9ebd0fac4d5112/mysql-connector-j-26.7.0.pom
+4856729c8f38ffba02380b0895b7e98a511f6e68a1fb6424782f3e6549dbba07  ./com.networknt/json-schema-validator/2.0.4/57ec5a08b2fd6dab50a48b84ec42fdcd0436690f/json-schema-validator-2.0.4.jar
+62d6e73f4fae551533b4c39ba60cbdbb2508f961f1f752f6431549b165b34604  ./com.networknt/json-schema-validator/2.0.4/66b66639feab89670f77d640ae1685073afe21b/json-schema-validator-2.0.4.pom
+cb69e6da161f7e51166876b6f5991fd135b46b1118c1b6514aaec8cb2426b7c7  ./com.nimbusds/content-type/2.3/2d2bb41036b46dd3f40aebf9dfb989271f672f1e/content-type-2.3.pom
+60349793e006fba96b532cb0c21e10e969fe0db8d87f91c3b9eaf82ba2998895  ./com.nimbusds/content-type/2.3/e3aa0be212d7a42839a8f3f506f5b990bcce0222/content-type-2.3.jar
+824b0d7de7827abfc6a47e6ef94b0ffaa138fef38af08c56a27f5d3a1522119e  ./com.nimbusds/lang-tag/1.7/2de15dcb52c78653ca3eb3c9855513b9948e7efc/lang-tag-1.7.pom
+e8c1c594e2425bdbea2d860de55c69b69fc5d59454452449a0f0913c2a5b8a31  ./com.nimbusds/lang-tag/1.7/97c73ecd70bc7e8eefb26c5eea84f251a63f1031/lang-tag-1.7.jar
+d729b6d5d9efcb6bf54e77a9513c54deb2f1a2d9e9aab5ff3ddffbc1cbf716aa  ./com.nimbusds/nimbus-jose-jwt/10.9.1/5cebd5aaffc5ff0c075aa6dd9a16255481635d22/nimbus-jose-jwt-10.9.1.pom
+33152ea83ec50d22706fdaf3b07acbcd716f9a68edcabdd7c4d02843cbdcdcf6  ./com.nimbusds/nimbus-jose-jwt/10.9.1/82ab15c57686545d989dd2c82cbec5b6b6f1c860/nimbus-jose-jwt-10.9.1.jar
+30e63220c15bd93006c557bd0d614bb57a5f00232188693577c222383ea4bbe7  ./com.nimbusds/oauth2-oidc-sdk/11.38.2/633504f3430c148cc583d9d481f5f4e48e29cccf/oauth2-oidc-sdk-11.38.2.jar
+df062d8bc65a6c7d03e1a1244aa4da6bb0f1418cdb00f6e7d521fb800904db6e  ./com.nimbusds/oauth2-oidc-sdk/11.38.2/8aaafc591a114972e1d85c8665db0e54f34d68f6/oauth2-oidc-sdk-11.38.2.pom
+8c3465a823914d67780442bff8eb41b1373b91bbc7e5d1e65c3d5a418258b2a1  ./com.opencsv/opencsv/5.12.0/5ebc1f4751b14e052109fa6a021f66d06fe29247/opencsv-5.12.0.pom
+f1c55d80a92c8ecfe3f15fb71785d5b156f3674cb5b9ad55dcfd378ffeed2960  ./com.opencsv/opencsv/5.12.0/bc55d53c0961f8b191c96276e778a9ec67f7dd58/opencsv-5.12.0.jar
+f1dd309f9331970b8a7773151ade4bc7cb1eb13d5f9f93a63ed48d4c52d92fa2  ./com.oracle.coherence.ce/coherence-bom/25.03.1/d902d90b54693e7459b4d0f6687bd8cd99cfc594/coherence-bom-25.03.1.pom
+bb75b8b2066b59bbf3374c083acbfe45d4369bf68eb603921a02e5c3f80c445b  ./com.oracle.database.jdbc/ojdbc-bom/23.26.1.0.0/933a027de86bdf092df232332fb870d335e608cc/ojdbc-bom-23.26.1.0.0.pom
+4135251766db6bb7b8ffce7a5e5576686b4af48c43d650e0cdfc01fe45d906eb  ./com.oracle.oci.sdk/oci-java-sdk-bom/3.95.0/edd3a744bd70686703463cee3678aa08b9bb85c6/oci-java-sdk-bom-3.95.0.pom
+889ccfd9449465f9f9113904e2798a98d274d83825ac50a1da1b35e7bf95507c  ./com.puppycrawl.tools/checkstyle/14.1.0/40ad490b5f8ef3b5f1be9fd781ae0d11b7a12947/checkstyle-14.1.0.pom
+e8bfa553c63d4c0ddcc56a217ebda99cebc75d27ddacc2b3d4b1a2027dae39b8  ./com.puppycrawl.tools/checkstyle/14.1.0/f605be9b54f69c26d663af209c5fae27a87e9b3e/checkstyle-14.1.0.jar
+333fd284b0166d2aeb7519f63860edfe1e0cbcdc915da22bf41f460f9ac7c872  ./com.rabbitmq/amqp-client/5.36.0/58060b2af3b87aa38ec990f1140d6460e57210c7/amqp-client-5.36.0.jar
+264953f405c402cae974a769a1be0dcf55c05b6523a32b9b32232704e6556de2  ./com.rabbitmq/amqp-client/5.36.0/dc36759da6079a9992e088de96ef0faa4ae7140c/amqp-client-5.36.0.pom
+ab6b0f3e440a4509dd940bba1c26658feb46a87699c6d65267e9ff96c9d1b030  ./com.squareup.moshi/moshi-kotlin/1.15.2/43dd827d1561c0a507360672e1c37f9c4ae56417/moshi-kotlin-1.15.2.pom
+e9d768798203049483cae20ce300cedff21bbb434bef38c7f91ee6aa2f034c31  ./com.squareup.moshi/moshi-kotlin/1.15.2/63180c8511c19a338225a2fedab6e396ca2340f6/moshi-kotlin-1.15.2.module
+5c39cd77e83b111af9c54708173af96a89fd3b09d15019a11da355e83e97d75a  ./com.squareup.moshi/moshi-kotlin/1.15.2/7b1097b592daa615344f3d52d5a4147d4eb29583/moshi-kotlin-1.15.2.jar
+767f7592c6c61eb693549a26d333c121f5383826bd287b899867aa326dae55e4  ./com.squareup.moshi/moshi/1.15.2/8e9a6b11929c7c162a4ded3bb064cbd514af639a/moshi-1.15.2.jar
+d952c6dd91a7b426c3f0a51edc3f7ceb3490ac01ff18301527adfec7a7837dd9  ./com.squareup.moshi/moshi/1.15.2/bf0b164a4b59ecaaf11b4278c702ce478f852c68/moshi-1.15.2.module
+317a1d3fb7054031bfe90cca89b1024901fd9b9fcca99166c2ce7853b5fc7bd9  ./com.squareup.moshi/moshi/1.15.2/ead7e7676201d9e53e774503d5058bcf28188f3a/moshi-1.15.2.pom
+774ecb9d2b0794b4fb27e79e08760ca560b7f54faa9519b9183c67feb45f2c97  ./com.squareup.okio/okio-jvm/3.7.0/14382d2a63e8b742f3d38c80479b7136e263ab58/okio-jvm-3.7.0.pom
+d8b35adc28768f43ae5afe6a7d1aa2a878ba51e0b96a4f308811f3b1f5b13e55  ./com.squareup.okio/okio-jvm/3.7.0/276b999b41f7dcde00054848fc53af338d86b349/okio-jvm-3.7.0.jar
+6fae0201b0ae48a19606de006ffe9842d8d0fc2a1e434e0785cecd8b75abe474  ./com.squareup.okio/okio-jvm/3.7.0/39db5f722d75bf6f974e9448ccc136d559d65162/okio-jvm-3.7.0.module
+1f628c45283bdbab8ce03c07a6cfb76a478b8ddae180bd8f34abac273e48776e  ./com.squareup.okio/okio/3.7.0/941b51284181fddbc2f25ca4c8a9a68232d59bf8/okio-3.7.0.pom
+f3cae009f0b6c842fbbc52ce77542c19d19d56ee99a5e555647f0bafc9d50cfa  ./com.squareup.okio/okio/3.7.0/c9fca4b848f14db865254f70a23b62283212fb30/okio-3.7.0.module
+1d8518e3ac7532a104e4f7be77def37c982e530723c6bdb3d67708cce2b0c2c4  ./com.sun.activation/all/1.2.0/9b1023e38195ea19d1a0ac79192d486da1904f97/all-1.2.0.pom
+648d5d62b6153f42f190ced2d6e70c1e6442550c9cfeb66fbee0961c6616b2cc  ./com.sun.activation/all/2.0.1/8b029ce3999c61fde1ca9b288a9c0f193ff0690c/all-2.0.1.pom
+b9e24b7dd6e07495562ea96531be3130c96dba4d78e1dfd88adbbdebf4332871  ./com.sun.activation/jakarta.activation/2.0.1/828b80e886a52bb09fe41ff410b10b342f533ce1/jakarta.activation-2.0.1.jar
+8a068592db08e6853204ff0b625a301438e3c36ea5f1ae65babfed208502781a  ./com.sun.activation/jakarta.activation/2.0.1/ed23db1def6988479bc74591c885ee1447d9a1f9/jakarta.activation-2.0.1.pom
+d198bc16c622773449baa42a8a68a50567c8f31a71b71418854e0e48c3f9d99e  ./com.sun.mail/all/2.0.2/da0548cc7dd8592732e1afe7155bfc4e95b32346/all-2.0.2.pom
+536f0ae5dd774e257f3064f19a2b982aa56072c07c675c70f98cdc262047b4b5  ./com.sun.mail/jakarta.mail/2.0.2/6dfe5d279fb579a41baa84a7728e31a40a50d90e/jakarta.mail-2.0.2.jar
+ad9bc2f9bad7772786852244d40cdd9540c209d1b782b5a8e2d7fc943fabc5dd  ./com.sun.mail/jakarta.mail/2.0.2/ab6667e4f9206d764b2bb72b1bb713850efbda46/jakarta.mail-2.0.2.pom
+cdd0e9782ac5037aa9162b06a89a728f60ad6d99c7872fdde3bda24216ae1a13  ./com.warrenstrange/googleauth/1.5.0/cc0c570da31118084cb7ada1a32ff9a89be1769/googleauth-1.5.0.jar
+fc84ff70725d050f0ab4b10d2f43be39d26845eeaed6d16c31b4df31b5b43229  ./com.warrenstrange/googleauth/1.5.0/f9d17b1dff9db57a8038a45af07f7f3e83fb6412/googleauth-1.5.0.pom
+2be45c641b841e81df87292e181f2c203500c5f0e9a1676f135927387f3cf40b  ./com.zaxxer/HikariCP/7.1.0/13ac26e0d5ef25ae7f1515e59e525c500f013ccc/HikariCP-7.1.0.jar
+5b8df2699933ea898aa50d4def4fc2226b15e6f4d993e373a16070f7ed480216  ./com.zaxxer/HikariCP/7.1.0/9cc26e9a230fea7293bfcb8ca1f9e9f03086e6d5/HikariCP-7.1.0.pom
+efeb17c9fde5289d079fe23635e566ab801940cc2313c407db9dad7bd645329b  ./com.zaxxer/SparseBitSet/1.2/3128a7c46c15ecc0b5216477203dd58a62d8dd0/SparseBitSet-1.2.pom
+91e6b318c901a0f2dd1f6ce781d62474435ae627d22fbac9b21bbc39ffd804b6  ./com.zaxxer/SparseBitSet/1.2/8467c813d442837fcaeddbc42cf5c5359fab4933/SparseBitSet-1.2.jar
+9e44ba68ec9a3f21286fa2a8bbb003b735c0f69101bb43144b79f4f8aaa74709  ./commons-beanutils/commons-beanutils/1.11.0/ac03ea606d13de04c2e4508227680faff151f491/commons-beanutils-1.11.0.jar
+cff9eab1d751264bd775b6e3ebed1650794cac9cd8be1c416b48e3a5c6139d93  ./commons-beanutils/commons-beanutils/1.11.0/b545692344a913485a6b211c3934ef1f5e88b19e/commons-beanutils-1.11.0.pom
+c35cca7b61d4678d9578cbc0b901b8717b539abf9254441da78b8fe60de064d0  ./commons-beanutils/commons-beanutils/1.9.4/42e7c39331e1735250b294ce2984d0e434ebc955/commons-beanutils-1.9.4.pom
+7d938c81789028045c08c065e94be75fc280527620d5bd62b519d5838532368a  ./commons-beanutils/commons-beanutils/1.9.4/d52b9abcd97f38c81342bb7e7ae1eee9b73cba51/commons-beanutils-1.9.4.jar
+f9f6cb103f2ddc3c99a9d80ada2ae7bf0685111fd6bffccb72033d1da4e6ff23  ./commons-codec/commons-codec/1.17.1/973638b7149d333563584137ebf13a691bb60579/commons-codec-1.17.1.jar
+7fa0db4d8150daf932958b8aea89ee24abb4d18e2316a5de535278fc131512a0  ./commons-codec/commons-codec/1.17.1/d187e2d50ab520895df0dcb9d88980ffea50bfa3/commons-codec-1.17.1.pom
+4cfc5aa20112d131c6949f80bb1e8adce39ffea9a5a935b4c9a37b7c9aab1c91  ./commons-codec/commons-codec/1.22.1/1070ef33815db94c5977ac2a3e8eab93c3e71aca/commons-codec-1.22.1.pom
+78a5d732fbd715e2d10bd7150d2f8030bae57267f8aacc5c88f642cb6c2e5d3f  ./commons-codec/commons-codec/1.22.1/da09bcdb330deef7cfee70f30c6889fda70d5ebf/commons-codec-1.22.1.jar
+d5d81fcc288c0d8c711c302007cada4aa9a226ed1a112d4baa64cb1d6322170b  ./commons-collections/commons-collections/3.2.2/2a5ba7cb070a882d2b7bd4bf5223e8e445c0268/commons-collections-3.2.2.pom
+eeeae917917144a68a741d4c0dff66aa5c5c5fd85593ff217bced3fc8ca783b8  ./commons-collections/commons-collections/3.2.2/8ad72fe39fa8c91eaaf12aadb21e0c3661fe26d5/commons-collections-3.2.2.jar
+f41f7baacd716896447ace9758621f62c1c6b0a91d89acee488da26fc477c84f  ./commons-io/commons-io/2.16.1/377d592e740dc77124e0901291dbfaa6810a200e/commons-io-2.16.1.jar
+5777d292251c7895c04a4c57015683ec3b353a12486c9b3e7178e9b0b3c38fff  ./commons-io/commons-io/2.16.1/553d6f69e338060a231755afe0ebf99d14b45da6/commons-io-2.16.1.pom
+2b9a7b1f726fb86216dbd2c8321eabe0221dbd5b1be81c18e1cb53811b104758  ./commons-io/commons-io/2.22.0/5b1e18bc0ad651ed878029d83f88d9c8189fd51e/commons-io-2.22.0.jar
+6425cec0ea760035efa77277de85f89fa6dbed147ab3dd95b8d2cbc55340accf  ./commons-io/commons-io/2.22.0/bb004e7732d58551ec0a76ccf5f8f74380a5367a/commons-io-2.22.0.pom
+92d9c735808eda632a214c7f2c1640266cfc7269c3a63fd2346e15c988aeb11e  ./commons-logging/commons-logging/1.4.0/dc2647c2a07c17148d4dca6fd6bbab10cab707f2/commons-logging-1.4.0.pom
+d175dbd751dd782a63bde28c7a039520e971f25e84b79c19b8435edc3603e0dc  ./commons-logging/commons-logging/1.4.0/e8f6313365dfa0580e49c58837afc8caa9b4ce05/commons-logging-1.4.0.jar
+6917b6603e099edd33d90b505c8040e79563e7c4ee3bd6d995ff71abc1ef7e8e  ./dev.cel/common/0.13.0/4deafa42c5beda163391b590c1cc0f8ff88397df/common-0.13.0.pom
+d4ccdb74ce41ddf06c53d13750eafda6a0ce500c36df15280b3d0e4cd9bf7a21  ./dev.cel/common/0.13.0/517a7c500a365048a4c6221f08475a5aaa634440/common-0.13.0.jar
+d343b22e4d1507c636fca5d61c8272f2394a3fd0c1e1729568a8f575a9002143  ./dev.cel/protobuf/0.13.0/2b2080dba5dcf5016d1eecbe76723f80ca64ffc/protobuf-0.13.0.jar
+c237d4b1dc6f8f62e5efdee66b9d4040db99ef1c3b1d4c1c98218c1bebc8f7a9  ./dev.cel/protobuf/0.13.0/e2800bfd4fbdeced2e29eed94a4c4f940eec5ae3/protobuf-0.13.0.pom
+1d82d40a002796d2e61f18f4c49723cf38bc31e7dd39559f5386b12ee3dcaf31  ./dev.cel/runtime/0.13.0/4116ac16b3b88bcb40b7d43fbe7141181121ff08/runtime-0.13.0.pom
+3deaba45e430e26370953c6982d0c4f6421a1fac575f9be06f5687e0f982d005  ./dev.cel/runtime/0.13.0/4dca217f6a1866797c5d21f85a4f3cd384d8e496/runtime-0.13.0.jar
+d0c28eb157bcc42cf8e2de75bd8e10098532a190464e6734eb26a9abefaae284  ./dev.langchain4j/langchain4j-bom/1.18.1/27641f27564a10b8da55366f811b6253c9cfe93/langchain4j-bom-1.18.1.pom
+df939668b00c70a54e816a5637ac4d1b8c7a44cdbdadae226bddb25d4db06757  ./dev.langchain4j/langchain4j-community-bom/1.18.0-beta28/a829ed5b4a658a65a8d67eb09cd794b463eee264/langchain4j-community-bom-1.18.0-beta28.pom
+1b18d363134df66631d2b9f7475068d734225ba389cdf9082a1bd8bda90d57d3  ./info.picocli/picocli/4.7.7/33ea0294facb7814a5ce932b74b5d20880f88c82/picocli-4.7.7.pom
+f86e30fffd10d2b13b8caa8d4b237a7ee61f2ffccf5b1941de718b765d235bf8  ./info.picocli/picocli/4.7.7/82bcae3dc45ddeb08b4954e2f596772a42219715/picocli-4.7.7.jar
+96ce7422587b6c6ccdbf00e4451ab9d09e4ec8688ed2d3ab27d8e3d610ff6ad6  ./io.github.ben-manes.versions/io.github.ben-manes.versions.gradle.plugin/0.64.0/ac15e279e05d5d16dc09ab2f36a2aa396dfd7fd6/io.github.ben-manes.versions.gradle.plugin-0.64.0.pom
+b641b2e7e99a22791a9ab493d5e41b2fac9558c27d2cbe25673da3c40424aa12  ./io.github.ben-manes/gradle-versions-plugin/0.64.0/2733e5acf56dc3b3068c3b0a790d9945b94fd121/gradle-versions-plugin-0.64.0.jar
+809b209082a2c249879f258f04fc465717b926ae25a8ea54243923d141bda323  ./io.github.ben-manes/gradle-versions-plugin/0.64.0/40bce9d394dff2f2bab8248f9fda4e0eed96a782/gradle-versions-plugin-0.64.0.pom
+65c692c67d26c3a04aa5c8107b57dc0535a74a8bba47a0484c4aa7195c8a6cc2  ./io.github.ben-manes/gradle-versions-plugin/0.64.0/635a27a183c79bb41f82792deadc644349042792/gradle-versions-plugin-0.64.0.module
+9edd937f054d0d8a46a5d6940c4e6e1f7a45cde84180ad281e7d5944270309a9  ./io.grpc/grpc-alts/1.83.0/98ea39eb9fae4f2c9a27a6b8b163ffa46fe2b732/grpc-alts-1.83.0.pom
+423d2932b6dbdf5022b3edabd6784e36135282196c337d04ecb6fd078a6e318e  ./io.grpc/grpc-alts/1.83.0/e5851ef1ff3cc69fd56885b07c80ed5e5d6663a6/grpc-alts-1.83.0.jar
+f2e2893cda59eeb34597ff1784f6d25fb1e7f252cf16dea13bda02e5def5daa7  ./io.grpc/grpc-api/1.83.0/89ea1440b6a1c332f8466c9d6900a043af92c4eb/grpc-api-1.83.0.pom
+c6c4df7de641a26f02993c176a27158584c3d4628e40b54ac7d750e7e6a1bceb  ./io.grpc/grpc-api/1.83.0/cdb64030a63c84182cda693a2359a9cd426dbd16/grpc-api-1.83.0.jar
+1111a6f70ba238c80649dbc25bcf6bbf72798198020a817975f059faa0072e2c  ./io.grpc/grpc-auth/1.83.0/9f1e2255d77eeb3c681faa4c8c7952e186958f59/grpc-auth-1.83.0.jar
+514f8f3aa12879cabaad5d1eb523debfa1fbd29083a16656e1ed37b5828784ae  ./io.grpc/grpc-auth/1.83.0/cbdfaed93910327309734f8d11fb097d2a37e915/grpc-auth-1.83.0.pom
+88f34786253d290ced477e32526558a556873236ffd92b0d4694f2a45a88603f  ./io.grpc/grpc-bom/1.68.0/57371c302d763c8354fd8b58fed334faf1264186/grpc-bom-1.68.0.pom
+66d8b7082390ace996c9fe05375574478908ac383c791468a7f879c0c42f39bf  ./io.grpc/grpc-bom/1.73.0/4606efd8a369c502af1a01788704f8b056a71481/grpc-bom-1.73.0.pom
+fa77cf29abe124ef0ce889c8a2719ccf4be709253cb9031b30b2613b5f4f5db9  ./io.grpc/grpc-bom/1.83.0/bb9aa2b2e88c06878348d4ed9f4bee54f7b7b861/grpc-bom-1.83.0.pom
+ae761bb574d49a40f9f7723c08ad0eb423930df408577170774db5a2e55fbf14  ./io.grpc/grpc-context/1.70.0/6385a5b2503b154e179beaf261a5b74403f29b7c/grpc-context-1.70.0.pom
+b820c9cc7acfa3cabc563249965cd120069c4d45643f73e3ba78899f258ff830  ./io.grpc/grpc-context/1.83.0/50d621058bb0d0788053a9ca670b0b487f8a41a5/grpc-context-1.83.0.pom
+c781b317eba2867d14221ce63702997ccfa5f8ae65a72a911745a09fb1c32596  ./io.grpc/grpc-context/1.83.0/8e31df3afdd9b3f4528921a66eecf5ad79071b30/grpc-context-1.83.0.jar
+d69fee3874ba1af9cb55dc06bd678567b3d90dff2ba2d0fd65f5224085246f59  ./io.grpc/grpc-core/1.83.0/7908ecf80269dfe915b7ff5e449d9a90eda296c5/grpc-core-1.83.0.jar
+749657fce69cbdf467b22879fc46a8d86e50629b3dc6e2bb13f5f1cb4fe25b99  ./io.grpc/grpc-core/1.83.0/86b64ec77dab72ea22c3f353d8459904e7b6fbc4/grpc-core-1.83.0.pom
+cbb9c55466eea4c97a45b648e2eb050bac7b78b52ab5f41fb169d6afc9c4771f  ./io.grpc/grpc-googleapis/1.83.0/17c4230f9cff570218439ae0eca9fd706afb8a40/grpc-googleapis-1.83.0.pom
+bb08c1e456cf9829a42451405f36be0c97a77249470bccacf06283132811556d  ./io.grpc/grpc-googleapis/1.83.0/6b482c36676957b0d12b1cadec70300708bd3410/grpc-googleapis-1.83.0.jar
+dad14c37d5f09d1f908902c8bbea07513e6fd8027cd5cbc89ae07ee4a5140edd  ./io.grpc/grpc-grpclb/1.83.0/7aee6524455a4a796f286d5f3809cea0cd010ad7/grpc-grpclb-1.83.0.pom
+6350a6ee83a083b98738f0ac0a5edca7a442cec8bba566cc4fed44e2a0f3a957  ./io.grpc/grpc-grpclb/1.83.0/b86f811c6898e91c02958f118bd4cd38e49c04a8/grpc-grpclb-1.83.0.jar
+5daaf7697a3f5d762ca568f930ccabbb4371e66a29b78b9ebd593dcde8e346b1  ./io.grpc/grpc-inprocess/1.83.0/4e5aa33836601e25a057e20a5095526b2fe9fb91/grpc-inprocess-1.83.0.pom
+2be7fd8a079f6e04bae3b8ce4ae874d1846f0ea253b001fce149f7e5130f1985  ./io.grpc/grpc-inprocess/1.83.0/5439458fd4e85cb1b67ff6a2a2461b9348c28bff/grpc-inprocess-1.83.0.jar
+7ae8db2dd312bcf7724f92dd8ca81b94454ea50ffb70ea82b819bed92535530a  ./io.grpc/grpc-netty-shaded/1.83.0/9a7c2cc7c12ae206c2f39008b22b73cb5785051a/grpc-netty-shaded-1.83.0.pom
+c84635f7ab38d7efc57dbd5274349f776f5ac88d69e2ec2405b20d420f77ae6c  ./io.grpc/grpc-netty-shaded/1.83.0/e26f6dc8be5354ccd26b9619e0dd5492830e7e13/grpc-netty-shaded-1.83.0.jar
+606878c9ad84e6cd9459155e6bcd886952257bf9f7c747dcd1e225e5ae58315c  ./io.grpc/grpc-opentelemetry/1.83.0/bb2f92308a37613e0558c87761e872335c16413b/grpc-opentelemetry-1.83.0.pom
+79941f76555f5fb0297d2412918f97849b26eb42c2bb4eaaafd197b426405893  ./io.grpc/grpc-opentelemetry/1.83.0/c979f0c6eb6fc0e9da77a5c35337a208411b5bc4/grpc-opentelemetry-1.83.0.jar
+af588bc8046963b6d56770a7804303a6815b0e6cf1efb3f4a2f4f951209e7a3b  ./io.grpc/grpc-protobuf-lite/1.83.0/a831b8ca705f6514d52e275673e4d088d49266f3/grpc-protobuf-lite-1.83.0.jar
+ae77db5188f25a1598043c011add4c65c534bdde4a334ca7a23900a903ac82b6  ./io.grpc/grpc-protobuf-lite/1.83.0/f213cac323dd77a7bbd5136bf5aa250c7f42326f/grpc-protobuf-lite-1.83.0.pom
+ffe3b06bcacb5259d0ce2451fede7709f64196b9f8b97e660b09748e1864dd5c  ./io.grpc/grpc-protobuf/1.83.0/155549bcf270422d288ada591491050539f39640/grpc-protobuf-1.83.0.pom
+a471cee26a10c46e9ce186854bfc7c300db0b8aef4e35a5a2ff30d93faf34f67  ./io.grpc/grpc-protobuf/1.83.0/79681474553a36c45fb5279ad4eeab53345881f0/grpc-protobuf-1.83.0.jar
+6b48a2f1ee08b3ebfbbb0e0ffab87346fe6700116e82c2a3296d8efaea5f9914  ./io.grpc/grpc-rls/1.83.0/899217ceef74da0156c16a9550daf30a930167e2/grpc-rls-1.83.0.jar
+2a4ccd542cf671f723ae702a614ee3214894920c90b6d62490020a4d25e5aac9  ./io.grpc/grpc-rls/1.83.0/cd0ba3ac7c7a310cde29e1d2564621b5a7a51a6b/grpc-rls-1.83.0.pom
+d52fee092b21842a0387222cf9dead2bcd314347deb134982c910889fa9557be  ./io.grpc/grpc-services/1.83.0/15d65d713d347a9ef652823930c7774803dace95/grpc-services-1.83.0.jar
+83be6aad96be7b649988be8c491423eb2c54125911949de73d64abf299f28931  ./io.grpc/grpc-services/1.83.0/86d9d2b534f4bc7aadc7b36d99cdd8f6e99d8f21/grpc-services-1.83.0.pom
+b51b11f4cf48e413a676cb39345b1a9db88943fc64db081bf8e711e16e25680b  ./io.grpc/grpc-stub/1.83.0/a567d47a5fec2a590ed2fed5fcb99dd20cb8cda0/grpc-stub-1.83.0.jar
+67c51b7c86516464e252fbc8fa180e10f70d7fb22fa9936f770ba68863b7b4c0  ./io.grpc/grpc-stub/1.83.0/d11a5db8317d581dd9b28c54a3239e321df39fb1/grpc-stub-1.83.0.pom
+95089d3eeb63b388a87a48d79523f677bb708293e2d5cf6d1d3836c29fd3dd08  ./io.grpc/grpc-util/1.83.0/42629a724a483bef71be6950335f346230d30739/grpc-util-1.83.0.pom
+a69e1545047b350627b314dd74e989b7035e0db8e67fb7c519b57d664711a92d  ./io.grpc/grpc-util/1.83.0/b41da188f839a38bcc9df834180eac28761cf9d8/grpc-util-1.83.0.jar
+bf9621a87ccdb45dd42c3770dcdb42635a5b0a011b3302f67d17e8d1e82b6ede  ./io.grpc/grpc-xds/1.83.0/52a6dadac22d3ead4e149fcad3b3c65846f8840e/grpc-xds-1.83.0.jar
+ca57575bc988a6f0dbe508b3f7409860761e64f1749ef49349b006ce0cc2ae8c  ./io.grpc/grpc-xds/1.83.0/adeb50346be0cf7271640e9952fa576979e777e6/grpc-xds-1.83.0.pom
+337630cf078009404405e25c57629f3d1117842ce9e66f24f7ccc2dd3ceb10cf  ./io.helidon.builder/helidon-builder-api/4.5.5/8ce234577a0c1491ed2c016f750ba92f67c77686/helidon-builder-api-4.5.5.jar
+75078a206bb085d86a1aea97ba42567ccd06101cef268174ac31ba9062e52476  ./io.helidon.builder/helidon-builder-api/4.5.5/f484d62e0a4d012899557c71a0ed8c378faab855/helidon-builder-api-4.5.5.pom
+f6e91031b3ed13fb951fdde1f6500cbe308f318971d866167330a2a2f3d716cd  ./io.helidon.builder/helidon-builder-project/4.5.5/5b1f495eb56168484f1c156078bae86d7a7f231f/helidon-builder-project-4.5.5.pom
+c30ff18e47097ac0931e676ce677d31357854b755562ceb90c63f3f71117e2ab  ./io.helidon.common.concurrency/helidon-common-concurrency-limits/4.5.5/49dc9a7dbc9372cd11424117619d5382b08670ff/helidon-common-concurrency-limits-4.5.5.pom
+1988a8cc8928044a3f72af9450c483a82c51a2d807e6413dddd07b96dd8a93e4  ./io.helidon.common.concurrency/helidon-common-concurrency-limits/4.5.5/962cee23476e12957e59de1f132e1efca5424fcb/helidon-common-concurrency-limits-4.5.5.jar
+7e0fed62a85c16f510026b77407a317f8e94e0f7113123b1c1fa7a686a7723ba  ./io.helidon.common.concurrency/helidon-common-concurrency-project/4.5.5/a8eef5e1f463d856309f4629421dd930f01cf691/helidon-common-concurrency-project-4.5.5.pom
+9ea4dc2a8bbe2540c331c910def7949a1c92b26e482aa5a11b42a7c6022d32f6  ./io.helidon.common.context/helidon-common-context-http/4.5.5/c635632f22ba2b32aba2276e39a1c2f12b631ca8/helidon-common-context-http-4.5.5.jar
+888f456179716822889af15f6fbb2610e1726ac5924a53ffbd332afafdba96f8  ./io.helidon.common.context/helidon-common-context-http/4.5.5/d80601bc941a3a119b69823c94a3ee422be0575e/helidon-common-context-http-4.5.5.pom
+06e4e4edf1ea29bcb549f40aa0dad0bc682a3912642d9337a8f62fafb31f23b5  ./io.helidon.common.features/helidon-common-features-api/4.5.5/79c101bf6ce3693f22ffefddf95c6b564b14e129/helidon-common-features-api-4.5.5.jar
+ae71ed30963d198cd788569414eed8a3793fa8db6fb3f2b624acd86f9cfd2226  ./io.helidon.common.features/helidon-common-features-api/4.5.5/8f1f32bdeb48008db3f3e159b7b47a485e0400c/helidon-common-features-api-4.5.5.pom
+e21dfab4495cbde7e9aaf5fee9ac6bbe69a312ef2422e960a10f7dbfb7bc6736  ./io.helidon.common.features/helidon-common-features-metadata/4.5.5/35bd51b0a0e378747495eb5a2b44ec1d8a9e21e0/helidon-common-features-metadata-4.5.5.pom
+e7a555a41538ebbd895cbc9d69da229169d343cfb7a78f272b3a54078444f641  ./io.helidon.common.features/helidon-common-features-metadata/4.5.5/d56f80625d68752e98347668d14dbd7305925293/helidon-common-features-metadata-4.5.5.jar
+0d02b7cf494826e48a23f40ccb4a3215ec038c2f59e6d9b4fb0dbb680d658e45  ./io.helidon.common.features/helidon-common-features-project/4.5.5/8b6702a7b7ca5c82cc7a032e92b00e9df5609a3f/helidon-common-features-project-4.5.5.pom
+448987eae94b8ed7beedf626b96b86638db728af97f8d9164331ed57d264c34b  ./io.helidon.common.features/helidon-common-features/4.5.5/1462c841f145fa866a381990b4d4debfcceec32a/helidon-common-features-4.5.5.jar
+11e31cfa24cecbbe5caa817745d225f38228c21adb5b430beef075d00e9e7df2  ./io.helidon.common.features/helidon-common-features/4.5.5/ef23c7ac6862c1d893a6018645ecc4e7425950ad/helidon-common-features-4.5.5.pom
+79a7861a285cda36d407274dca8b1f4f2c193fe3eb060bce204a264e36b49b39  ./io.helidon.common.testing/helidon-common-testing-http-junit5/4.5.5/84f3c25e51f2cdd8349287d442dfbdf39260283e/helidon-common-testing-http-junit5-4.5.5.pom
+eb69bf9479b164778cede70cf3065955b6810a22a671d3228870dac2e3d78583  ./io.helidon.common.testing/helidon-common-testing-http-junit5/4.5.5/f143a836add9b8bf8777c72c301fb25a65ade0ec/helidon-common-testing-http-junit5-4.5.5.jar
+5a95d69df888bb2f0885500abc0634f12a3181dc4afdf6a026d54f1de9e35264  ./io.helidon.common.testing/helidon-common-testing-junit5/4.5.5/76ace85070caf9b3fa62d4ddf7935a5d881561a6/helidon-common-testing-junit5-4.5.5.jar
+ee5d36f56d7a626f20a4a443f8203bc58f66a68e6726486fab792abca09de6b6  ./io.helidon.common.testing/helidon-common-testing-junit5/4.5.5/de47e4a8af4f7ca8d8e9ed25f81d698fe84129a2/helidon-common-testing-junit5-4.5.5.pom
+bf62cbda13d8c4a2ee072961bb65412a6a81e9c4d3eb3c4a17c36b778dd1fd38  ./io.helidon.common.testing/helidon-common-testing-project/4.5.5/a6cef30e3c608073aaf9c82de3d9a93e95c3a466/helidon-common-testing-project-4.5.5.pom
+66787e55fa34718203368e5db39f1b6a1599e7a570c05574178eebc35a1fcf1f  ./io.helidon.common.testing/helidon-common-testing-virtual-threads/4.5.5/842eaaa97bd9865feb401812b91a790dabd65ca1/helidon-common-testing-virtual-threads-4.5.5.jar
+ef75d9fc5c1dc0f722898fca58b1be98f9151eec9c24e51e167ea0cae81f2100  ./io.helidon.common.testing/helidon-common-testing-virtual-threads/4.5.5/9d74b5c71c018e14af547adae90f0520df473f36/helidon-common-testing-virtual-threads-4.5.5.pom
+d9052a74bc70ede80b3d98a27560de122efb0d7d4beab1d044e316fb4930ae25  ./io.helidon.common/helidon-common-buffers/4.5.5/6b848a08dd166e40b5b51aff0373352807f017a9/helidon-common-buffers-4.5.5.pom
+3c3f55bf20f6bc7a9be21505c6395714e53764df62035ae179d65bed8be5da8c  ./io.helidon.common/helidon-common-buffers/4.5.5/72eab5669d4b324ddec10b1a389bdd14e8ae842a/helidon-common-buffers-4.5.5.jar
+b3faed5bc73078e51574757e0ebac218fa0b899019678a4d3ebda1bb16d6353c  ./io.helidon.common/helidon-common-config/4.5.5/2a337d15b46f637102626c00ccecceb5d512a741/helidon-common-config-4.5.5.jar
+417c9f1f8a23a970a944bed8097bdc2add2ba15e0136fb87db15c66fd640c021  ./io.helidon.common/helidon-common-config/4.5.5/ed9f66387e67c9f4b8063d077a2fe3299f26afb5/helidon-common-config-4.5.5.pom
+9bd63b3f3596fca8eed269635685bc4c497014f13c5d0c4b45040d3e037d811d  ./io.helidon.common/helidon-common-configurable/4.5.5/c5130f4feb993d205a3285d07c7fb902caacc06/helidon-common-configurable-4.5.5.jar
+172ff67ae88a5b35950d1f697a61b3587775b1bbc956de9d03256fc6c406dc5f  ./io.helidon.common/helidon-common-configurable/4.5.5/f1e360113c4f9694b20e661b6e0651d50a505db3/helidon-common-configurable-4.5.5.pom
+3d14efe045fee30cbb544b68a62c17df67c5ee724d644899c94d25e9cee061cf  ./io.helidon.common/helidon-common-context-project/4.5.5/5debac1d43fa8abe496c1ab8b5b36b4a891adda2/helidon-common-context-project-4.5.5.pom
+fa2895491df70748c7611597b772daa6bf94259b995e7102b92c2e6ff30665e0  ./io.helidon.common/helidon-common-context/4.5.5/498d3eb5aa73db00225aae6b875b1cc292e72d6e/helidon-common-context-4.5.5.pom
+2392275feee0e551fa6dd7edc09271d30aea1a1badcd9fd9fac50a16f470c626  ./io.helidon.common/helidon-common-context/4.5.5/cf25fcc58d6de413bfbad947f30c4d376f62b5e5/helidon-common-context-4.5.5.jar
+11dad055ce3ec986bd5ca6ff0766939824e7538709b2c07a76146c68134ed305  ./io.helidon.common/helidon-common-crypto/4.5.5/36a7d4743fb82b26134f5b6b8112054a3bdfdbb4/helidon-common-crypto-4.5.5.pom
+ba8601021ed4c5777b063b603eab7e486f7200d7aeef9f184664d8e23833d2d0  ./io.helidon.common/helidon-common-crypto/4.5.5/ae14cb0646d71402116c95e922d72b5fde00a590/helidon-common-crypto-4.5.5.jar
+4606947eb322d642568bb86ca765d0b08a7857bd1c71643d25f02c73e98dfcdc  ./io.helidon.common/helidon-common-key-util/4.5.5/96a9dfde4535afd32a5d8e50973d7950800f2a88/helidon-common-key-util-4.5.5.pom
+9f2c45c9246d6fe93b2fd901a797c36b5831b8248aeb43c54777b9daa1bdca1b  ./io.helidon.common/helidon-common-key-util/4.5.5/ca433a8d69119e10f403fcf7db0ae96f4eedca0f/helidon-common-key-util-4.5.5.jar
+ffad3a707b0611eb1515d5a7f536e2dd47401abd6ece8b4d73486053a110883e  ./io.helidon.common/helidon-common-mapper/4.5.5/44d12c43ddeb7dd087869bebc9d192a94455fcd1/helidon-common-mapper-4.5.5.jar
+c8927f89a109e04aeed9707d7457667b601f141cff5dafeab1c1ead4bcc76e9f  ./io.helidon.common/helidon-common-mapper/4.5.5/9c8c194971a507935cbbb5a9b7ee7000aed4f0a4/helidon-common-mapper-4.5.5.pom
+ca66c1795cc59b8ff1e94ae46ace3aeff222802db4cc559ac8ed4aaa63611edb  ./io.helidon.common/helidon-common-media-type/4.5.5/bd5197ee24be3f5aeffec0aab8b87242b03006a2/helidon-common-media-type-4.5.5.pom
+66f822701a84bfab32b492d1d6169b5bea9b0054944cdca14441cb0a3ba331bf  ./io.helidon.common/helidon-common-media-type/4.5.5/c0af8930b163d696b5e007a35d96dd497d6a99bd/helidon-common-media-type-4.5.5.jar
+a0f496ded066f4d6a55b18715807c5853e8db2b99af824b94b71646bbd0c160b  ./io.helidon.common/helidon-common-parameters/4.5.5/165ee940944f708cf2b4ca3e616c74ea2828dc05/helidon-common-parameters-4.5.5.jar
+61173e8b17d00a9649e03fbe18410b47408e14e8eb71138f5e360f77bd7d3cf0  ./io.helidon.common/helidon-common-parameters/4.5.5/b46af64112dd4ebd7daef615802f2f38b49f402b/helidon-common-parameters-4.5.5.pom
+f2763b20ce2d94c5bdde8b426d09f3cf9fe2efd515032f97ab1f38e88ba76b67  ./io.helidon.common/helidon-common-project/4.5.5/2dc8daab3bc278a43e5912e2d8a4e6e2b2375aca/helidon-common-project-4.5.5.pom
+f12e023a9d874e0204170a4dfea130c5c0b30a1f91488f7adae04dcca4555d3f  ./io.helidon.common/helidon-common-resumable/4.5.5/66cde6449d3cbdea10e5f610929b72b046016f2e/helidon-common-resumable-4.5.5.jar
+47fa60b2d850ee48b837216a212060fcfac3db2a2d36a3754f20fed6268f5471  ./io.helidon.common/helidon-common-resumable/4.5.5/d59d0bb7319f9066a683c15c750915aedb522380/helidon-common-resumable-4.5.5.pom
+43faaa48bfab4e795fbbb69e00e78e4cd000052e1d17d1a82cffe35ac90c8ea5  ./io.helidon.common/helidon-common-security/4.5.5/8727ae4aae546edba759f34df7823f10f48f27fa/helidon-common-security-4.5.5.pom
+418d9605cdc17e4b53300ce9570f02b2c33f899b38295904d9eeba8ee845688e  ./io.helidon.common/helidon-common-security/4.5.5/b52acb678e450a2c812c459a76067d4eef2f6a82/helidon-common-security-4.5.5.jar
+ee396b0ce66940a49379460f9ab0fcf21a5ac78332ae9b6286e8761b10ca2e24  ./io.helidon.common/helidon-common-socket/4.5.5/49854e7413f882a8e2f4b9881b2b608e1264a8f0/helidon-common-socket-4.5.5.jar
+5969e8b09f37dae4982fca4bac17d9c538cedf7ff1995d2353ad746835740e21  ./io.helidon.common/helidon-common-socket/4.5.5/5de3b37f1b26d482b61b44959f2a8aa0405ebd07/helidon-common-socket-4.5.5.pom
+0e8fd8f97a027c9a56436034ab21ba40ec29242842220c4ef7a2b368e7cb78a1  ./io.helidon.common/helidon-common-task/4.5.5/2617fc17eada4fff3c00a2a522660cbb356aa19f/helidon-common-task-4.5.5.jar
+de680c99fb30eb955083d7ebbbb5996193dc7a58e0582b9c1bb54384022ede3b  ./io.helidon.common/helidon-common-task/4.5.5/3c1602e802d9071aa383373e35f4b2eeb12cc39d/helidon-common-task-4.5.5.pom
+5d424321b12729a0178f4a1caf2e13884902cbcc98313d4d752725a87778c899  ./io.helidon.common/helidon-common-tls/4.5.5/28f96478c1bcf3a970719ab6fb21692dd4350004/helidon-common-tls-4.5.5.pom
+7d0e58ccc43ac9e723ada80dada87b184d05c1c2c2fcaf04aacebb4cd0d484e4  ./io.helidon.common/helidon-common-tls/4.5.5/8c7304ef4652576a6a61c7c3d52385d73e213722/helidon-common-tls-4.5.5.jar
+0abd69d36720e8be32356c6e39186e8a377785a08662e3c20a8641f9e366dc3b  ./io.helidon.common/helidon-common-types/4.5.5/11e0e714885d00ac6cbdff5c4f9abe273b94d8b7/helidon-common-types-4.5.5.jar
+477bbb8df8f57a056c6c97c8038c5980523dfe7158eee1f9a1002a1f04a3f3fb  ./io.helidon.common/helidon-common-types/4.5.5/be4fca4a175b52c8f6fcfdf0bcbf7c2a694b60f3/helidon-common-types-4.5.5.pom
+620567b36c455cdc160613538849b7c401b6439896fc2252be554a514faef89b  ./io.helidon.common/helidon-common-uri/4.5.5/226a0e5fce56d11fd0b4bc94fb513ad94d3a3161/helidon-common-uri-4.5.5.pom
+2308dc8052d2376f0d8aeead236eb401eebeb05165c730aaed7d1d68830cc67a  ./io.helidon.common/helidon-common-uri/4.5.5/dcd21d922eedf64084aeccbe75a98cda9d696bab/helidon-common-uri-4.5.5.jar
+4cd62c55680243bb535ba277152411d6ccd69e20b01f2ed855bf500d056673b1  ./io.helidon.common/helidon-common/4.5.5/24082d7bc2f889ebc29da70845f3907446d12f0e/helidon-common-4.5.5.jar
+cc292daa0ebf3a0fded0c458f402526c90b58c9dc886cccd8d50b05cca6cd514  ./io.helidon.common/helidon-common/4.5.5/5b52fb6b91a108bba17ab143a6328539ae7fb84c/helidon-common-4.5.5.pom
+9ea9266bc7eae2f63c5944b106722335416f0c22a58fa987c8e2e12923ec2c65  ./io.helidon.config.metadata/helidon-config-metadata-project/4.5.5/cc2a02f25b9ad66b3c5bdbf74fb56bd7002b89f7/helidon-config-metadata-project-4.5.5.pom
+ca6dc341151d0531bd753962d045afcb95d297c30b640482c798f70986b7e9bd  ./io.helidon.config.metadata/helidon-config-metadata/4.5.5/9d64e699af0edddcc3ca4c57e198043e156f5f4e/helidon-config-metadata-4.5.5.jar
+5847f42a7dc975e3ff18307048c181e2491c0d1e9d5a1990c0dd668d48f70e27  ./io.helidon.config.metadata/helidon-config-metadata/4.5.5/fd2794283fc502f9191b26fb836aa0b8accda341/helidon-config-metadata-4.5.5.pom
+02c6e8c5e15a7e616a5f1e9d30ff6a8daee8ca7d971b77daa72474ca581c6ff6  ./io.helidon.config/helidon-config-encryption/4.5.5/db8270568bbecc35218eedbb6b65ef1002729087/helidon-config-encryption-4.5.5.jar
+bb7a1526f6a8f40e14e286e9c257c06e30abbacb840b4d7a6e7ca9e8e8fc1f89  ./io.helidon.config/helidon-config-encryption/4.5.5/e2ceb63b7fc6c94f70c7180b62f5fcae3c52e510/helidon-config-encryption-4.5.5.pom
+94b191ed535e570a2db6d5cadd8b91fcfbf5456220fe4e4d4537ac3c625220c0  ./io.helidon.config/helidon-config-mp/4.5.5/b961a5448979331175b677f644fcdf16d2be43f9/helidon-config-mp-4.5.5.pom
+9f874dc206f08c8fe9f723d1438b8452535462becab9ffee306edf6f44f1231f  ./io.helidon.config/helidon-config-mp/4.5.5/d6141ca506752eeb327ffc5b3fdb936e4aa3acda/helidon-config-mp-4.5.5.jar
+1c321db4c9fefb1724033df7459d82d2b96002249882e22b93230edac628c768  ./io.helidon.config/helidon-config-object-mapping/4.5.5/5c67edf15a8803113de53cbf9b323f49e129b7c9/helidon-config-object-mapping-4.5.5.pom
+40f0222ad139e820ab86c0407c904964fe659f7a8d222bfe1b16decd00393b47  ./io.helidon.config/helidon-config-object-mapping/4.5.5/92653b89a86f5873f86d9ec1cda0a2a96a6e7720/helidon-config-object-mapping-4.5.5.jar
+5c38848a3aadb9661b5a57c550e011a7f9c4a20738ba87c4bc0bf0fcd1b76165  ./io.helidon.config/helidon-config-project/4.5.5/2d8dbd8cf46988afa45cdc22afa69f0caa29b7e4/helidon-config-project-4.5.5.pom
+8bd5b22fa98a859373d0ec182ee0e60e843ed2a9168ca49447e5a44e15996f94  ./io.helidon.config/helidon-config-yaml-mp/4.5.5/20a33ed2da6050efa351630c609acab8060647e1/helidon-config-yaml-mp-4.5.5.jar
+45c158888defb4cc5729450156c7e6bdfc7d54968a3703aef9fb03653e60af20  ./io.helidon.config/helidon-config-yaml-mp/4.5.5/d0d0c7ac4fd5a5860c25d95bd3f4b1e261aec43e/helidon-config-yaml-mp-4.5.5.pom
+8e555110d1db757ca29c03291b31ed716efa0b00a4bae93d4e2be9a406781ba5  ./io.helidon.config/helidon-config-yaml/4.5.5/6e686586ae5dbdd055440a1a89739ef8c3c38306/helidon-config-yaml-4.5.5.pom
+566c1880a811fb1a95373ea9ecd3f01462f68dc38629aaceda38ee85771f98ff  ./io.helidon.config/helidon-config-yaml/4.5.5/7c3488065b7e056612a25ba03c9681f6c1a01c51/helidon-config-yaml-4.5.5.jar
+7997edc603e8dc16518e36cdfb729a993fdc54f81b80e94f876d1bc37a778838  ./io.helidon.config/helidon-config/4.5.5/794ec513de52a4f7eb46ac4519f5fb6328d4821a/helidon-config-4.5.5.jar
+fcbc72bfbd652b77bc0175d0570cf5c9cea63ef285827ce26b3724d0acb51756  ./io.helidon.config/helidon-config/4.5.5/a8bd6340e1ab03abf947b81936b435dfa16993dc/helidon-config-4.5.5.pom
+7605bdb3949becae6199f6371182646e9040b775d84393b48f5eaff032d3d204  ./io.helidon.cors/helidon-cors/4.5.5/89b48faad54bf30c6c2ebc7d6843640b7bfe0b61/helidon-cors-4.5.5.pom
+8c4989e535dda620072cb9b2f1f2e0480819002ebce100da0d154ce4d1908d48  ./io.helidon.cors/helidon-cors/4.5.5/ceab8a6964ee15067e4e2dd654593aba6bb39c8d/helidon-cors-4.5.5.jar
+37555e71f62e3eab6db02999229677dbf7cbd27746da5ddeda55513e39903569  ./io.helidon.http.encoding/helidon-http-encoding-project/4.5.5/f709a49b43f319af197f026124db0cf98cda930b/helidon-http-encoding-project-4.5.5.pom
+b634ba36191c90c27973b3dd0b6ba8d4518b344ad0ef95e241fd6a4854cade34  ./io.helidon.http.encoding/helidon-http-encoding/4.5.5/3d91693df47fdbe9065ca29b1513f9444b709af9/helidon-http-encoding-4.5.5.jar
+a10a5ea68f5615d0cca2becd4550e433b47f4d7cdff29905cdb0801958344bd1  ./io.helidon.http.encoding/helidon-http-encoding/4.5.5/5a1a667d8bfe14cfa63749e8ff180dab83e62352/helidon-http-encoding-4.5.5.pom
+9388d70bfd770b513c20869bbbbc3ff88d1a648e246849bf932ae01b7a08e373  ./io.helidon.http.media/helidon-http-media-jackson/4.5.5/330532b678223301a1b320f7b57ef4db56618659/helidon-http-media-jackson-4.5.5.pom
+54e80cd7112b3599a22f02d591fa6ba7c553c9b27612f84ebdc469cc289bed3e  ./io.helidon.http.media/helidon-http-media-jackson/4.5.5/c92d1c92d2cf52346db71387938a7b588492e02f/helidon-http-media-jackson-4.5.5.jar
+fbc313827a33fca703794c6303b1fec2efe95743758736782c48d7196026a8f0  ./io.helidon.http.media/helidon-http-media-jsonp/4.5.5/75f267bacd39e93551e15b24c7bee81d2bd4d069/helidon-http-media-jsonp-4.5.5.pom
+591e47bb04ba9ea85bad106f7dff6d041e6683d7b1b06e72ac459ec3bc27dc2a  ./io.helidon.http.media/helidon-http-media-jsonp/4.5.5/7d40303ab5335fe7d3f5e56b75665d45642db63/helidon-http-media-jsonp-4.5.5.jar
+55d2fd35ae74133e8962779797ee1407a3446a9c9f5a9e52fc846e2afda4db8a  ./io.helidon.http.media/helidon-http-media-project/4.5.5/a39dc22e409984b9ce49cf58553495d60f2e5d61/helidon-http-media-project-4.5.5.pom
+5d65e887ed66fbe202730a25ec1978b51010deee9e3b5d087441b4df8c243864  ./io.helidon.http.media/helidon-http-media/4.5.5/4bc482681197c0a18e37bcea47af0e1101e92d97/helidon-http-media-4.5.5.jar
+c20fb24462d0a299a6e066b19f5ecf950f5d1372a222810da9b82614bc690f4e  ./io.helidon.http.media/helidon-http-media/4.5.5/87abc74786692d1dc09ad1955013191a897bb1/helidon-http-media-4.5.5.pom
+a234cfa3d7370ffc8eca3a09d2084870621dc55e30e34a9145e4b65ca12a0a80  ./io.helidon.http/helidon-http-http1/4.5.5/a446d01006d0a02403959715cdf7a6252413bc2f/helidon-http-http1-4.5.5.jar
+38df2a5bb1296fb5f9193fe3ab607b7d6cfa6b582eab9f884901336bd8218e49  ./io.helidon.http/helidon-http-http1/4.5.5/ecb7ac47bf5e004de2ea2c705c5169f9d76ad54e/helidon-http-http1-4.5.5.pom
+dfe8ec8d7753df1e20ae409a344fdf9c49496e74a107fd193584341664874249  ./io.helidon.http/helidon-http-project/4.5.5/84731dc15b59b1c7f9f903fde42ffcbc858d846/helidon-http-project-4.5.5.pom
+c853959698d17a815db1147a6bf373524e60bf7217deb477f32d09ca356a6876  ./io.helidon.http/helidon-http/4.5.5/7890904165ccaa8aef806aa4e32b62cec2205fb/helidon-http-4.5.5.pom
+ebfd7e2f2ffcf6658f3f65ff9d330a47d81a93e89161fe18e3cf871a12cdf4f7  ./io.helidon.http/helidon-http/4.5.5/eb0200f0512f25b2e3c118bf1aa5f3dc80bd6cff/helidon-http-4.5.5.jar
+87583bf40d0a895c2fb6cec129485041abc0f47e0e914edd8bff43e8abf6c195  ./io.helidon.jersey/helidon-jersey-media-jsonp/4.5.5/744018d59a03f07a06b9ff9b0efb52ebcf46e672/helidon-jersey-media-jsonp-4.5.5.jar
+c0a0f2592a10425fc44a6b0396348283e569755ca0129164443ab9b21cc06b60  ./io.helidon.jersey/helidon-jersey-media-jsonp/4.5.5/9ad2973f4dae99e206bf1b7723c177a543b3eb89/helidon-jersey-media-jsonp-4.5.5.pom
+81af115c49dde1d46adf1ac4128f08844ab7c0d2be400b58a06480eb301d338b  ./io.helidon.jersey/helidon-jersey-project/4.5.5/7b5ffe50533d63af596b64ae32367d6454a09421/helidon-jersey-project-4.5.5.pom
+bccabb821df699811ee01ecead9674b658a1938a6d8d608723dc3593ad961791  ./io.helidon.jersey/helidon-jersey-server/4.5.5/1d67ab5e7820b0df11b7a0e1bcab348c747a0ac9/helidon-jersey-server-4.5.5.pom
+8cd3a35f9953a9882f34115f5af23acf9d0b7d82c7a3cf25ba020d736f0de125  ./io.helidon.jersey/helidon-jersey-server/4.5.5/3267a4f8cefda8851db1bf38f6718e7ca0e12216/helidon-jersey-server-4.5.5.jar
+99dc4f096698d24772e71cf78aa25be13033fb8a92f5ebac4fefb682f90c3a03  ./io.helidon.jersey/helidon-jersey-webserver/4.5.5/3960fe1056219f1c64e90153e7284eef900ed194/helidon-jersey-webserver-4.5.5.pom
+78a9ec8e2bf399e4ef98993e18f5d4224d3265eb02821a23dcb672b358d80542  ./io.helidon.jersey/helidon-jersey-webserver/4.5.5/a56f7658803bde06741ce06d9998111d6cff2eba/helidon-jersey-webserver-4.5.5.jar
+c00dca3ce37d1b27ddb2aa833f5b0d2ed9c83f8d9b7c42e93bf541b5a86e0651  ./io.helidon.logging/helidon-logging-common/4.5.5/6566960f8a27f7cc4798be64c9251ae43ef87a0/helidon-logging-common-4.5.5.jar
+bb0eba60fa4460b595ab160b5bbdefcc1b1c8b21a4c0c4ef7c0c9315e5826f63  ./io.helidon.logging/helidon-logging-common/4.5.5/a7744c957d2d182f7e0269dc64ddca4a112b3e12/helidon-logging-common-4.5.5.pom
+86a35f731328adbee415db125b6157cba685d78989ff7cd4a71c3164b1c4716a  ./io.helidon.logging/helidon-logging-jul/4.5.5/f329a40b3861fdf3b16ed33abc9358e8a69e596d/helidon-logging-jul-4.5.5.jar
+e5446711fcf19411cd0f3282938250a04a4b36ec5215d8fb3bff2956a656a160  ./io.helidon.logging/helidon-logging-jul/4.5.5/f7987b85b1032766ad91313d93328c899c762dbf/helidon-logging-jul-4.5.5.pom
+061f5a866cccdd53f23abe3927462c345bb7e8720d6fe96c289653b6f7baddd1  ./io.helidon.logging/helidon-logging-project/4.5.5/df6fe67ee1f0fca2d4d6d67f1f66c473b7a46519/helidon-logging-project-4.5.5.pom
+a4f351d0c206ee7da363cb751cd2620d7eae96229b7a186b5a6ebf35deacea38  ./io.helidon.metadata/helidon-metadata-hson/4.5.5/94e3cd7a792f68d63c64e2014783d0d7bc8adcef/helidon-metadata-hson-4.5.5.jar
+324fce4ce0ab6324c2c5a7d35775cc1ee85cf0ed305decbbf35211870f9d21f1  ./io.helidon.metadata/helidon-metadata-hson/4.5.5/b7b3d8e5815ff0869b260bb340630a9664ae5416/helidon-metadata-hson-4.5.5.pom
+dba1bc2eba760ffadd79f46339ebdb9dfda5fc641cf85c8a1a010c591742a258  ./io.helidon.metadata/helidon-metadata-project/4.5.5/31eb5db3cf407154394be9c1b4b1520cc6a74c57/helidon-metadata-project-4.5.5.pom
+cb1ee1ec738edb1507ebe0f5ff436b213ae6978a66e254d5f10bf924a89885a3  ./io.helidon.metadata/helidon-metadata-reflection/4.5.5/1e78071571a90396a556bfc1e0c0c35b96e66ac3/helidon-metadata-reflection-4.5.5.pom
+975cccd920823fe3ee3899330d4e6f6f4365d39faeae7d9268ddd533751d3056  ./io.helidon.metadata/helidon-metadata-reflection/4.5.5/a385a9337a33db36abcf9baad41601497a32bf32/helidon-metadata-reflection-4.5.5.jar
+41c1fb7b6dac976c0f469b0769e3b4ea1d2d0642435de0bbb4c111b7d0243489  ./io.helidon.metadata/helidon-metadata/4.5.5/28aa7d304afc7b25769c1a8495372a24d652014c/helidon-metadata-4.5.5.pom
+e2b602593a499436852d28a03616725f77be601c1616f3070a1fe7c7bf2d020f  ./io.helidon.metadata/helidon-metadata/4.5.5/8965562598c3643ca3341737d662ab4e1ea8e6e8/helidon-metadata-4.5.5.jar
+f1ddde31af2f3141a93b60eeb7e34d59c201b2359941b514aa5a537f00999e1f  ./io.helidon.metrics/helidon-metrics-api/4.5.5/96134c42d018f58db3637668011c0a1a39d24fb9/helidon-metrics-api-4.5.5.pom
+b9960bedfd90961b130ecb895abcfedf04e28d120e00c2d2456354928b5af95a  ./io.helidon.metrics/helidon-metrics-api/4.5.5/e329089b55a3e1457f1ba13d4156f507f4f95e20/helidon-metrics-api-4.5.5.jar
+24b5df19080aeda73974dedec41bab1b71840fac8196515af45d3325480ca02c  ./io.helidon.metrics/helidon-metrics-project/4.5.5/753f5fa28b8ace6e7e665440273228a760cef898/helidon-metrics-project-4.5.5.pom
+2f964604e182a816f58f0cb43bf19ebb402db76b411d8a539e77bf21fa2a89ed  ./io.helidon.microprofile.bundles/bundles-project/4.5.5/8fac88082c51c4b8783a592587ae15da40f645c5/bundles-project-4.5.5.pom
+2b394fbdb0bf414eb9b40e0edb91568dcbf2bb5498eb3e9945535bba1abb386c  ./io.helidon.microprofile.bundles/helidon-microprofile-core/4.5.5/68e7a414162a2a51051efc1253f45a075744761b/helidon-microprofile-core-4.5.5.pom
+0ca9e927404de1f4496dee68f210605f96f258151abc8edf343640d54423004c  ./io.helidon.microprofile.bundles/helidon-microprofile-core/4.5.5/ee1d59292d4f8b7b768c183686f5399ce123b3a3/helidon-microprofile-core-4.5.5.jar
+b6b849bdd0bf77f656129021b6994ff96d2c8c9d67a512dd0c52b9d48606d859  ./io.helidon.microprofile.cdi/helidon-microprofile-cdi/4.5.5/a174b7d97ff39728d33286376acde7805bf258ba/helidon-microprofile-cdi-4.5.5.pom
+17fa0e5c1f7783132c06a945530c10837de52b02502a47be420b0692eb580c55  ./io.helidon.microprofile.cdi/helidon-microprofile-cdi/4.5.5/bbcd083322a76edd173310e9a4700c716496ac9a/helidon-microprofile-cdi-4.5.5.jar
+33a2e26ca9574c0e50d4d4453a702bc5d7991d35adbb1b6a53e3d3db5de4f13e  ./io.helidon.microprofile.config/helidon-microprofile-config/4.5.5/cd59cc65bd7a7345187e18c1ec8241d54c0a40e2/helidon-microprofile-config-4.5.5.jar
+a626c130566d00277f457b8ede2783ab4a04c93139154c668cecf06c4374bb69  ./io.helidon.microprofile.config/helidon-microprofile-config/4.5.5/f2124ace3379f1f7eaf240ee99b38aab63afba8c/helidon-microprofile-config-4.5.5.pom
+723120ab48f8a1766a985aa8147c412ea5144e568382ca92e883d28d57d96bcc  ./io.helidon.microprofile.server/helidon-microprofile-server/4.5.5/65e2c7564ca5a0de68af0a8eeddb6c2effb3b424/helidon-microprofile-server-4.5.5.pom
+1cf2df6fa5657f5660c1f7b3ef79b39e0be9241022733ebb4b8d5c0841a8272e  ./io.helidon.microprofile.server/helidon-microprofile-server/4.5.5/88608455cfae408378bc869b2abca0d2fa021c1c/helidon-microprofile-server-4.5.5.jar
+5b417ba2e905081bd3779cf998a9033ef92872e9c21e02eb82df7e43ea16f5ed  ./io.helidon.microprofile.weld/helidon-microprofile-weld-project/4.5.5/ad2f30057bbb72b7352054e2c146003387ed6fa5/helidon-microprofile-weld-project-4.5.5.pom
+f59c963377a3f5e7b5418c1167c774d837303735b9722bdcd718dfa13faa293d  ./io.helidon.microprofile.weld/weld-core-impl/4.5.5/1e23f116b450f0ee141c826526eec85a71f669a8/weld-core-impl-4.5.5.pom
+c4a02501cc1ec00900a8a7bf09672936ef200952fbacd8252a4d915968f03d5a  ./io.helidon.microprofile.weld/weld-core-impl/4.5.5/e2cb7e2b662c551b76fa267ce2b23db4c80d48c2/weld-core-impl-4.5.5.jar
+432980d12b21476057f69d091055e6fe1a0d73301a881c3d5767b8e3bbe6e4ed  ./io.helidon.microprofile.weld/weld-se-core/4.5.5/1139f856d0d759ea35e77ae67e81964877de148f/weld-se-core-4.5.5.pom
+f633e58187c9a6202af32193e8069cfb04908461a0c68b1aebdcf26361daa786  ./io.helidon.microprofile.weld/weld-se-core/4.5.5/2ac6c035c927c9c6004c92a6a1e87e2580a87c6f/weld-se-core-4.5.5.jar
+65c70fca58c5b242109ead0b078f2b75778c1cc22aab377b62f2ffd5378c2fcb  ./io.helidon.microprofile/helidon-microprofile-project/4.5.5/dcfb041b4b626895761a62ce859532d8be82f88a/helidon-microprofile-project-4.5.5.pom
+f90aee24be2638690e0e0de7c4d2701707ed6f1896c788e4f11d68181c277b13  ./io.helidon.service/helidon-service-metadata/4.5.5/12f05511cfe9304fac0857d7f576e78c89724dcd/helidon-service-metadata-4.5.5.jar
+1dd071f0516dfd4db887e105f13b97700299a005edab247cd7a03afabcec1c46  ./io.helidon.service/helidon-service-metadata/4.5.5/785a2c9024834ee8c97eb8598ef2a2f9158b0227/helidon-service-metadata-4.5.5.pom
+bad2b9ad090731b5a5ffb1060a466427d96d652281385beb34ce27688f0d2c0e  ./io.helidon.service/helidon-service-project/4.5.5/6c1a0c01232c5015378d21092fbc0f5ed004e383/helidon-service-project-4.5.5.pom
+e1b8e340e8fed6fe0139f03152d0f5fa0310aad41864baff0d37bd1d6fe47f97  ./io.helidon.service/helidon-service-registry/4.5.5/34d5708c45444e02d7b570ea3dd242e97acff873/helidon-service-registry-4.5.5.jar
+bd483fb8796241c0065b5c1013ecd4acbfb553ef5f7a9b7812b1fda79c94f281  ./io.helidon.service/helidon-service-registry/4.5.5/91e09085484fe93fa06ac44581b6b396a5af6dfc/helidon-service-registry-4.5.5.pom
+1b2bed0f1ce37dfdffb28e33b2eafbc13a2a8055712f2c08c39ec27c3766b1d5  ./io.helidon.testing/helidon-testing-junit5/4.5.5/5ef562e3a7cbabeec68068b65acc435b7b60be10/helidon-testing-junit5-4.5.5.jar
+ed5d97dd31b10cedcfb633a7e659e793f7a0fd28d2cf95303262f1d467d2b8da  ./io.helidon.testing/helidon-testing-junit5/4.5.5/6448038edd13fa750af4484df93f623a5217e05/helidon-testing-junit5-4.5.5.pom
+c19a66a9a53788c96a78585f595ad7c86e06e3ef5ec476306f448f3591fff20c  ./io.helidon.testing/helidon-testing-project/4.5.5/2e0836b89460e32fed30527bed948c94c48aaa47/helidon-testing-project-4.5.5.pom
+46c948db5d85d7a81c9728a79c5356312b29bb19e45448bfc1375d2d8232148e  ./io.helidon.testing/helidon-testing/4.5.5/35a7a3f506794f1d59f484960be50fb9a7fa2421/helidon-testing-4.5.5.jar
+0689c2c2cb2743f683b019ec7375d672ef94c6e89be753271c3725c4a6ced8ba  ./io.helidon.testing/helidon-testing/4.5.5/364d09aaa2d9663dcfc423921c7016f1272743fa/helidon-testing-4.5.5.pom
+bf3232ce9d2cfa61f971e965b0c49bea59b2602d5712040243f8bb2617040fe3  ./io.helidon.webclient/helidon-webclient-api/4.5.5/b23ac165f04402f5928ec1f0bf8e02d518c654bd/helidon-webclient-api-4.5.5.pom
+d224975b8fcce25025b1b3f995c9d6fa121c8008903913475a5106dd76e6455d  ./io.helidon.webclient/helidon-webclient-api/4.5.5/d39704adef6a257615485f5332e044de4dcfaff8/helidon-webclient-api-4.5.5.jar
+2a5ce20970011592b767ee581fa9a70b90233ad8bf1874098b980e0ae59951aa  ./io.helidon.webclient/helidon-webclient-http1/4.5.5/f842cd5397defbf09de6a68e225bc4f170f590c3/helidon-webclient-http1-4.5.5.pom
+3044f105dbc5d3f78e0dcb1d0a6bb06b055751f66d35ef81a65cced7ea066903  ./io.helidon.webclient/helidon-webclient-http1/4.5.5/fa4422b569ba4ccd4397729d682043766db15f54/helidon-webclient-http1-4.5.5.jar
+6ecba7a9205362cf85e10d724216d33121e8feac3f396c62c6ac6758dec7310b  ./io.helidon.webclient/helidon-webclient-project/4.5.5/5eaa3513e5faacc539f6b1d70211930df123d011/helidon-webclient-project-4.5.5.pom
+96c4de0f778ac3a384535fdd063d5916e8a0091d626b82a9374e4e3c0327dfeb  ./io.helidon.webclient/helidon-webclient/4.5.5/b2a0a68d525f7d7f701d85e7ac155994ca117c8c/helidon-webclient-4.5.5.pom
+aa1d146d14f23abd8cb2acc148c3426af59050282174ac4f9d1b2883b2700b9f  ./io.helidon.webclient/helidon-webclient/4.5.5/f208daf8cad39eb73a5e8c512b54258dfe256a13/helidon-webclient-4.5.5.jar
+7f1096d4076e4583750462a16faa20dc54d84b17941d2d71bcb4ab089aadd023  ./io.helidon.webserver.observe/helidon-webserver-observe-project/4.5.5/60abfd05242730aa9ea2775a3fc5df6ce4ac07e5/helidon-webserver-observe-project-4.5.5.pom
+ce824aab88a8063b2659b96cf0942bb71c25e0dec1859a750d54ec32950f2a78  ./io.helidon.webserver.observe/helidon-webserver-observe/4.5.5/8e4ec9ac6eab8066fb44ba56d8cadc0aae070c7b/helidon-webserver-observe-4.5.5.pom
+949ce973b3e0b003adef0e2109e64856ea8394527f491dde9ca0c601ac5b33d7  ./io.helidon.webserver.observe/helidon-webserver-observe/4.5.5/d80af100b92fda5d805def4292ca9d48a7de29e6/helidon-webserver-observe-4.5.5.jar
+e10567909713892d4ee94092d92bf73db3d6b8d39c03ee990d3b74e73a181057  ./io.helidon.webserver.testing.junit5/helidon-webserver-testing-junit5-project/4.5.5/818df647ef0e63010940b5d6950db91c83513854/helidon-webserver-testing-junit5-project-4.5.5.pom
+2a848a7aef9d631944d6a71a86202c4a0ecae184909954409a60396da8805e04  ./io.helidon.webserver.testing.junit5/helidon-webserver-testing-junit5/4.5.5/61a2526530cf75eaa6fbe9f43a3c83d0b78c8032/helidon-webserver-testing-junit5-4.5.5.jar
+d274ca6d4ab5c3ccc394321a232ed36c466004a802cd3b152286c61c69095a69  ./io.helidon.webserver.testing.junit5/helidon-webserver-testing-junit5/4.5.5/f0df6569c67a6a7d78282591e3852a65310da22b/helidon-webserver-testing-junit5-4.5.5.pom
+c56a2262f9d612380fe7970349b676efb4d50fa678f10a63a815ca961587c9e7  ./io.helidon.webserver.testing/helidon-webserver-testing-project/4.5.5/1c828756ec83cae1c25f4f6d9ab4a9299a4e6231/helidon-webserver-testing-project-4.5.5.pom
+713e5a88fcdfb9b18b8f9dace46bdbba6e7bb4d5d2eeaa275cd9f4f385550ebd  ./io.helidon.webserver/helidon-webserver-context/4.5.5/19f031c35fdfac6cef7e2b928754bc5be92874be/helidon-webserver-context-4.5.5.pom
+d8dfd9b1e495330af83157608721fb6430572f494172742f0dd875b747e2e5b7  ./io.helidon.webserver/helidon-webserver-context/4.5.5/517f42efd1a5b1d752c3f4284ed8e74a0ea8b845/helidon-webserver-context-4.5.5.jar
+97a7acde7fcd7921c9b11d3d333b7825e09f9d81dfe46fe286ea2217c9622726  ./io.helidon.webserver/helidon-webserver-cors/4.5.5/5ab4f3248f2ed5846029ff97e419162deb520820/helidon-webserver-cors-4.5.5.pom
+c004c134d6a656f42499626066db99999163b812de21c0bfadf0b53e253a655a  ./io.helidon.webserver/helidon-webserver-cors/4.5.5/ecdab108ff548ab63cd34f9d6d633b55431ff1c/helidon-webserver-cors-4.5.5.jar
+acc4c2491c73ab23b5c29cf9f38c362fd8f01a331cc1ab3eca760e7aea7c43d6  ./io.helidon.webserver/helidon-webserver-project/4.5.5/57fadfc0719b0e0da1be74fb2a2d0a87ad2503f/helidon-webserver-project-4.5.5.pom
+39071b6d6cccc00952818e972cfb7ac68797abc09e5fca842ff09745da0c6645  ./io.helidon.webserver/helidon-webserver-static-content/4.5.5/509e24f5f55476126106c17cdf61110afeeb465b/helidon-webserver-static-content-4.5.5.pom
+d54406ae4af4d442c0eda0ae69d1cf7d8ad9b9e9eb6c9a69be5ceabf4fa08b6e  ./io.helidon.webserver/helidon-webserver-static-content/4.5.5/5e276048e8a1ecfe00bc7ad5849905eec5e050ac/helidon-webserver-static-content-4.5.5.jar
+f0962f9f82cd4dac75f0094ac8106937a691ebf65e17993bfb868f4ec622c021  ./io.helidon.webserver/helidon-webserver-websocket/4.5.5/4c616f345ded41e4e3a6c3b89d240406ea9e05/helidon-webserver-websocket-4.5.5.pom
+02aea1f1a053ca7ab21e838644289e01cc18481fab5af1cff48a5f1d7a9b6046  ./io.helidon.webserver/helidon-webserver-websocket/4.5.5/793868f29bfa713e49cf22cbb8c3dc6a379b7123/helidon-webserver-websocket-4.5.5.jar
+f9e0af504a4dca575ecb1d42941c8da03e336fba71e073b033010360887f5dac  ./io.helidon.webserver/helidon-webserver/4.5.5/92362d8be28d0024f025b40815f5f1dbe7827190/helidon-webserver-4.5.5.jar
+b8a05f869aa2df28c65c1394a3b7ff6cb8b418394f5edf3a748a0dda1e77c8fb  ./io.helidon.webserver/helidon-webserver/4.5.5/f62f55c5a20cfc5d30db8a61a74ef5c012531432/helidon-webserver-4.5.5.pom
+0aa4dcbd0bd8bfe7af663fb04e43b1e448e94e7b0fa3f9ababda9d0e83aad046  ./io.helidon.websocket/helidon-websocket/4.5.5/851f119cecccbb526af84933a10678be7572131b/helidon-websocket-4.5.5.jar
+f12dd714cbbc5fbc86ba7d102f7d21536bcd70be6d4261b75da57b5a77934212  ./io.helidon.websocket/helidon-websocket/4.5.5/b076e5b3cc74dbe9ced87a3f3280211a5a13ba96/helidon-websocket-4.5.5.pom
+5cf2d21e6fd7e53ec0028db47cf9fd7137fba9ed77a7863fad5396d8447125e0  ./io.helidon/helidon-bom/4.5.5/41a31d424b1337001e76e8749bf5fc919a52b44/helidon-bom-4.5.5.pom
+fa0b46e0d426d409b6c2eae71ab47e62a4719dc343615269f4a27ed7521ecd63  ./io.helidon/helidon-dependencies/4.5.5/d80c37135e96580390d4022c3e8a0989aa610531/helidon-dependencies-4.5.5.pom
+9e690b5da3557750dad0adf9d238647c95b45c5fa175c7e219b0ffb3084ff178  ./io.helidon/helidon-parent/4.5.5/78cda774a5a4def62f360f644be53c1770cbb569/helidon-parent-4.5.5.pom
+746e5e64255380f5e00d3ef6975e621ed92814dda518ed438fa68c709b55dfe2  ./io.helidon/helidon-project/4.5.5/3cd20bc543c8578df8b114b9d8c6b73cd3c1cd6c/helidon-project-4.5.5.pom
+18f62858ab84d0c0a7a54c8da425270ed5f66b047fe00c2fc8d10036dffa4b76  ./io.helidon/helidon/4.5.5/aedd2ef30d4b83dda9e48138fc5344720043b016/helidon-4.5.5.jar
+5459bd4d52f43664d408c5112293f04e1bd7d7976e4f05b5b3e3fae9aeadbc18  ./io.helidon/helidon/4.5.5/e0bd1fd1f8285bed8f3778dc115aa5d5fe859122/helidon-4.5.5.pom
+1217c23097ca3bd36121ef14daf14a55ff07aa3777e31b578894407bd98a3735  ./io.modelcontextprotocol.sdk/mcp-core/2.0.1/1e327244b5544097291ec2de311681bf9b0ee377/mcp-core-2.0.1.jar
+7bcea2b9bf10b3c9944a19479d0ba126551be14a20ef94ddac2d783ade83e2dc  ./io.modelcontextprotocol.sdk/mcp-core/2.0.1/c286a9e6ecc8254b5feadd826b3831d4abd0d5e5/mcp-core-2.0.1.pom
+110a884d720f93f85e17084e23416c4d26bf7556d65102263904c4e2160af53d  ./io.modelcontextprotocol.sdk/mcp-json-jackson2/2.0.1/ccc07fe0af84b1f6268a3b6ed66b727ebad3fc5d/mcp-json-jackson2-2.0.1.pom
+30dd78d36c8c58c9e2d21fcf4f03a9afc464a3fcbf74fd1a06b3193f16f6b828  ./io.modelcontextprotocol.sdk/mcp-json-jackson2/2.0.1/cd86e0c16028042fbe8ed4de6aeb8a27281590ea/mcp-json-jackson2-2.0.1.jar
+f415dd0e34e8896dd3b57894f3d53b0437a3a4ea74d8b70fd8b8f39e310d197b  ./io.netty/netty-bom/4.1.138.Final/1dc5c14a13f3c9d900921e6dbab6cf8bc563aec1/netty-bom-4.1.138.Final.pom
+0951aa35bdcbf6dbc87af75a67e9af43c01687ed571f77c2e9195417c3afe969  ./io.netty/netty-bom/4.2.17.Final/1e970f2cd3b4acce626123a2b8570e8317c4c110/netty-bom-4.2.17.Final.pom
+de9fa8147013f4df75c28bba030fdc62a495a8331314b317efd027a51eab43c9  ./io.netty/netty-buffer/4.2.18.Final/42b07b87e975d7193d84dfa9b5e9a9169a5934bf/netty-buffer-4.2.18.Final.pom
+fdf236d2b76aa9710684401fdad7dff9dec56e43da5d39172c9a55ba5f14b360  ./io.netty/netty-buffer/4.2.18.Final/62e970871a61c58ff7164e076bb8032a1ea444af/netty-buffer-4.2.18.Final.jar
+7e4612bead7ba88ac6f7908fa722f90ad6835ea96505c9e40b2f93686c1f61f3  ./io.netty/netty-codec-base/4.2.18.Final/58739f9f05f1806e1117401e1982b04d7a02f3b/netty-codec-base-4.2.18.Final.jar
+ecf23b1309430129f053e7e0036e3299b6ac2947966b2b52c648f604bfa536da  ./io.netty/netty-codec-base/4.2.18.Final/7e1928cc3e599740c67fd5a09c2edd3bd1c6eb48/netty-codec-base-4.2.18.Final.pom
+20970622925f5838e3b32c823ddc495dd5af063c829c1e3041b679fda895e8a3  ./io.netty/netty-codec-compression/4.2.18.Final/df88dd93eb562820368391a9e3afff06235ea7de/netty-codec-compression-4.2.18.Final.pom
+9d8a4b9a6a2a166ec5a4bbe51a78b4f6a726457c51d81495743c7e7ccb9f4765  ./io.netty/netty-codec-compression/4.2.18.Final/f6f9e4372da33ca4f96b7af528ec8c26932f9fde/netty-codec-compression-4.2.18.Final.jar
+6f4b6da1483a82a637804740c2fb61385c9337a5e7ae5e357720cc03ba60b728  ./io.netty/netty-codec-dns/4.2.18.Final/b89710bfb47ad07d5fd936829aba9a06fcfbcd0a/netty-codec-dns-4.2.18.Final.jar
+2f900f2d0112779abb6f9e3c755791e1a6a918d112591616818858a4b37c2b1b  ./io.netty/netty-codec-dns/4.2.18.Final/e023c37ad9ac07007e509eb1fb225663c6477503/netty-codec-dns-4.2.18.Final.pom
+2d50765eb58591ce35146c54ca032a257808d2165d8985a8522c70ea1470e8d7  ./io.netty/netty-codec-http/4.2.18.Final/25d8eed33ee14c6691250df4115604cf6a41340a/netty-codec-http-4.2.18.Final.jar
+a8dae80f5f03c884b5c808bab6c6f9d1efee4c7c29db2fcaefbd81eb31af45f3  ./io.netty/netty-codec-http/4.2.18.Final/55d916474a4558a13ad6f7af6f3988271e3699b9/netty-codec-http-4.2.18.Final.pom
+576ddcfb51b78e86f145c9a52b60e500b1a1d5a257cafec8aa5416ffba044b49  ./io.netty/netty-codec-http2/4.1.137.Final/5d126aebae617ec57a9f3f2d9d90db589031b13b/netty-codec-http2-4.1.137.Final.jar
+02d3f7e352077e3663bd188bf53a944a1434e410ea582e5731edac4f96a70d58  ./io.netty/netty-codec-http2/4.1.137.Final/64685add639b3c28a4e39cb047855e0ecd26fcaa/netty-codec-http2-4.1.137.Final.pom
+2ddd376fc8af75f0971fe80f44cb77e8a37cdc7662f8d17333d2bbbd85c0a45a  ./io.netty/netty-codec-http2/4.1.138.Final/7ba5a3a8b7fb8a2184f9cacc09a24a777d0d8f29/netty-codec-http2-4.1.138.Final.pom
+c7521231535c252903d9e424e162f789b5b55b0b0799628ea466a9b3daf49dae  ./io.netty/netty-codec-http2/4.1.138.Final/f33a06cd1d952bf50053942e1593bf60847c058f/netty-codec-http2-4.1.138.Final.jar
+eccf83cbbd1319db879424c4559d465dc43251fe1a8ff759c4320b5adbcf26b7  ./io.netty/netty-codec-marshalling/4.2.18.Final/79eb01b95f4ce481ccac4157c865a2b0058e92ab/netty-codec-marshalling-4.2.18.Final.jar
+1e0fd3d8bcc9c3e39d8b6975c73f19b2821d35ed1e202022652388faca85ade7  ./io.netty/netty-codec-marshalling/4.2.18.Final/e6bab25a559ca8fe8223b8259ed9900afb50bab2/netty-codec-marshalling-4.2.18.Final.pom
+6f28aafc6121aa605c29df6fd07a9f7dc1a7388ea20c8fb1ef1a65d3002df9fd  ./io.netty/netty-codec-mqtt/4.2.18.Final/1382352aab536c2b8d2b3eee832e82cc40989ff4/netty-codec-mqtt-4.2.18.Final.pom
+2c43f4e75beb6efba94ee6dd63a877d21cc611888e2a49f04e9dce28b874bfe4  ./io.netty/netty-codec-mqtt/4.2.18.Final/91a880644edc845984d2459cdd8c4a57faeba4f3/netty-codec-mqtt-4.2.18.Final.jar
+c86fd467c09cfe6c48c79479ce009a477e6cb4a96aad2ca6e0eb5a3b0a6dec1c  ./io.netty/netty-codec-protobuf/4.2.18.Final/879223eaba7c4b98bfd9819f8d94a79aca50e93a/netty-codec-protobuf-4.2.18.Final.pom
+1bcaedd0da94f8579477f0848e910c24aced8b1ed7c3e1bff16d56fd0229b516  ./io.netty/netty-codec-protobuf/4.2.18.Final/938321fed641687191a2f63662b413cb1566f62f/netty-codec-protobuf-4.2.18.Final.jar
+cdf7b6e497dce98fe6c3a0fee65e7db9697fbe5d6095e789caaa26c800e7f823  ./io.netty/netty-codec-socks/4.1.137.Final/42eb349c6953ee2cf93d4377984f016205dd9135/netty-codec-socks-4.1.137.Final.pom
+4a6190e08988c058bfeef2b5965e71946439c771abf721c68f4039b4e7b023e8  ./io.netty/netty-codec-socks/4.1.137.Final/749c5baf033a6ec681e43ebdb6716f440b6776c/netty-codec-socks-4.1.137.Final.jar
+17c4a7699fc2a13b70a5c29b21861c7ac03bd82689a82863383cc7e8c0cd0e27  ./io.netty/netty-codec/4.2.18.Final/4063c4714661438d6b7c0bc61ea1e4b235c63b86/netty-codec-4.2.18.Final.pom
+439645eb5061f8f50fbf27afacce394e4cecc4d373e1f7a384837e4661d5f430  ./io.netty/netty-codec/4.2.18.Final/fb177622fb8723c58a5025b6a6bb78ce5e9a38a4/netty-codec-4.2.18.Final.jar
+d87194f803e1bdc84bb8d5a982a28b57b99da1d6e71ecc172f52e4cd00e46914  ./io.netty/netty-common/4.2.18.Final/2dbb64ea7b454f747d44020309ef0975ebdc068/netty-common-4.2.18.Final.pom
+5d97cae5669685872339698efe13f74fe3cdb2dccdb36963b2352bd95acf7070  ./io.netty/netty-common/4.2.18.Final/aa06ef3310c8ad1e506ec14ab3794f9e26438121/netty-common-4.2.18.Final.jar
+09c22131eae983bff6f67f2b926ae326faa330d1b29049dc792ce4ded49255aa  ./io.netty/netty-handler-proxy/4.1.137.Final/50d1f82bfd21ac4215c399b735ba84f9ad8c0bfe/netty-handler-proxy-4.1.137.Final.pom
+843de10c4cef34cbc1a5344090f1b57db532fbebf141559862da675f6b656df4  ./io.netty/netty-handler-proxy/4.1.137.Final/da0ce3ce43eea75d6ce657dbf562f63d7e7385a/netty-handler-proxy-4.1.137.Final.jar
+f480dd0ad6abce8a4ec64d590bc7f2fa67f0fb4bca18f811a54fa491176f2ddd  ./io.netty/netty-handler/4.2.18.Final/afae60c9716d4a0eb40ce69c8b50d67e24f55580/netty-handler-4.2.18.Final.pom
+6d5a08d9dd6d7d0211202e22dbb1629b23a62550335c7e80892da1d4cb115540  ./io.netty/netty-handler/4.2.18.Final/b946698c37ab69603a4f0df8180f9594d89cf4b7/netty-handler-4.2.18.Final.jar
+57fba2cf45d7151f0019c12da97e414515a9b28fafa5ac332ae429dc6c09003e  ./io.netty/netty-parent/4.1.135.Final/2a643615d2e514eb9844e60323aa70bce851b46e/netty-parent-4.1.135.Final.pom
+27e3f74480fdc4bff6469ab9e9983f4a1e42fa1589a37e13b5ec290e2a913e6b  ./io.netty/netty-parent/4.1.137.Final/f105dbb95c55e632df5b2d06d6a6591c997e05f3/netty-parent-4.1.137.Final.pom
+74ee1ff52e50c3fd25a9b6aad2f132c8f3fce4e9fad6b15044905d911a44d553  ./io.netty/netty-parent/4.1.138.Final/2f187787e77b38190c23de38b1aee40e792cb72e/netty-parent-4.1.138.Final.pom
+eaba8a01e7da7b913eacb9158f9529ac1c828f92ceebc5bc125dda913d936855  ./io.netty/netty-parent/4.2.18.Final/d2053eaafd22b187feff2e2efa34fef1bb257554/netty-parent-4.2.18.Final.pom
+4aab49a507dbbe446ad2c6a7587fe69c511defa6c273ce1a559e3458a3378a5b  ./io.netty/netty-resolver-dns-classes-macos/4.1.135.Final/508fc43de462e60c814e76d7e23dea59b0cc4fe8/netty-resolver-dns-classes-macos-4.1.135.Final.jar
+d1eb05bce4b1d0dffc72467701791e1973f53f82771fabee1da6d95cf4655e43  ./io.netty/netty-resolver-dns-classes-macos/4.1.135.Final/6e68290adc4c0914f400307f1b8b73a69043159b/netty-resolver-dns-classes-macos-4.1.135.Final.pom
+0c86fa27317c4172fff03a0c20286e2c62ef9d60ad78f389a83ede48a5bb54cd  ./io.netty/netty-resolver-dns-native-macos/4.1.135.Final/160036ecf20002bf9b7b563ea2101f26c3ee64d8/netty-resolver-dns-native-macos-4.1.135.Final-osx-x86_64.jar
+a8676118d899574d243de1f34fec9512dd099af4cb2ac6adee2916122e9bff07  ./io.netty/netty-resolver-dns-native-macos/4.1.135.Final/a3c14b6aab61a8cf8822fbfe6362e20c522f8e0d/netty-resolver-dns-native-macos-4.1.135.Final.pom
+7dd3ec96bef04abc91a0f461f8acc19ebc0738c257ea653aea9dd0ad67b3b1ce  ./io.netty/netty-resolver-dns/4.2.18.Final/139f12718e993ebb19f64ef5eb95167f69dc97bf/netty-resolver-dns-4.2.18.Final.jar
+12d884fec9f56b95cc7a7f01428c0a2e42a3ae95df5eaaeb744bd5e75a93735b  ./io.netty/netty-resolver-dns/4.2.18.Final/317c21a252bfa5699e34465e21a66b186ce14965/netty-resolver-dns-4.2.18.Final.pom
+d87958d9f5e2b5e62223f8c7af79870b96b91ebc8fb77b846432989fcb71af78  ./io.netty/netty-resolver/4.2.18.Final/1a6fe63015b78f0d4fa759428f25d00286985add/netty-resolver-4.2.18.Final.pom
+68373ec544cf769ba17bf2ef455166d98f2c260dff536edf35ef57067a9c155f  ./io.netty/netty-resolver/4.2.18.Final/9d21e01c476a1f92b9dc07d968d2a02810b2fba1/netty-resolver-4.2.18.Final.jar
+8648fb9fcf9983f227a5d5d257aead679efa11e81afbc8a55b36828416c8af1a  ./io.netty/netty-tcnative-boringssl-static/2.0.81.Final/7948e66d8c4e3aa5db4e7b5bf6681b01b7a15bab/netty-tcnative-boringssl-static-2.0.81.Final.pom
+d22dfe44e11aab6f9cc36c83b621e9b925a830e15fce2fa40483079d748207a9  ./io.netty/netty-tcnative-boringssl-static/2.0.81.Final/8037d3d283011c5c571011871f9ef7f778a632f2/netty-tcnative-boringssl-static-2.0.81.Final.jar
+b317bff5c41fea5a2c2eefebcc25c5ee486726c93e580200bc4c9ec7fc33e1f2  ./io.netty/netty-tcnative-classes/2.0.81.Final/31a9794a9fd168a0ba787afd0ab66a6dfc4a95de/netty-tcnative-classes-2.0.81.Final.jar
+32a0abf6cdb15c0003ec241417e4561c54d7b692e37db34bdbecfad5f4088c19  ./io.netty/netty-tcnative-classes/2.0.81.Final/c0ef726ec8abe211f7cd1d6a25f655aa35bba4b7/netty-tcnative-classes-2.0.81.Final.pom
+7cf9110fca7393103901ee5cdb654126afa27ff4b89c7dd0cdaaf8ae79e96386  ./io.netty/netty-tcnative-parent/2.0.81.Final/12bd3310cba6c53d8efab3f8224fdb9907a8d92b/netty-tcnative-parent-2.0.81.Final.pom
+55049554b799dc8e53bf234fffa36e001f7b5b65c32994b9bd59fc6356f1c52f  ./io.netty/netty-transport-classes-epoll/4.1.137.Final/b1c5acb7a5d7fe5b055553db7c76ae90cdcaf9e/netty-transport-classes-epoll-4.1.137.Final.jar
+b109879121a07a9cefa6be9ef9ba45c57e233153297f6ddf0628e5712062c86d  ./io.netty/netty-transport-classes-epoll/4.1.137.Final/b572fd9ceabe02a889fcf275129c7998c9b5918d/netty-transport-classes-epoll-4.1.137.Final.pom
+a3caf181f3af1665a7cd8b5d409ffe425308da49bf9297482df3942411a7707c  ./io.netty/netty-transport-classes-epoll/4.1.138.Final/4c9ba8c9d1acfd93bf9a65096a812b3a8a23d008/netty-transport-classes-epoll-4.1.138.Final.jar
+0d0a9aef901e5e064e0c6c35ca5bfa0ad06332517ca1338a7f6b4acc6db985d0  ./io.netty/netty-transport-classes-epoll/4.1.138.Final/b49f4a05b7a0934472d54c0b11896f71c5e14c0/netty-transport-classes-epoll-4.1.138.Final.pom
+88d0ac216f9c7be690a9d0157778570d6f4c61f885863da1fccec7fcaee35557  ./io.netty/netty-transport-classes-kqueue/4.1.137.Final/9e1bdd4fb5f41ace268cc5fd8e94dddca498c9ce/netty-transport-classes-kqueue-4.1.137.Final.jar
+16c6c62c121f24a46e83e03e443f09f45c7851932c4937e6bbee597a0b1f75ac  ./io.netty/netty-transport-classes-kqueue/4.1.137.Final/a976e1d323cce35083c9392c0dad1b82dbc7b351/netty-transport-classes-kqueue-4.1.137.Final.pom
+185db6053e0e9573d36fa4eb6567b26139afaa4daa7bf5a068e661568304542b  ./io.netty/netty-transport-native-epoll/4.1.137.Final/4f44254624faf8fc8eaa69d0e0523c286aaae4ad/netty-transport-native-epoll-4.1.137.Final-linux-x86_64.jar
+2723cece6af1c0de2500f2ff03fdd5fb72476d439e394db4e749632e36bd7e36  ./io.netty/netty-transport-native-epoll/4.1.137.Final/cd22b1835d3b8916b5a89cf58306fc0326377ba/netty-transport-native-epoll-4.1.137.Final.pom
+44ce95c3150dbc7affc9340df9748bedc1a2cbd5ef85bc226c6ef26ab35966ae  ./io.netty/netty-transport-native-kqueue/4.1.137.Final/869e12e29366f392fac0a9abe86094fdb45c2afc/netty-transport-native-kqueue-4.1.137.Final.pom
+29f96e4f350df9467e5cf49e83c0be27a094a6a1f6dfc1bf0e0be9af84333729  ./io.netty/netty-transport-native-kqueue/4.1.137.Final/b8ae2870648768080db4fb4febf26772abdf12f4/netty-transport-native-kqueue-4.1.137.Final-osx-x86_64.jar
+b2dff035c64795f3af1bfe4fc59ead2738e07bb94b284396c8c17f0ad3fb35de  ./io.netty/netty-transport-native-unix-common/4.2.18.Final/871a620103909040ebd5143f76cd0b8dcd19d0e8/netty-transport-native-unix-common-4.2.18.Final.pom
+cada7023d09136af128511ca94421d69dc84d0f1f64c9e1f127a1271bb62932a  ./io.netty/netty-transport-native-unix-common/4.2.18.Final/b9dbd51d2802e447630ef2b8bba56bb5aaad1f82/netty-transport-native-unix-common-4.2.18.Final.jar
+eac4f12068db4489e60c6520fad663e5d872f0436a7c641aa9e08db649947863  ./io.netty/netty-transport/4.2.18.Final/14ad66183e0456621161e60b41ca2abdcf9bd15c/netty-transport-4.2.18.Final.jar
+2849f57c33af4d775602bb161fad27bf02fb5cba92e37a7aedb5ebde54480470  ./io.netty/netty-transport/4.2.18.Final/8684e8918e95f09f5cd9b07be7ea6c45aaa6d641/netty-transport-4.2.18.Final.pom
+556f427e12090efb36a6087f7410abfe45de10107292d96fa63e4175174ecb76  ./io.opencensus/opencensus-api/0.31.1/39f1b3b2f474097a68725c62cbc6a7d69462e48b/opencensus-api-0.31.1.pom
+f1474d47f4b6b001558ad27b952e35eda5cc7146788877fc52938c6eba24b382  ./io.opencensus/opencensus-api/0.31.1/66a60c7201c2b8b20ce495f0295b32bb0ccbbc57/opencensus-api-0.31.1.jar
+3ea995b55a4068be22989b70cc29a4d788c2d328d1d50613a7a9afd13fdd2d0a  ./io.opencensus/opencensus-contrib-http-util/0.31.1/3c13fc5715231fadb16a9b74a44d9d59c460cfa8/opencensus-contrib-http-util-0.31.1.jar
+ebe22c422217d662c7cee99476f0b52c80577ed445786ac299251befaa4c075b  ./io.opencensus/opencensus-contrib-http-util/0.31.1/8d2027c297b6b91c079fd1a9e1ec69db52f7e033/opencensus-contrib-http-util-0.31.1.pom
+66cf71c5d079459f2666322a833c859d8732b8de2a6236800e506958087750fd  ./io.opentelemetry.contrib/opentelemetry-gcp-resources/1.37.0-alpha/50c166f0a8f17934b9713e3c214c4c1b0d182ff6/opentelemetry-gcp-resources-1.37.0-alpha.module
+f7b6baddfbbe57f0e3e1e3cc08eb68bb61c29ef6c17898ce7ce35b1f3029d3e6  ./io.opentelemetry.contrib/opentelemetry-gcp-resources/1.37.0-alpha/e2e4f1932bdc40aa9f38d746652712152e3f3fa1/opentelemetry-gcp-resources-1.37.0-alpha.jar
+55238e485262f3f5ced894ff78f1acf696f814a0e4cdebe84ad6ad3fd7b88ca0  ./io.opentelemetry.contrib/opentelemetry-gcp-resources/1.37.0-alpha/ff41b5a26c70d39f61541299e1f9c470f924158f/opentelemetry-gcp-resources-1.37.0-alpha.pom
+7c033f0c8c8c8159c396b21922460ecfb7a5f004258f8fcdc4ce9979261e1ac9  ./io.opentelemetry.instrumentation/opentelemetry-grpc-1.6/2.1.0-alpha/2b5664e141c3a2cfddc922d8ce3e8ac7aeb9ebc0/opentelemetry-grpc-1.6-2.1.0-alpha.jar
+cb48786534869c10ca07b4d567bd942d78ee5608c1bde2c0da9ee067cb58ea1a  ./io.opentelemetry.instrumentation/opentelemetry-grpc-1.6/2.1.0-alpha/d7319c1e6f34126efb06fce15b43c7af6f396676/opentelemetry-grpc-1.6-2.1.0-alpha.pom
+a8f09884ddc06e99fe40b3f1f52c8d2bdae8d0325ad0432c6c341c04ad6e8130  ./io.opentelemetry.instrumentation/opentelemetry-grpc-1.6/2.1.0-alpha/dea08629c62cabd37f68823d88fe0172f3fc9c69/opentelemetry-grpc-1.6-2.1.0-alpha.module
+2889aeb742a967001f513272da81eba9ae213a10190a197ac138d0a385426f76  ./io.opentelemetry.instrumentation/opentelemetry-instrumentation-api-incubator/2.1.0-alpha/d0d774b5e6e5918cedcadd7821e259780ce75ca4/opentelemetry-instrumentation-api-incubator-2.1.0-alpha.module
+4eae68272790153fabbfdc08741e7f3909af43adeb6ea4a30dd8a53d3bac4cd7  ./io.opentelemetry.instrumentation/opentelemetry-instrumentation-api-incubator/2.1.0-alpha/ebe81ec7e5b22e7dd934a182cb7e00684a0454bb/opentelemetry-instrumentation-api-incubator-2.1.0-alpha.jar
+e9bcc5e892f1b29053587fbd3666c42cc4a3fe28948a72c0e2f279c97f277124  ./io.opentelemetry.instrumentation/opentelemetry-instrumentation-api-incubator/2.1.0-alpha/f226d18ec0c38bbb4518491307492159716d73cb/opentelemetry-instrumentation-api-incubator-2.1.0-alpha.pom
+fbd98f45666d13e69759795fa4aaa317ff3db1222b70aa7598c4796a635c0e8a  ./io.opentelemetry.instrumentation/opentelemetry-instrumentation-api/2.1.0/85f06616f0d11b6ab16de31c8f507a7977c190b4/opentelemetry-instrumentation-api-2.1.0.pom
+4f6ac1247c7372c103c23ef2594413418a496b114e13ef237031255a2d3ce361  ./io.opentelemetry.instrumentation/opentelemetry-instrumentation-api/2.1.0/ab63c535eb5f24c8a1d1585d702bf61e47092129/opentelemetry-instrumentation-api-2.1.0.jar
+9aca1392b94fa92978e12e1d92a834193d061134e5ae59a5a724204f209d2324  ./io.opentelemetry.instrumentation/opentelemetry-instrumentation-api/2.1.0/b971b6b76693d024655f78b9a4bf965b2800c5ec/opentelemetry-instrumentation-api-2.1.0.module
+ae2b561bf3ce747425c30d90315309b757d5fd09ff195ca4404e5749a766f21b  ./io.opentelemetry.semconv/opentelemetry-semconv/1.29.0-alpha/472fc819728b42b6ceaf903cc1c171dccbdf0b1e/opentelemetry-semconv-1.29.0-alpha.pom
+a95f1aed7e3f64353ec625c6def72a0caaf06b6c53970f578fdd513dafd995fd  ./io.opentelemetry.semconv/opentelemetry-semconv/1.29.0-alpha/613d7f7743eb2b974680ad1af1685802e6a7cb58/opentelemetry-semconv-1.29.0-alpha.jar
+b82be6b39b3f1d714fbbdd137be98b6a049ea1c8c3fdb3d244ffb86251983a68  ./io.opentelemetry.semconv/opentelemetry-semconv/1.29.0-alpha/c59a9dd236ee6dbe7ac46bb5a39e5a255b4040f1/opentelemetry-semconv-1.29.0-alpha.module
+dec6654baca397db5b84253f955c72ee38ecc3fb54e0f6a40fdef65bfc0d05a4  ./io.opentelemetry/opentelemetry-api/1.62.0/27a3453df5c5111b771b9a8f123fa5d69a61da36/opentelemetry-api-1.62.0.module
+d58143928c049233653e6bf1282ff8a767ebdd5e6a82b3f336158c30e40b431d  ./io.opentelemetry/opentelemetry-api/1.62.0/c4ee83d77005567852a72e08b945ebb023be1daa/opentelemetry-api-1.62.0.jar
+6d69339f6ac9afe87be1e018597bf088b9fe53194de7bd30c69a4d905954004a  ./io.opentelemetry/opentelemetry-api/1.62.0/decc803dcfdf5be9e639b022d7e8db170f2cde4f/opentelemetry-api-1.62.0.pom
+e95306fb7aa896aa292de47131539c16c1f91dfcb99001da06c401251cbe6905  ./io.opentelemetry/opentelemetry-bom/1.42.1/3c00f58b7cc784c1cb51d559a115ca5f029053c/opentelemetry-bom-1.42.1.pom
+c7a09a00867a45841fca7c3880a4ccad9710b429a99d010034f9b0c7a021d136  ./io.opentelemetry/opentelemetry-bom/1.42.1/e2eef06f041ce709a99900b672b35ae914b601e4/opentelemetry-bom-1.42.1.module
+ed8b705c0f275f3eb6dd4b25a87eadf966bb70459e0db0ba6d54d4d8e76aaf91  ./io.opentelemetry/opentelemetry-bom/1.49.0/8e2e7d18286116bd661dce1f05bade15eae17245/opentelemetry-bom-1.49.0.module
+44fcba73912b950d3ec88129e38e03c181b975f5b5ee73d7bab7866a4b376c50  ./io.opentelemetry/opentelemetry-bom/1.49.0/f5b1c2487bb747b0dca1a224f3fd01f0d22ceaa3/opentelemetry-bom-1.49.0.pom
+599f9f1632e58033a4dca25355b7b3f854bcc5c601a4b8edae88ad259f85ad69  ./io.opentelemetry/opentelemetry-bom/1.62.0/8436fbb352590801a06cb335668eb8e4e1ccbeb7/opentelemetry-bom-1.62.0.module
+d854f79a86be682184cf1d7f721fa74483dc7234a8434172ccf843036a344f98  ./io.opentelemetry/opentelemetry-bom/1.62.0/d8a8fa76c842bf20cd69f255f8698ca106ca8848/opentelemetry-bom-1.62.0.pom
+19c2d41eb14f1300dea3991a0895adedb6ddd8c64bb2579b84764525c6cd7f3d  ./io.opentelemetry/opentelemetry-common/1.62.0/b0de40ac42605d565c958f1fd89e15f5bab44025/opentelemetry-common-1.62.0.module
+d6310bebde67d65c1519696728d8604005315ed08ab14071956fc0826fd71815  ./io.opentelemetry/opentelemetry-common/1.62.0/e6468bd64a94429b68761f7c13e143c3fdfaafc7/opentelemetry-common-1.62.0.jar
+b8cc3e8e671f7e8e3c52837eb00b71d4b891be4f49c78043e7146865e0a66600  ./io.opentelemetry/opentelemetry-common/1.62.0/f432b58df52a0d07b2932cc0e5fde351fabc850d/opentelemetry-common-1.62.0.pom
+8ec86c3609222b9b6307bf40154c1f1c288d1f18ada0155409e7797adbdbe517  ./io.opentelemetry/opentelemetry-context/1.62.0/365cee4d1f365e4d4a05654742b50aa436c2dd8e/opentelemetry-context-1.62.0.jar
+c37a9d7e220a2747c91bdaaa9648c8998315f2829d4aa01ef411fe1227d196ba  ./io.opentelemetry/opentelemetry-context/1.62.0/9ef6a95df6778d874907e681031a8fc8423fc028/opentelemetry-context-1.62.0.pom
+f5d687f2b74643ab7586c27e282d0207917cdcdb78bc7f34abeac066ff20e8a6  ./io.opentelemetry/opentelemetry-context/1.62.0/f49ad5a9109edc85a105a4bce26ef05de2351a71/opentelemetry-context-1.62.0.module
+d96c6ef59d092a314c8de15782d26c02a61516b14f628d2c4e3ee0f2f8dbee17  ./io.opentelemetry/opentelemetry-extension-incubator/1.35.0-alpha/5d2677f3d4607e621890354b2e8aa3a246e06359/opentelemetry-extension-incubator-1.35.0-alpha.pom
+5ca38a9ecdf2c93183069dae1d7d76ec12e9cf4feb3c2209d04566e82fc4df3c  ./io.opentelemetry/opentelemetry-extension-incubator/1.35.0-alpha/72720d7880110d02aad6d69066cc0311c568f17d/opentelemetry-extension-incubator-1.35.0-alpha.jar
+23eeb2d2768cc98e876b7bcd1d2fc41fa162fb5b3a91611c52860f38794e67a2  ./io.opentelemetry/opentelemetry-extension-incubator/1.35.0-alpha/88cb3eec835f410ca7e1267a5c483a7e83a2fa21/opentelemetry-extension-incubator-1.35.0-alpha.module
+51022bc77fed54d166f6a7f29ec9e235cadd341cccb70b390cd0534a2607d9d5  ./io.opentelemetry/opentelemetry-sdk-common/1.62.0/a93da128945b3444ce7a539b045441eaf81a7f85/opentelemetry-sdk-common-1.62.0.pom
+bf9d13df9a50e49a5db664ba8ebfad79f73f03219d2ac6f6709d432f6896eba0  ./io.opentelemetry/opentelemetry-sdk-common/1.62.0/b6742282daab8e13598b78a83ddfa54f10b5752b/opentelemetry-sdk-common-1.62.0.jar
+927c186e1ee3530602902357ccdb88f4e01fe8de2935a75f86551da3459ba430  ./io.opentelemetry/opentelemetry-sdk-common/1.62.0/bc8b912a7aaad2ed43b0790478521b7bd36c6664/opentelemetry-sdk-common-1.62.0.module
+97086d950590f90995a5fa9a2eabff89b6369c1cb9c12d8fa4e833779d03816a  ./io.opentelemetry/opentelemetry-sdk-extension-autoconfigure-spi/1.62.0/41e0baeab9f35400875a318ebd1fbc2054597e4e/opentelemetry-sdk-extension-autoconfigure-spi-1.62.0.pom
+16e89265a22c698cee00605b93a85d69614d88082bed16e6486afcc9fd493d50  ./io.opentelemetry/opentelemetry-sdk-extension-autoconfigure-spi/1.62.0/55b48eb975f00fe89da9b9a4954df32b1dae9672/opentelemetry-sdk-extension-autoconfigure-spi-1.62.0.module
+220c22bcf420faae59b7225c789f572eaa22e7af2304d55508aaf2a3efcfecf8  ./io.opentelemetry/opentelemetry-sdk-extension-autoconfigure-spi/1.62.0/99bbc1bf4cae62c793e6eaa3f41436e29710b876/opentelemetry-sdk-extension-autoconfigure-spi-1.62.0.jar
+7ebb00daf414332e8d52c19ca96356a878956d3072d40c504af0455ff968acda  ./io.opentelemetry/opentelemetry-sdk-logs/1.62.0/42847c08071f652fe68b565ffe1309c1de8ed72b/opentelemetry-sdk-logs-1.62.0.pom
+a3d16ee15c39ed7561a45b081664ef6e183088956967f9eb58d8a86619fc2d67  ./io.opentelemetry/opentelemetry-sdk-logs/1.62.0/7c443146ebb7a01a80470b5ee81413588b40ed9b/opentelemetry-sdk-logs-1.62.0.module
+51c94329bc8e335ed79027d29d49c075c11b91b39e48679edf590e784a392406  ./io.opentelemetry/opentelemetry-sdk-logs/1.62.0/f242422084100da0bd3a5f6f2bcf364aaf4d2c53/opentelemetry-sdk-logs-1.62.0.jar
+d30113f1da2db379c3b6efd15df164d76c564e9a4e68c36518dbbc485b12250d  ./io.opentelemetry/opentelemetry-sdk-metrics/1.62.0/538f40d533c6e2caebbac409178f777933fed00d/opentelemetry-sdk-metrics-1.62.0.pom
+50b057fbf063f6801f623212f4b51b6a3fefc77837314a1316b2f54894c8b5d4  ./io.opentelemetry/opentelemetry-sdk-metrics/1.62.0/5838371075930a4a15f7f61240b4b64cb3e924d8/opentelemetry-sdk-metrics-1.62.0.jar
+423640d62710a72dcb9371b2d7ae64fe425266f8f68351ea17f28cc3b133cd98  ./io.opentelemetry/opentelemetry-sdk-metrics/1.62.0/b746ddf3316c8111602f07e9cacf551eaea59f9/opentelemetry-sdk-metrics-1.62.0.module
+cc640b9d9bcf6b2b03fcebf5ff726a414a8a93ce5f5ff39d7b760258380eca53  ./io.opentelemetry/opentelemetry-sdk-trace/1.62.0/11e65bac03bc70553c798bb5f14d97e1f5c0eaa2/opentelemetry-sdk-trace-1.62.0.module
+8f6f114878b36090c65b10bfe575d9e84890fd35da33840d746a38bfbc93b931  ./io.opentelemetry/opentelemetry-sdk-trace/1.62.0/3d96eb204c42e0d2a8eb6d2d1bda27fa9b259e6e/opentelemetry-sdk-trace-1.62.0.pom
+fb6c0953b229a6da1db813135ae11a621bf9da56b7356c1e93049ed4b088c232  ./io.opentelemetry/opentelemetry-sdk-trace/1.62.0/7a337d2f887b151d27e734d1c221eb51b1c5b734/opentelemetry-sdk-trace-1.62.0.jar
+c1ab05566b461e4c80362e29e06f2c9034f9ff0f0c0fcc05021bba249f08849b  ./io.opentelemetry/opentelemetry-sdk/1.62.0/698e9314d0a9fe08222875d52873b387a4b810b9/opentelemetry-sdk-1.62.0.module
+99d421ea0e5a1ca8e45cb67f1d5db7f0e8a718dd55eeb86c1323597e1f10aed3  ./io.opentelemetry/opentelemetry-sdk/1.62.0/6fa52c4641322b14b8bd515eb048bb9b1365d0c/opentelemetry-sdk-1.62.0.jar
+868ccd347afd902dce8f2fd0b729540dcd9dc471463d924e5812c984b4463767  ./io.opentelemetry/opentelemetry-sdk/1.62.0/f4c90e4adb28c0b39925d608cd24e779a78d65e7/opentelemetry-sdk-1.62.0.pom
+9f6c4e6a62b8defd14173acdb7db293d086353b224923eef6293f58161893cca  ./io.perfmark/perfmark-api/0.27.0/1025e5170119be2b2e7ca65ba81579c1e0cbb2f5/perfmark-api-0.27.0.module
+22c175c2c1823667630c84e73225767f5970492d8e6cbffb81a6575dba472d26  ./io.perfmark/perfmark-api/0.27.0/dc40cd0461e53cbc3ad70a8d5a22f0b4b1b67d8a/perfmark-api-0.27.0.pom
+c7b478503ec524e55df19b424d46d27c8a68aeb801664fadd4f069b71f52d0f6  ./io.perfmark/perfmark-api/0.27.0/f86f575a41b091786a4b027cd9c0c1d2e3fc1c01/perfmark-api-0.27.0.jar
+73af546760fe41a3f3bea41aa4bd88584a450b4cc73aadad386540cee9f4210b  ./io.projectreactor.netty/reactor-netty-core/1.2.18/85092ea413d117312c8ab4a209e08dcabc8d067f/reactor-netty-core-1.2.18.pom
+2d1ff55147102d4284c6f9c59c06d4288e3a59b1921da01647fef24869cfefc3  ./io.projectreactor.netty/reactor-netty-core/1.2.18/a708b3f017a3a385a52f44b37500b520d8a19aa7/reactor-netty-core-1.2.18.jar
+fde3bcfec1388b2e27b6ac83d98df1d09354d96a95c6dea0a5b690c830c13a0a  ./io.projectreactor.netty/reactor-netty-http/1.2.18/6b0ead9615c1f06cade52de7fdfd50c9a7e1e6df/reactor-netty-http-1.2.18.pom
+5b8409741ebe7fd95ae44519a90115352fb4bf9d32f2af579c89da7003b0db10  ./io.projectreactor.netty/reactor-netty-http/1.2.18/8a9cfe2e67ef65b9c94906421b4f4bc6b550cb44/reactor-netty-http-1.2.18.jar
+50390c15320c578784f60ea9d4d3f7a3eff9ba90c6567f38c6cce5c9f1f69faa  ./io.projectreactor/reactor-core/3.7.19/4b4c09f49a6fa2fa122554453c2d71b5bf2077ef/reactor-core-3.7.19.jar
+6e79f5af0c280d7f084087617a654a3c84e6bc8845c245a6c7f76b0122a93c6e  ./io.projectreactor/reactor-core/3.7.19/9eb07faa588a19dc795bf6481e37c9c7e1db7212/reactor-core-3.7.19.pom
+a281723572573f55e71085b1bcd35888a5d4c93bb3820e1b169ca94f725883d7  ./io.projectreactor/reactor-core/3.7.19/dbb35693f1c44b90c7a94d6b346948e856450265/reactor-core-3.7.19.module
+59df6541a840018f0f4c899aae4f4c1f4383f4c16feb5268615fbe384d28501c  ./io.reactivex.rxjava2/rxjava/2.2.21/6f13f24c44567fc660aab94d639cda9f0fe95628/rxjava-2.2.21.jar
+b25bece50483de9a3e1dfd25011c2d85330216ef8a81b86f6abebdbdf9b0f127  ./io.reactivex.rxjava2/rxjava/2.2.21/854fbd1990c4eccb74ab1648035a9151c8b75083/rxjava-2.2.21.pom
+b2549940c17b6865a34f6135b7722ed8cbfef6d0b6c0db372c30f0346bc8cd58  ./jakarta.activation/jakarta.activation-api/2.1.3/d50eecb3b12aa729c1bd58ca3a4a61b22d98563d/jakarta.activation-api-2.1.3.pom
+01b176d718a169263e78290691fc479977186bcc6b333487325084d6586f4627  ./jakarta.activation/jakarta.activation-api/2.1.3/fa165bd70cda600368eee31555222776a46b881f/jakarta.activation-api-2.1.3.jar
+af650eca1de1b98741006acd82507e4408cffedd2fee33a0ea463d61508db7ec  ./jakarta.annotation/jakarta.annotation-api/2.1.1/1c89931b0b9bf7c03d18ae18a13473528617838e/jakarta.annotation-api-2.1.1.pom
+5f65fdaf424eee2b55e1d882ba9bb376be93fb09b37b808be6e22e8851c909fe  ./jakarta.annotation/jakarta.annotation-api/2.1.1/48b9bda22b091b1f48b13af03fe36db3be6e1ae3/jakarta.annotation-api-2.1.1.jar
+9fc66a87375df8443aba6bdcc1d4ff07f126542583785a482a9262a19bfe8eae  ./jakarta.annotation/jakarta.annotation-api/3.0.0/3774955b3c1e7feb18be1fb462886bfb24a9486e/jakarta.annotation-api-3.0.0.pom
+b01f55552284cfb149411e64eabca75e942d26d2e1786b32914250e4330afaa2  ./jakarta.annotation/jakarta.annotation-api/3.0.0/54f928fadec906a99d558536756d171917b9d936/jakarta.annotation-api-3.0.0.jar
+3db94ca9de9c3887cb1964785598ff0fe41a95fd97e678df5dec52cd6a476958  ./jakarta.el/jakarta.el-api/5.0.0/93ea199b4fda4f23d3b4ca33d7c0e2e63b8918c8/jakarta.el-api-5.0.0.pom
+90432d18281717b363b819978c6a172433a2654b77eb87c863c22fc19c20eced  ./jakarta.el/jakarta.el-api/5.0.1/6f46fb9143b18b7956806a657275fc41376d1a50/jakarta.el-api-5.0.1.jar
+06b94a0dcedec8c9072b670f2408c4f0970781f6308505442724241e25a81348  ./jakarta.el/jakarta.el-api/5.0.1/f8eb17de87dd57f4e30ea8cb4e8ecd3dd191f8d7/jakarta.el-api-5.0.1.pom
+beaf74c4f2618189309e3f4a09c43effab633dd96aa1f6dc58a6ba7ee0042717  ./jakarta.enterprise/jakarta.enterprise.cdi-api/4.0.1/2012f388c6de83e29101cbf82c3ed2bd37931c64/jakarta.enterprise.cdi-api-4.0.1.jar
+8b41e1d3551058f7be0360a1ae57e932502e16a0e388a025bad8705b81635146  ./jakarta.enterprise/jakarta.enterprise.cdi-api/4.0.1/31302535a46d274e3fa77669be7ea563946bb9b3/jakarta.enterprise.cdi-api-4.0.1.pom
+5f490b74f63dbd6cbfd15a55796491cc03f4b5aa52979a89331c10abf6b5dc17  ./jakarta.enterprise/jakarta.enterprise.cdi-parent/4.0.1/2648d27b5ba25d34242827af628ab0142f908105/jakarta.enterprise.cdi-parent-4.0.1.pom
+53acafe65b6ef0195fa1b8a0ef2650e5aa024c32cb4059c4df372d6b32089cd3  ./jakarta.enterprise/jakarta.enterprise.lang-model/4.0.1/2b195781faad31c1724d8122136909c34c3ae79e/jakarta.enterprise.lang-model-4.0.1.jar
+1c8c574b7df5e3494084d24717994eefdf26d2b9e1e83a6941b5096f4eca89c1  ./jakarta.enterprise/jakarta.enterprise.lang-model/4.0.1/731188ce992ce2c6857cac43bc2f44807c5d11f/jakarta.enterprise.lang-model-4.0.1.pom
+f7dc98062fccf14126abb751b64fab12c312566e8cbdc8483598bffcea93af7c  ./jakarta.inject/jakarta.inject-api/2.0.1/4c28afe1991a941d7702fe1362c365f0a8641d1e/jakarta.inject-api-2.0.1.jar
+e7fd7232e96307a575b2494c9367d68cf43ec98244aace3ccc23e1773ffa6fda  ./jakarta.inject/jakarta.inject-api/2.0.1/d53e5e2c5362dc3f6748efac10909af8562b3505/jakarta.inject-api-2.0.1.pom
+ef787d3f713fc6ff4f02cd4b0dbed08f93d8af3400c90cbb43fb4b5c0583710b  ./jakarta.interceptor/jakarta.interceptor-api/2.1.0/1d06a662708601400af4556577ee514c4ad01549/jakarta.interceptor-api-2.1.0.jar
+d114da63b2093f0bd9c2a9657a016ce70feba376050806a5c5995d8913df7d5f  ./jakarta.interceptor/jakarta.interceptor-api/2.1.0/f7ccfe403d34464fcfa0363c73e4a710a92a96b3/jakarta.interceptor-api-2.1.0.pom
+416a73971385a0be43f9da8a477aa64f4814ac52187d88f3e24f215b7f89dfde  ./jakarta.json/jakarta.json-api/2.1.3/2aa4310ec3c5c33b7a5c9b4ba91b760a9d959c8b/jakarta.json-api-2.1.3.pom
+bc934142805ea1d794f1440563965a3861a2a9fb7414ecd3fe44f26500734414  ./jakarta.json/jakarta.json-api/2.1.3/4febd83e1d9d1561d078af460ecd19532383735c/jakarta.json-api-2.1.3.jar
+8e78cf32d8176a51ebac5d1f71f13f2899bbfd5dcbb2530e666828d08308e822  ./jakarta.platform/jakarta.jakartaee-bom/10.0.0/bf45c6374f6a9042bb924afe713dc997a26c70a9/jakarta.jakartaee-bom-10.0.0.pom
+8b036b87f94aa4ffd26e99ed1ff7a5b3742e7a1f4210a4d8cc11f24617203127  ./jakarta.platform/jakartaee-api-parent/10.0.0/a9fb663fc5a9912a09564e6aaf5a8af663bba26e/jakartaee-api-parent-10.0.0.pom
+3d5a259dfbd2b940e495c305cba2b60615923dc8178e032b7ef60cbb24138439  ./jakarta.servlet/jakarta.servlet-api/6.0.0/31e5c0c37cd563caf1e8aa9899f9c78ebef4570c/jakarta.servlet-api-6.0.0.pom
+c034eb1afb158987dbb53a5fea0cadf611c8dae8daadd59c44d9d5ab70129cef  ./jakarta.servlet/jakarta.servlet-api/6.0.0/abecc699286e65035ebba9844c03931357a6a963/jakarta.servlet-api-6.0.0.jar
+8a31f465f3593bf2351531a5c952014eb839da96a605b5825b93dd54714c48c4  ./jakarta.servlet/jakarta.servlet-api/6.1.0/1169a246913fe3823782af7943e7a103634867c5/jakarta.servlet-api-6.1.0.jar
+1baf8b6fa6d021803020d0970ea43fb07df66de66c90d299a216770f0b33e4ae  ./jakarta.servlet/jakarta.servlet-api/6.1.0/6d43971aeb6221cdd183a04a5f0081582aec070e/jakarta.servlet-api-6.1.0.pom
+50c0a7c760c13ae6c042acf182b28f0047413db95b4636fb8879bcffab5ba875  ./jakarta.transaction/jakarta.transaction-api/2.0.1/51a520e3fae406abb84e2e1148e6746ce3f80a1a/jakarta.transaction-api-2.0.1.jar
+5fe349981c156fbbe26388d59949fdac16bb8d7879ee61b34c49c7b5ce0f2f23  ./jakarta.transaction/jakarta.transaction-api/2.0.1/5ea0f7ca81255825d28b937eb08d718087a0daa9/jakarta.transaction-api-2.0.1.pom
+0a7b9c6327968afe0d82f7cf4facbda7e157968c5808d69bcb8019863b298dc4  ./jakarta.validation/jakarta.validation-api/3.0.2/8c6efd0edc3669094814b1af2d990b9e42666f7e/jakarta.validation-api-3.0.2.pom
+291c25e6910cc6a7ebd96d4c6baebf6d7c37676c5482c2d96146e901b62c1fc9  ./jakarta.validation/jakarta.validation-api/3.0.2/92b6631659ba35ca09e44874d3eb936edfeee532/jakarta.validation-api-3.0.2.jar
+1a18593d8ba9b48215ca4993e51a4451c804a82f89e8d0d4a31a5e6b8731d4a7  ./jakarta.validation/jakarta.validation-api/3.1.0/846b536eff8a32c1b91fdeb3c9c5b6c39916767d/jakarta.validation-api-3.1.0.jar
+b318af87e2702adb04c453e3856863cc7a096a25d2730b58b9ec16e7b0fa57f6  ./jakarta.validation/jakarta.validation-api/3.1.0/c36486142a37494c04b5b59d640d12155b3eaef6/jakarta.validation-api-3.1.0.pom
+27dbc9824a62731e1adbf5ca7d3124252f8c0233e556ceda8800a30cd18f3bb5  ./jakarta.websocket/jakarta.websocket-all/2.1.1/e3dbfb7d5c0557316957b861d6aa3f158f41a446/jakarta.websocket-all-2.1.1.pom
+df16fac9dae8c5320020e2560c95016c43401582b9785c8813c4afdf702deb5d  ./jakarta.websocket/jakarta.websocket-api/2.1.1/380d095fc76d7a0c635e6c54e95414ef9443e268/jakarta.websocket-api-2.1.1.pom
+beadb92c26d04da653f6d2db2532b549b7a0dbe59c6e22c23e55bd03617f0120  ./jakarta.websocket/jakarta.websocket-api/2.1.1/d3614cd4fe86803efe3f94d57f17925d3edff712/jakarta.websocket-api-2.1.1.jar
+e8fe8c1dff948385a461dbc85dec5467cbe350f065ec1a0f3bfed53b79e7b102  ./jakarta.websocket/jakarta.websocket-client-api/2.1.1/bc149b7e22d6b2372835a3124cbcf24924982874/jakarta.websocket-client-api-2.1.1.jar
+382d8555bccb75e3aef9ea5f4a774eb81c85a52b364a529d9326a1e7d2f48dda  ./jakarta.websocket/jakarta.websocket-client-api/2.1.1/ff7a942f4ae26d861b46503cb538bb61e73492a/jakarta.websocket-client-api-2.1.1.pom
+d4fdd41780e065aacd5ac099cd0490171937cc5122dc2c8ef1b88a87b3c9424c  ./jakarta.ws.rs/all/3.1.0/441bf5fed041486c0a616e8a5d966458f34cf0ab/all-3.1.0.pom
+ec1f50dde92f0b7bddd82a5b65dc23df11e15a272be1f3ace39587896fce7e9b  ./jakarta.ws.rs/all/4.0.0/313c2ea14af7c4a2f66b46554089b72373fc3f5b/all-4.0.0.pom
+6b3b3628b8b4aedda0d24c3354335e985497d8ef3c510b8f3028e920d5b8663d  ./jakarta.ws.rs/jakarta.ws.rs-api/3.1.0/15ce10d249a38865b58fc39521f10f29ab0e3363/jakarta.ws.rs-api-3.1.0.jar
+c697a303e9ffc31963eb1c275bbf77a583a7d482965ac4f1bb26dc91e595ffbf  ./jakarta.ws.rs/jakarta.ws.rs-api/3.1.0/281714cf26e0e93784d7634b1ad17301d6599f95/jakarta.ws.rs-api-3.1.0.pom
+2f4bbef2f98a8a01604bd30ef69d9415e396143980dedecdb9ace537aa7c75af  ./jakarta.ws.rs/jakarta.ws.rs-api/4.0.0/7fee804aa18eea1cb6187a90620bdc98732c9123/jakarta.ws.rs-api-4.0.0.pom
+6368b126cbcf34e694bb9ba5b9fe3e5040b7acea7ce622e636d698bb085fd2a6  ./jakarta.ws.rs/jakarta.ws.rs-api/4.0.0/c27a67f84ca491efcb3fa68f4df926e8a110069e/jakarta.ws.rs-api-4.0.0.jar
+482cdb46d4dd2f5af7dc884c8a6de73ddffe6daf549ef36a6c077fd6e41eed08  ./jakarta.xml.bind/jakarta.xml.bind-api-parent/4.0.2/5d3186bca50baf84bb24db19bafcff2d131d02cb/jakarta.xml.bind-api-parent-4.0.2.pom
+0d6bcfe47763e85047acf7c398336dc84ff85ebcad0a7cb6f3b9d3e981245406  ./jakarta.xml.bind/jakarta.xml.bind-api/4.0.2/6cd5a999b834b63238005b7144136379dc36cad2/jakarta.xml.bind-api-4.0.2.jar
+ab7273e26a54824b3b7333d4956e6ecd26de13a5eb3d90ee63023193a92d72be  ./jakarta.xml.bind/jakarta.xml.bind-api/4.0.2/da6b967605200a3f7ed3b5874159046cc9e8ecc5/jakarta.xml.bind-api-4.0.2.pom
+da2926f3c8be898643cc10acdec6de0b0351a57fb2735770fa0177b06ade71b9  ./javax.activation/javax.activation-api/1.2.0/1aa9ef58e50ba6868b2e955d61fcd73be5b4cea5/javax.activation-api-1.2.0.pom
+43fdef0b5b6ceb31b0424b208b930c74ab58fac2ceeb7b3f6fd3aeb8b5ca4393  ./javax.activation/javax.activation-api/1.2.0/85262acf3ca9816f9537ca47d5adeabaead7cb16/javax.activation-api-1.2.0.jar
+46a4a251ca406e78e4853d7a2bae83282844a4992851439ee9a1f23716f06b97  ./javax.annotation/javax.annotation-api/1.3.2/302fe96ef206b17f82893083b51b479541fa25ab/javax.annotation-api-1.3.2.pom
+e04ba5195bcd555dc95650f7cc614d151e4bcd52d29a10b8aa2197f3ab89ab9b  ./javax.annotation/javax.annotation-api/1.3.2/934c04d3cfef185a8008e7bf34331b79730a9d43/javax.annotation-api-1.3.2.jar
+91c77044a50c481636c32d916fd89c9118a72195390452c81065080f957de7ff  ./javax.inject/javax.inject/1/6975da39a7040257bd51d21a231b76c915872d38/javax.inject-1.jar
+943e12b100627804638fa285805a0ab788a680266531e650921ebfe4621a8bfa  ./javax.inject/javax.inject/1/b8e00a8a0deb0ebef447570e37ff8146ccd92cbe/javax.inject-1.pom
+cd1beaa4560dc4dfdb826b9d809e464db22526dfb54264bae78a6ff7efb08e1f  ./javax.xml.bind/jaxb-api-parent/2.3.1/26101e8a1a09e16cdf277a4591f6d29917b2e06e/jaxb-api-parent-2.3.1.pom
+88b955a0df57880a26a74708bc34f74dcaf8ebf4e78843a28b50eae945732b06  ./javax.xml.bind/jaxb-api/2.3.1/8531ad5ac454cc2deb9d4d32c40c4d7451939b5d/jaxb-api-2.3.1.jar
+12b20cf922773445c3445c2883cbf671fa982111e9bf9f875020f9313b3814b1  ./javax.xml.bind/jaxb-api/2.3.1/c42c51ae84892b73ef7de5351188908e673f5c69/jaxb-api-2.3.1.pom
+4b758004422b9633dd318f29e784f1d180bd8a5920cd50af1930861f6d6a5476  ./kr.motd.maven/os-maven-plugin/1.7.1/3723bef55cdc01fa5e6b81f99a6fc6739acf6795/os-maven-plugin-1.7.1.pom
+f47aeef86821e52b2b18758978bd045f03d722292e32e747082122c6228952e0  ./kr.motd.maven/os-maven-plugin/1.7.1/95606534d4772faced32f89aded251d4281a2d0/os-maven-plugin-1.7.1.jar
+814ee42d6b0117f4b8d1eb6b1d62c16db4c0b597d83b3ad8daa5781eb145d7dc  ./net.bytebuddy/byte-buddy-agent/1.17.7/79df09a0bd6a375f581fecaddcc286405d7a949e/byte-buddy-agent-1.17.7.pom
+a9ba887dca252ad61b7d5153294f34e6f3bdf4b2736b04373d13615a695fc0ff  ./net.bytebuddy/byte-buddy-agent/1.17.7/fbf3d6d649ed37fc9e9c59480a05be0a26e3c2da/byte-buddy-agent-1.17.7.jar
+8a57e20dcce00da71c33ef3e19d9dd858fe9d2042ca2e2bca27871700d52698c  ./net.bytebuddy/byte-buddy-parent/1.17.7/26352e61d7fb1f32da62f88952d52cd5a3c43bab/byte-buddy-parent-1.17.7.pom
+3575dcb8a98faf943d3c1595c47a16047c4fce8a83ebbb26262f1a2f67546357  ./net.bytebuddy/byte-buddy/1.17.7/3856bfab61beb23e099a0d6629f2ba8de4b98ace/byte-buddy-1.17.7.jar
+ee7fba8569c3bb5c1e91e5812fd9f4a0f31be27e568d5354e1adfd19119f97b3  ./net.bytebuddy/byte-buddy/1.17.7/a7957ab05313a541406d4fca619cf48954a38212/byte-buddy-1.17.7.pom
+3e9603f6f0e7a49c88378d2a82bcaf53e33ad67dbc90a8d5a27e09a9736fce50  ./net.java.dev.jna/jna-platform/5.19.1/d01dfd2b99147f03dee8cbaf9435c969e64d6907/jna-platform-5.19.1.pom
+3b3864f5b449e9c3c24b16861524b622b086563f44e0cd8384c8efc5a6052f82  ./net.java.dev.jna/jna-platform/5.19.1/d1e54d9231da5ca3fa730d52960deaa555475468/jna-platform-5.19.1.jar
+911b754a03b66af0fed2bbdfdc3a86807360dd036ad3b481ef5162c685e456bf  ./net.java.dev.jna/jna/5.19.1/1b3d0b73f0055bf1e92b5fd0d85f790afc51adea/jna-5.19.1.pom
+4fb141dd8ef6b0585ffceea4bc49602fbc6312fa977e2c488794ea3e6aafecae  ./net.java.dev.jna/jna/5.19.1/ca303052cd617c1af2e2c8d344c98a706fb63143/jna-5.19.1.jar
+281440811268e65d9e266b3cc898297e214e04f09740d0386ceeb4a8923d63bf  ./net.java/jvnet-parent/1/b55a1b046dbe82acdee8edde7476eebcba1e57d8/jvnet-parent-1.pom
+30f5789efa39ddbf96095aada3fc1260c4561faf2f714686717cb2dc5049475a  ./net.java/jvnet-parent/3/f8f3be3e980551a39b5679411e171aeb6931aaec/jvnet-parent-3.pom
+1af699f8d9ddab67f9a0d202fbd7915eb0362a5a6dfd5ffc54cafa3465c9cb0a  ./net.java/jvnet-parent/5/5343c954d21549d039feebe5fadef023cdfc1388/jvnet-parent-5.pom
+222c9f547bb20a99fc486403a398352d1306fb671b38abd7ecab6401df170e61  ./net.minidev/accessors-smart/2.6.0/2d96f1d9b6ab7f13261aa81b15703574185747a0/accessors-smart-2.6.0.jar
+268315791ec661e28614f461212c06181c06a042733428d8ba711f0aad56e9f9  ./net.minidev/accessors-smart/2.6.0/bfa73bc832ab05f3e339e705ffc7f3ef3f3b3fe9/accessors-smart-2.6.0.pom
+1ae4b561458afb540be8ec5c6dbb4f2e715a319a7ae64854998aaf924770d61b  ./net.minidev/json-smart/2.6.0/5f858a43a325a8673da6869ab2bc787a1bcb2244/json-smart-2.6.0.jar
+83f193cfaef334ee79a249453042ed5f084db8cd9c916a2387b436e9a8fb73a7  ./net.minidev/json-smart/2.6.0/9a4c3140bb509c9dac1345ac9cc4f9b185936652/json-smart-2.6.0.pom
+8f3a9216a537367132293eacbba9df062eace8f8b16a184af59e2e4839d4cd41  ./net.sf.saxon/Saxon-HE/12.9/1397a02bd22c63db3e902b28b23c59009fa3b5c4/Saxon-HE-12.9.jar
+f880e9d1d400c99c1892f5964e5fc920dd1def05622359b9b058f32b5b426975  ./net.sf.saxon/Saxon-HE/12.9/239abf77a6f6587a050ee8868ada4525d976508f/Saxon-HE-12.9.pom
+0adda026685873f651360178bffc446ceee4833081739e3ae9d6e8f07e8d902a  ./org.antlr/antlr4-master/4.13.2/c16aa4679ed71d485c700238d9b4730dd3d5e82e/antlr4-master-4.13.2.pom
+03ce07a2796c511b0c94dc14fd86ccdd6e3828c57967ad2383de304e0d11ba79  ./org.antlr/antlr4-runtime/4.13.2/d07a9559966ddaa848df4dd2099f15ceaab173ca/antlr4-runtime-4.13.2.pom
+dd3e8a13a2d669bf84fb8d834de35ce4875f27157698d206241ec8488aadcaf7  ./org.antlr/antlr4-runtime/4.13.2/fc3db6d844df652a3d5db31c87fa12757f13691d/antlr4-runtime-4.13.2.jar
+94e5772ea3c7ba80f7c345a6950cc7a4015463f08a2a7be82e8ce8584c3978c3  ./org.apache.commons/commons-collections4/4.6.0/8ef884f91700ccc905ec1e28c05f035666074e57/commons-collections4-4.6.0.pom
+4e0d0896bac5356cead277bac0283f09813e14417e3e84e0c86b573b54d218a3  ./org.apache.commons/commons-collections4/4.6.0/e3f46a0753e01b8397363ba0edbfb6ec38dedf0a/commons-collections4-4.6.0.jar
+6aecfd5459728a595601cfa07258d131972ffc39b492eb48bdd596577a2f244a  ./org.apache.commons/commons-compress/1.21/4ec95b60d4e86b5c95a0e919cb172a0af98011ef/commons-compress-1.21.jar
+675bb023c9beedde3232949979b9742a5fea946280a55a1b462d4ca7801088cd  ./org.apache.commons/commons-compress/1.21/f9f4f26a1ea08778cc818c1555587741605bb4da/commons-compress-1.21.pom
+53d04a0efc7223baecaa303bd5d298eb0600e6b82b4076f9cecd558b97ba760b  ./org.apache.commons/commons-compress/1.22/691a8b4e6cf4248c3bc72c8b719337d5cb7359fa/commons-compress-1.22.jar
+8d87c70724a4f1e03f9e04b9e25f538b00b4826dd4044e65e61525fbe3c5f3dd  ./org.apache.commons/commons-compress/1.22/f06fa0b1da1e693e377c22ae886b298efe65215d/commons-compress-1.22.pom
+5bb8a198adb597c30204b4f1c336fdb3d2816536403e9ad3349ab200032e5445  ./org.apache.commons/commons-digester3/3.2/2665d95cf45b9341640df0223d59c87aa5082855/commons-digester3-3.2.pom
+1c150e3d2df4b4237b47e28fea2079fb0da324578d5cca6a5fed2e37a62082ec  ./org.apache.commons/commons-digester3/3.2/c3f68c5ff25ec5204470fd8fdf4cb8feff5e8a79/commons-digester3-3.2.jar
+03cc3cbb1c97477de4df5f5c6f94e10eb07b68fee20a10071f3589c37d0277f5  ./org.apache.commons/commons-jexl3/3.7.0/317dc98a3cda668f0b6e004fe2c2cf376b1e5852/commons-jexl3-3.7.0.pom
+a7e08ec32d846571e55271c547c10b7dec6a944487ddc2979670879221a63fe5  ./org.apache.commons/commons-jexl3/3.7.0/422bb56e1bc2025aa0cecf9ff019b90882a99c/commons-jexl3-3.7.0.jar
+4905090022def3809e97963832fc8b2421fda800853c94d3cdbf1ad3011d9756  ./org.apache.commons/commons-lang3/3.15.0/21581109b4be710ea4b195d5760392ec284f9f11/commons-lang3-3.15.0.jar
+0cb75cb1e87d28b4c45492fc8c6cc81d7cca3cb4882896735e28e448cdf810ce  ./org.apache.commons/commons-lang3/3.15.0/833952e1ce2843ecde8ebc599c72918b45df65ac/commons-lang3-3.15.0.pom
+7ca83b2709c1e7a9e03b576cd41422190379489a80866e542f8c8b955411a2aa  ./org.apache.commons/commons-lang3/3.20.0/54f65c450509a0cc4723b8bfb3553d9c9eb44175/commons-lang3-3.20.0.pom
+69e5c9fa35da7a51a5fd2099dfe56a2d8d32cf233e2f6d770e796146440263f4  ./org.apache.commons/commons-lang3/3.20.0/65897b3e5731220962e659e001904af3c3cbeba9/commons-lang3-3.20.0.jar
+fad72336ea7d7dd06da103144e3740db508fa4b17d9c54d7847737edc24a7e60  ./org.apache.commons/commons-math3/3.6.1/d0ee0ddf185d57393ae8fb5cc28bba6efff7389c/commons-math3-3.6.1.pom
+1e56d7b058d28b65abd256b8458e3885b674c1d588fa43cd7d1cbb9c7ef2b308  ./org.apache.commons/commons-math3/3.6.1/e4ba98f1d4b3c80ec46392f25e094a6a2e58fcbf/commons-math3-3.6.1.jar
+1a3775fa4b265910941ca7f09c6b0df4b30f61e301f03dbebbfd35c49ca740af  ./org.apache.commons/commons-parent/102/2bf8f240df060f2ba87e17ff51d69a398f7d9c01/commons-parent-102.pom
+07407815f3c1441a078e16e5dde2deaf652a3dbdfbf2eba3b563d561210794bf  ./org.apache.commons/commons-parent/103/e5d835ac95976eefa2c800c55bbb534cc8dff2e3/commons-parent-103.pom
+fb8c5e55e30a7addb4ff210858a0e8d2494ed6757bbe19012da99d51586c3cbb  ./org.apache.commons/commons-parent/22/e895fa7ed472b3b2081ef77e2d5ece78c139d54/commons-parent-22.pom
+87cd27e1a02a5c3eb6d85059ce98696bb1b44c2b8b650f0567c86df60fa61da7  ./org.apache.commons/commons-parent/39/4bc32d3cda9f07814c548492af7bf19b21798d46/commons-parent-39.pom
+8a8ecb570553bf9f1ffae211a8d4ca9ee630c17afe59293368fba7bd9b42fcb7  ./org.apache.commons/commons-parent/47/391715f2f4f1b32604a201a2f4ea74a174e1f21c/commons-parent-47.pom
+75dbe8f34e98e4c3ff42daae4a2f9eb4cbcd3b5f1047d54460ace906dbb4502e  ./org.apache.commons/commons-parent/52/4ee86dedc66d0010ccdc29e5a4ce014c057854/commons-parent-52.pom
+000d8187952b223702fde296df799563f35de82ce72adb4e7bf157342378fbe3  ./org.apache.commons/commons-parent/54/1f0bb4fa26349c91fea72fd70f731f752d3bde3b/commons-parent-54.pom
+d50da9c39bdca823d618d1b4a03b73f196497fcb8616fd0da727c8623592a9bb  ./org.apache.commons/commons-parent/69/6ebeacd37818d945d96c06b44af10e050d2ef7c4/commons-parent-69.pom
+95b7be70f316ae4ca22f6fbdd08de2182e87cd874a650de7c3d3386a747a82a3  ./org.apache.commons/commons-parent/71/91d35791f5037779fb320d054ed09cb14925dc32/commons-parent-71.pom
+9239fb97101db27070e4983d10d33a0e91cf676cad91bf53815422c3561ef9b1  ./org.apache.commons/commons-parent/84/84493e8d076f44e03480bcb5ef28b93a8893cd3b/commons-parent-84.pom
+94f6c027b15f6402995dd1b2c7ea35bfe1ebc88b6832b3134368b41998721953  ./org.apache.commons/commons-parent/92/90ccda9c2c57ce00faa336fbe6b37484536d9960/commons-parent-92.pom
+a88b5f6165a659bf835441837bcc5c53e99fde79b92cfbb86988ce2954cd5267  ./org.apache.commons/commons-parent/93/9da45f67e12b9c25f6c1ccc9590b55fde70ab026/commons-parent-93.pom
+d40318527f56033e0ff0789971cc38c856aa99a685eea11270814e7f1eda9fba  ./org.apache.commons/commons-parent/98/ca8a55b157d64d590ed46e9c55b64671bb9f5d84/commons-parent-98.pom
+f77a5060d6936a9144023584232f9de3f2248f1abfe156e9d31795f18770674f  ./org.apache.commons/commons-pool2/2.13.1/cf7e8c0242d4c483c42c083b8188ab360ab60f9a/commons-pool2-2.13.1.jar
+89de9c86af44f8163f6a826eb71b80c93e90479de8b8d9229bc243e5a48e5e03  ./org.apache.commons/commons-pool2/2.13.1/e6bc41da089fdaeba01f19e6e513866ae819ce68/commons-pool2-2.13.1.pom
+5e5168687bcedaea2aa8556b8b32f5afa08efcbc31d11b947c8676987bc9d239  ./org.apache.commons/commons-text/1.15.0/788ad672c1e92daf9bfb3678a4c4dfa6bcc49a5d/commons-text-1.15.0.pom
+58d2da30f058512a1e7f914e39241deca4dff5c27a085b4ed2faa9e7208067f6  ./org.apache.commons/commons-text/1.15.0/9899093aa40f0199d6c39b131b8f087cdb37e399/commons-text-1.15.0.jar
+be7dcf1b69aa4c0583d22fca4c8f12e742991f724e049efe8ea2338b39879dfc  ./org.apache.directory.api/api-parent/2.1.8/58a6d199f2a6e33eaa9cd4879d253b7aae31f3cf/api-parent-2.1.8.pom
+e57c7123c1bebc2de429568fbc9df0019cf2b3b72531e3f722adc6c2e5412720  ./org.apache.directory.project/project/51/728f472d33c7fb5f63ecd11227f9834c5e86e3bb/project-51.pom
+05305597e8208fdfcc826918db9dad36a42c7b1ddcb366008c2f0975ed2d7192  ./org.apache.httpcomponents.client5/httpclient5-parent/5.6.4/b8055a3bbfcb7e759a3f8cb571f96bf4ca745635/httpclient5-parent-5.6.4.pom
+bdef5f8841145cd76c4c605ff301bc840eea0d5292332b7b892a93316c0d8ee1  ./org.apache.httpcomponents.client5/httpclient5/5.6.4/2a8ff1366303ac253e0ea64dab1e5abb5b7687bd/httpclient5-5.6.4.jar
+dbc08440438d5e8a600041a9b61e249f0c7d9d86b998e72a9a03900b4c64aa44  ./org.apache.httpcomponents.client5/httpclient5/5.6.4/e4746af5cd9ffb59881b29f28480ca960dd8f2f6/httpclient5-5.6.4.pom
+c7db7026b8e2dea39132b04a6069f6671e2858309b20a146ec5c7dd6ed73a0b6  ./org.apache.httpcomponents.core5/httpcore5-h2/5.4.3/33bcd37d645539d27c65e17420843fd7f6c0ebf4/httpcore5-h2-5.4.3.jar
+05a81bab0c695ff79a381e4a1df0a6f582ba556b2d8d60be84c4dc8a9c9f5027  ./org.apache.httpcomponents.core5/httpcore5-h2/5.4.3/c9be47c159706d716196318d86d2342437ac947f/httpcore5-h2-5.4.3.pom
+2aa0c3f69b379d49b696cc5978fbe15773ecc90a7b39106d7810e554d054778b  ./org.apache.httpcomponents.core5/httpcore5-parent/5.4.3/c2444d31b103c7c3ca2c9ec2313ba3fee2e03e/httpcore5-parent-5.4.3.pom
+18bfbbabb478dfb67f31aeaf428c387f3c3df654582e1309f708ee1f3086830a  ./org.apache.httpcomponents.core5/httpcore5/5.4.3/32a0699fbcb103f5621c00983ee8f5aac080e4a6/httpcore5-5.4.3.jar
+a483ef99599cc5fe2c6105a91e2aa7ac46c1c357b559beb76c7045326dcbd3d1  ./org.apache.httpcomponents.core5/httpcore5/5.4.3/4553084e7ef07928bc1c2b65d4b099b972ba53a6/httpcore5-5.4.3.pom
+419ad1b24a77baa2288ab60ae057b4cf78dbc2c11d27c7204d5cb6779a451527  ./org.apache.httpcomponents/httpclient/4.5.12/69d1563aed2397be760d24e037a6869d15fed159/httpclient-4.5.12.pom
+c8bc7e1c51a6d4ce72f40d2ebbabf1c4b68bfe76e732104b04381b493478e9d6  ./org.apache.httpcomponents/httpclient/4.5.14/1194890e6f56ec29177673f2f12d0b8e627dec98/httpclient-4.5.14.jar
+f18355af4cf80a8a4ef04ebd742a47e90a7eaf080c725b2095dbc4fc5dbdefb7  ./org.apache.httpcomponents/httpclient/4.5.14/f62c6a311407cc4b47d0ea9eec6cf97ed25b8cee/httpclient-4.5.14.pom
+8f889a53593c027bea003fdbe89399546d7beefa1f60e1756015f10f502b016a  ./org.apache.httpcomponents/httpcomponents-client/4.5.12/4f73af2c9c3a0ad0977d04b2245ee462f099c3b4/httpcomponents-client-4.5.12.pom
+5bad1de4f101447659f89d089868ccbad64a68cc503d2d65410b51f6904aa061  ./org.apache.httpcomponents/httpcomponents-client/4.5.14/e36b5c26d9012cce0ba214e06462596585475217/httpcomponents-client-4.5.14.pom
+f2d75a2c2d423ad18539bf21656d56f88a4091944a662fcaf159d5ae283db7f7  ./org.apache.httpcomponents/httpcomponents-core/4.4.16/e0cbfde0384168cdd90e2633c1f101416d799090/httpcomponents-core-4.4.16.pom
+a901f87b115c55070c7ee43efff63e20e7b02d30af2443ae292bf1f4e532d3aa  ./org.apache.httpcomponents/httpcomponents-parent/11/3ee7a841cc49326e8681089ea7ad6a3b81b88581/httpcomponents-parent-11.pom
+5dceb6ab206a419179273f15d0d2b472f9472bbb747c6c8b7e96daaf78cc4527  ./org.apache.httpcomponents/httpcomponents-parent/14/1754ab9ad3a48e78890c1bdcf82326bc3194f32e/httpcomponents-parent-14.pom
+6c9b3dd142a09dc468e23ad39aad6f75a0f2b85125104469f026e52a474e464f  ./org.apache.httpcomponents/httpcore/4.4.16/51cf043c87253c9f58b539c9f7e44c8894223850/httpcore-4.4.16.jar
+3cbad849b35dacfe6cec31adada2c623c026c3261141b0d26eec7e399c6cd7fa  ./org.apache.httpcomponents/httpcore/4.4.16/fdcd45abd94151f990a359e1d367e325cfb50286/httpcore-4.4.16.pom
+cc3bb1a0ff194719df93ff2928c8e11d9f4664c9157f02d4d087a7f4a5a0a2d2  ./org.apache.kafka/kafka-clients/4.3.1/17a2e0ad5c24c63475c9b1b7f95636672aa0f4d9/kafka-clients-4.3.1.pom
+52501b7b47510c66f898871adaf6d2968ab7246561d44ced43643a8a587f0b36  ./org.apache.kafka/kafka-clients/4.3.1/74209a28d36f819b2f7a9b599e468b5654cad514/kafka-clients-4.3.1.jar
+2b8f3f6d471df17969921a7f0ffda83e0628ab3defc7e5bca2aefed1667629ef  ./org.apache.logging.log4j/log4j-api/2.17.2/5c335e9681b33578ebeda0b41861d62bff7828ee/log4j-api-2.17.2.pom
+09351b5a03828f369cdcff76f4ed39e6a6fc20f24f046935d0b28ef5152f8ce4  ./org.apache.logging.log4j/log4j-api/2.17.2/f42d6afa111b4dec5d2aea0fe2197240749a4ea6/log4j-api-2.17.2.jar
+5b56489b405c305a2918eea9a4ac00fd26093d5535d1e7ee2f564ac35b4b5fa0  ./org.apache.logging.log4j/log4j-bom/2.25.5/62a703bf8b8151bc0f51ddac6cc06802c0a5dc9b/log4j-bom-2.25.5.pom
+f4a7e1d387c1fb9b365d4cb36d270ef8634ba49ad205558c4e1cda7d41b523f5  ./org.apache.logging.log4j/log4j/2.17.2/8505615df31de3e760d614155a2dc1cdf6da2d3a/log4j-2.17.2.pom
+dc7630cf82cb31f4d476216054221affd525746ee96541240f452f7323703022  ./org.apache.logging/logging-parent/5/e728b5c52d9da8732923fb899b097d89f8e8a04a/logging-parent-5.pom
+1b673d76cf8777344c6350d588533ea394dd93fe9a1b2bff319d96cb0dde74f2  ./org.apache.maven/maven-artifact/3.9.1/9f8307f12f2e65066dcc4122d92126f46a6ea40/maven-artifact-3.9.1.jar
+53aa5f80f6664b7bb2b4a11f63cb96b9331dc64d20fbc2603958acec6573cd58  ./org.apache.maven/maven-artifact/3.9.1/ddf67ca3510402dbb8a820c1dc9f9d2b5381637/maven-artifact-3.9.1.pom
+3856e3fcd169502d5f12fe2452604ebf6c7c025f15656bfa558ea99ed29d73ea  ./org.apache.maven/maven-parent/33/9dd736089b07fa56da1259c87a825a097ba0278c/maven-parent-33.pom
+cfe4820aa1d96ae51d1dc5b0e2a9dc582c42478c24c95ca8238f547e60bef721  ./org.apache.maven/maven-parent/39/9b763d93ee3622181d8d39f62e8e995266c12362/maven-parent-39.pom
+d2d86245ea66149bc14d2dd72bbb961f964dd658b809a0573252c06531eeec16  ./org.apache.maven/maven/3.6.3/e3e8e83914f00e2f6e88b76d600fc7ea7456f6e0/maven-3.6.3.pom
+06e2e4db63f9105a0b64ddf34747550f73c8004fe54df0a4b7b196df43c7f6c3  ./org.apache.maven/maven/3.9.1/4c8013d734ef73dde048a929daf759d506684503/maven-3.9.1.pom
+77fb2b66efb4ad324095642b67147c655234a9d134bd73dcda357f82c3b88f13  ./org.apache.poi/poi-ooxml-lite/5.2.2/5df31b69375131fc2163a5557093cb112be90ce1/poi-ooxml-lite-5.2.2.jar
+0154bfe1daaadb97dd2c97ad207789172605de49387a46006924d22211436101  ./org.apache.poi/poi-ooxml-lite/5.2.2/c6b47f40aa48ae7d49941579776f9a947e111f9f/poi-ooxml-lite-5.2.2.pom
+8cc3239bdd025ac2a4cf407ce700e1c1d2ea0668117aeea5d0cdd4e7485c4182  ./org.apache.poi/poi-ooxml/5.2.2/39d13075254c64eaf35cdf907fd5ad3863d7036e/poi-ooxml-5.2.2.pom
+07104ec94ca97f342d66aec59346f9651ee8c8b896710b6add72c85e91c0b8d1  ./org.apache.poi/poi-ooxml/5.2.2/a201b5bdc92c0fae4bed4b8e5546388c4c2f9eb0/poi-ooxml-5.2.2.jar
+eeef0dd476b1748d66defa98dcb6abbf0a049b48889af80b985ba713ac7d9409  ./org.apache.poi/poi/5.2.2/5513d31545085c33809c4b6553c2009fd19a6016/poi-5.2.2.jar
+209801928284815cf2e54ba11cf7f5062571e40520bec55ca9db4ee854f07213  ./org.apache.poi/poi/5.2.2/afe63d22d21e0e8335573d772d9676be7dadccf3/poi-5.2.2.pom
+a6f50cb3f413875c039652269d2a89f8878d0d9fc8cc662fc13591ca20d84758  ./org.apache.velocity.tools/velocity-tools-generic/3.1/1d93d47219ebd1f8ed88e3474067d92d51a02520/velocity-tools-generic-3.1.pom
+8258cfdcaa16127f35ffe610a3fa4f76b7ebe51b88922c73c4ee39ce8f378ce5  ./org.apache.velocity.tools/velocity-tools-generic/3.1/7aaa49086a64cd9dab967a8437cc03abbfad655/velocity-tools-generic-3.1.jar
+5a597b88dba795090e77015bcdf53461b41d45da2d7d1764e4ece8b30a226fcd  ./org.apache.velocity.tools/velocity-tools-parent/3.1/4b956b827a3d86f9a85196b16818a154e8b50d4f/velocity-tools-parent-3.1.pom
+ac7cd94f0d9fb39bcba3b28287c4c40005dc0f53a986fb587e4f67a4ccb3e5b6  ./org.apache.velocity/velocity-engine-core/2.4.1/57da8b335d215ac306bb9869a385fed30cdd17be/velocity-engine-core-2.4.1.pom
+1c19157d1171d560088e485be97c93a7a2f7e9f56e517f0a30273c5c39df6231  ./org.apache.velocity/velocity-engine-core/2.4.1/b662837e8006d5c383bd128503ea86ef5b4d361/velocity-engine-core-2.4.1.jar
+8efb661b7e1b44b7a056f23650ab2b43b8fcdb09bbe2ec3d3d02185d5658fd4a  ./org.apache.velocity/velocity-engine-parent/2.4.1/f6e84a8ade2a02c2e5d34a8fd110240bce3aa868/velocity-engine-parent-2.4.1.pom
+7a2ac73c90dd104b5a07e6e2cd03e95ec28d29f3b8304f3dd7fffcecb049712e  ./org.apache.velocity/velocity-master/4/d1cafcce1773b4e8762a527bf0a9afb52b1b687b/velocity-master-4.pom
+943a046c1fe36b28b3cea11fb0d34e8b836b245433087f8fa916c0a752393181  ./org.apache.velocity/velocity-master/7/825154269cc620056fdcb6745b06ea11d352d2e7/velocity-master-7.pom
+1c4c428b933d72f2b978c4160f7ceddcf093531bc7f45fa9478c7f6a0b2981c3  ./org.apache.xmlbeans/xmlbeans/5.0.3/92a0b1a42645b88ccfee4fb6c0094a102573e681/xmlbeans-5.0.3.pom
+b662cba69fe211084c603ecd5733d93d4f97d64c5e273b9c7fdd521122f63fe9  ./org.apache.xmlbeans/xmlbeans/5.0.3/e1ef1382ae9dfb2438b82b6dd575566355c2f30f/xmlbeans-5.0.3.jar
+9f85ff2fd7d6cb3097aa47fb419ee7f0ebe869109f98aba9f4eca3f49e74a40e  ./org.apache/apache/16/8a90e31780e5cd0685ccaf25836c66e3b4e163b7/apache-16.pom
+91f7a33096ea69bac2cbaf6d01feb934cac002c48d8c8cfa9c240b40f1ec21df  ./org.apache/apache/19/db8bb0231dcbda5011926dbaca1a7ce652fd5517/apache-19.pom
+af10c108da014f17cafac7b52b2b4b5a3a1c18265fa2af97a325d9143537b380  ./org.apache/apache/21/649b700a1b2b4a1d87e7ae8e3f47bfe101b2a4a5/apache-21.pom
+bc10624e0623f36577fac5639ca2936d3240ed152fb6d8d533ab4d270543491c  ./org.apache/apache/23/404949e96725e63a10a6d8f9d9b521948d170d5/apache-23.pom
+2e93bbabe3413af89a0c3bfb9e6bf71dbc9e8f9fb14ccbb1d78bd0275df1c525  ./org.apache/apache/24/976e85f5e412cf1a187de8e0c2548f8f46fed6a5/apache-24.pom
+b2b0fc69e22a650c3892f1c366d77076f29575c6738df4c7a70a44844484cdf9  ./org.apache/apache/27/ea179482b464bfc8cac939c6d6e632b6a8e3316b/apache-27.pom
+3e49037174820bbd0df63420a977255886398954c2a06291fa61f727ac35b377  ./org.apache/apache/29/57991491045c9a37a3113f24bf29a41a4ceb1459/apache-29.pom
+555d0c9eaa69c042aff924927b9381e8f8174136d355eead445224452e6291cc  ./org.apache/apache/31/9009cbdad2b69835f2df9265794c8ab50cf4dce1/apache-31.pom
+cfd872c0ec27f53ae68f43dbc0fecded8add773079a53afbd390e407b42ce72f  ./org.apache/apache/32/2e08f841a6fbc946452701faaf5e39a17ac97ef3/apache-32.pom
+d78bd8524c5f8380a190a6525686629a95dfe512df21111383a6d8c0923a4415  ./org.apache/apache/33/f7b7b5a9e84395f17d7e6a136e5bfc4b9973566d/apache-33.pom
+3671ae9d4d062ae3bb985731c76088bb2f6f7d7254e2d304ee9f690b97651328  ./org.apache/apache/34/af0993d3a3e77c5e48a05983bf54d9ed19315aa0/apache-34.pom
+ea297dcd114136e8b8e8b630230d52a76c2fc69f6c5db25d672b1857000728b8  ./org.apache/apache/35/a20c027145b2ee59e77ef7dee4881d4ab0a8e07/apache-35.pom
+524ec4787aff73af6b3a9fafa154c7f1881b648299b663fdbfcadda1286f2353  ./org.apache/apache/37/e6d6d76cff11107ad33986203556d8ebe43c7b2c/apache-37.pom
+9b0a5f28ddfb4b7500a37022bee8245efdd044fb9a3d79fb827550923eccc4b5  ./org.apache/apache/38/dea45a865bfe4a981f680b37c76b9e3285d82f94/apache-38.pom
+71752ed4c2435a1d8385fe0a4d330f39d04efec89f0d1ba5d1598d39f7397a44  ./org.apache/apache/39/af35e238454b9c533b1106263eab307209d3e57c/apache-39.pom
+4946e60a547c8eda69f3bc23c5b6f0dadcf8469ea49b1d1da7de34aecfcf18dd  ./org.apache/apache/9/de55d73a30c7521f3d55e8141d360ffbdfd88caa/apache-9.pom
+e08028131375b357d1d28734e9a4fb4216da84b240641cb3ef7e7c7d628223fc  ./org.apiguardian/apiguardian-api/1.1.2/3926494c1a91787100e2ad2dac7436cb444b85a6/apiguardian-api-1.1.2.module
+b509448ac506d607319f182537f0b35d71007582ec741832a1f111e5b5b70b38  ./org.apiguardian/apiguardian-api/1.1.2/a231e0d844d2721b0fa1b238006d15c6ded6842a/apiguardian-api-1.1.2.jar
+32355081d109095c3d5d374d5a43b4f4c1b75d549e983ef50723e2772e5302a0  ./org.apiguardian/apiguardian-api/1.1.2/ce9568cec632f7c99fb26d13c4d5c89517349f6b/apiguardian-api-1.1.2.pom
+88ab8884a5e7412e98f091c146eec144d79e8f8c958f380bc2d4cd0f0ad46869  ./org.bouncycastle/bc-jdk18on-bom/1.84/2a21ef4cadcca3e3d3d164c8e31cd5a7bace3fef/bc-jdk18on-bom-1.84.module
+f0eee932bfb246b0dfbebc089261364c603dbadead18fc55fd6342c17c56f34c  ./org.bouncycastle/bc-jdk18on-bom/1.84/aa56bb2380adbfaadf94eda71d461ccd45cfb94c/bc-jdk18on-bom-1.84.pom
+8b9d9a36eaaf7c0fc26503c83cd97d8c9c0f9e2913cc2a6e92ac26c735d4dcbe  ./org.checkerframework/checker-qual/3.49.0/54be36cb42c9b991c109e467e2bfa82af4cda44e/checker-qual-3.49.0.jar
+600d19fbd5e37de98487c398045e140a651cf5bad1c79c5c97cf0cc9844c42e4  ./org.checkerframework/checker-qual/3.49.0/b6e4941f8d6af0d46a496f72d1b8944e0ed8fd5d/checker-qual-3.49.0.module
+c8451fb48efed6381b329146d4faefb6f4d8abf13bf572c26a8b1ac28096e780  ./org.checkerframework/checker-qual/3.49.0/d13e380978f7ccc023bfef031f9d664d52c3877e/checker-qual-3.49.0.pom
+857658c8bdcbff794949a8d9922f88d63ee3751c203c7cd7d21ea97f9e745288  ./org.checkerframework/checker-qual/3.55.1/3d40699936a66b2d4c1f759f2f1a0446c8cf64fc/checker-qual-3.55.1.jar
+39069b8aeedcdc477f4b45bd1e8e352007b7b990a4e17814ed59fb3112d81503  ./org.checkerframework/checker-qual/3.55.1/8c277a0141e9e54a8e1fc4c777bace2a3c6178ae/checker-qual-3.55.1.module
+627d92aa92fd4d6bb8c2b56bcbb38543417f49d38b5a62fbdb4aeff551e7b760  ./org.checkerframework/checker-qual/3.55.1/b8031c57a64429ccb8863e9e25ba618ce3148ec5/checker-qual-3.55.1.pom
+e596be247f2d3ef943be65edb0c05334d1996fed5fe0fe5518ff00a50b28c769  ./org.codehaus.mojo/animal-sniffer-annotations/1.27/4ceea1175deecd12d72a115da75e4f1bfd86c43e/animal-sniffer-annotations-1.27.pom
+cfd7e51a828fe6b98bc0dbb99e34900c9e9012322cb9ddd57fd8dd0b02da5e27  ./org.codehaus.mojo/animal-sniffer-annotations/1.27/c8dc3113676f4d40d4cec38366d4e02ebb8c70cb/animal-sniffer-annotations-1.27.jar
+680260a8b94111ec2fcd439287391fdc40340292ba2e3167f8bef0d797003cec  ./org.codehaus.mojo/animal-sniffer-parent/1.27/d00608a521cefef4c0b3f9bb9891034b33cf1015/animal-sniffer-parent-1.27.pom
+4fdf1aa46d1fb722e15508b4edeb7b651344c6e29774cd2b76cbec3a84c23a11  ./org.codehaus.mojo/mojo-parent/95/d03a7b938d01c25c1dde8886cb5fac6451c8b9be/mojo-parent-95.pom
+94ff68edeb48204d12c99189c767164d3a9f778a1372d1dce11a41462e6236f2  ./org.codehaus.plexus/plexus-utils/3.5.1/9b1bf6967abaa0a516a04ea096da08ec8d8fe0d7/plexus-utils-3.5.1.pom
+86e0255d4c879c61b4833ed7f13124e8bb679df47debb127326e7db7dd49a07b  ./org.codehaus.plexus/plexus-utils/3.5.1/c6bfb17c97ecc8863e88778ea301be742c62b06d/plexus-utils-3.5.1.jar
+bba9c521064b9ca132ce97cc1cc7eb4afc2dbe32bc88cb872c88e99f6162301f  ./org.codehaus.plexus/plexus/10/d521749acee596e7325804c5b8fa208efa9f4263/plexus-10.pom
+4e902ec556fc6598b41c2952ec1573edc815037e7330ec4922eab619422686e2  ./org.codehaus.woodstox/stax2-api/4.2.2/23269202484e4856b817c3ed94bb9fdb412f01bd/stax2-api-4.2.2.pom
+a61c48d553efad78bc01fffc4ac528bebbae64cbaec170b2a5e39cf61eb51abe  ./org.codehaus.woodstox/stax2-api/4.2.2/b0d746cadea928e5264f2ea294ea9a1bf815bbde/stax2-api-4.2.2.jar
+63af5d026b8d7e83f881b714d54ef00d9d0e34322e7c59929340042199fdb354  ./org.conscrypt/conscrypt-openjdk-uber/2.6.2/286924b6c83dbf016fe4aba304705d934ca93b8e/conscrypt-openjdk-uber-2.6.2.pom
+f8a8f5020c66abc53a3d33cbc855ef8fc06187fa652fb3c0eda6c94e4335b2e9  ./org.conscrypt/conscrypt-openjdk-uber/2.6.2/65c5977595ee9cc12e6017b9d43b1d2e3d1bab63/conscrypt-openjdk-uber-2.6.2.jar
+916b4794d8d8220a59a3fdf6a64dbe794aeb23395e888b81ae36a9b5a2c591a6  ./org.eclipse.ee4j/project/1.0.5/d391c5ed15d8fb1dadba9c5d1017006d56c50332/project-1.0.5.pom
+4e7d8329d8da7dcf30779d824241be145f27108932f5a5a24eb907677bc8d72d  ./org.eclipse.ee4j/project/1.0.6/9adda6d67ddf76eb9ed4e1c331d705d03dc2a94b/project-1.0.6.pom
+205c039a42cbae3556efbeb04a483eb3a3cf9550bd75bf84260dc8f28218f105  ./org.eclipse.ee4j/project/1.0.7/b0f6c4bc691a0b694a377edc9bc4777871647253/project-1.0.7.pom
+0d0c7b6e54a35eaf6c246e107eb1a8c7ac8ff0a0b84c489b07a357713adf674b  ./org.eclipse.ee4j/project/1.0.8/41a621037931f9f4aa8768694be9f5cb59df83df/project-1.0.8.pom
+825379934a1cf29249f349f2d18adaf79a7b2cb2dbe231518974e1ee70941c17  ./org.eclipse.ee4j/project/1.0.9/5c02bae4f34e508f6e22b0f7beb0fef77880ad02/project-1.0.9.pom
+91bf7b735619870fd369aed9d79372ed8e6cdba2e4b4c44131a2a78fa15d4737  ./org.eclipse.jetty.compression/jetty-compression-common/12.1.13/a06610f85607b5ca14f34a7364e4213810f359d7/jetty-compression-common-12.1.13.jar
+4aae603d4e5b50c71f9d359b6fb35c4032f82646e82db09055e129c785eceeb6  ./org.eclipse.jetty.compression/jetty-compression-common/12.1.13/e4e818e22003727b5000bb1c7902090c7c4908d/jetty-compression-common-12.1.13.pom
+987afca3706a82595533ab49b60281f77daba688a46f2a7b2ac9498c9484be7d  ./org.eclipse.jetty.compression/jetty-compression-gzip/12.1.13/968296c8c6965ff596c9d7f716510ca48e00a398/jetty-compression-gzip-12.1.13.jar
+f1f537d0242a331a2a2c465a8b92c82b176843a36acc07c4cd60760261ff63b8  ./org.eclipse.jetty.compression/jetty-compression-gzip/12.1.13/c15c0ff40647b41a5fa1724834bf766df18ab6ce/jetty-compression-gzip-12.1.13.pom
+b560df3d87e24846ac88080ae61f3632b8a391641fed05100935ea51042c234e  ./org.eclipse.jetty.compression/jetty-compression-server/12.1.13/8137a4056be0d02f3032e17bf341566f5551d0f7/jetty-compression-server-12.1.13.pom
+69e69cd1ee46139a2abbe16abd2f98342e6e50ac82651ed0859dcd0c515e3a53  ./org.eclipse.jetty.compression/jetty-compression-server/12.1.13/f91b2f822cb4a07366f07c0d6d8ca31aa6c570ea/jetty-compression-server-12.1.13.jar
+88f01cdb976dd8a3fa7ed97f1de1a221200287b4cd041bcc683c36f17fbe5987  ./org.eclipse.jetty.compression/jetty-compression/12.1.13/5d4a83a1373ee5c4d8ac9029b244f611fdb4904d/jetty-compression-12.1.13.pom
+b160e9eeb0a5d0a22af42bd073cfbf55968fb6bb59e969624828ef376fb2903b  ./org.eclipse.jetty.ee/jetty-ee-webapp/12.1.13/41cb1a52d55c58adc7cbe7aab317323590837fa4/jetty-ee-webapp-12.1.13.pom
+15c82c0ecd1be08ef776a06bf138f5351c2554d84fd02bd72aa1d0dc88c10a0e  ./org.eclipse.jetty.ee/jetty-ee-webapp/12.1.13/94ee802d7ea1ef6682343c3a8705558974628179/jetty-ee-webapp-12.1.13.jar
+821e2bb7e02b8e83d2566a048fee2226dd398ba033925db0168015a7c97509d2  ./org.eclipse.jetty.ee/jetty-ee/12.1.13/9d51035762a79ded7f1dc12105543eaa7cd11cf8/jetty-ee-12.1.13.pom
+328868f0bf650a3fb4cf8178c9565744980cc8a9d0c8a5880ed1a6bedfb2626d  ./org.eclipse.jetty.ee10.websocket/jetty-ee10-websocket-jakarta-client/12.1.13/a600da59a65c2c7c073cc48167304f482a44d4f5/jetty-ee10-websocket-jakarta-client-12.1.13.jar
+f6bb0b11958f207bb8c706b8f89b3468f0d3dce108e743c4ee1fe093c6fcc46a  ./org.eclipse.jetty.ee10.websocket/jetty-ee10-websocket-jakarta-client/12.1.13/be80c06c8568054534605b2ae981121df7a6630/jetty-ee10-websocket-jakarta-client-12.1.13.pom
+10752131991c07c895392c3d44ebfb790adffd9e575f13df463618586a25cd24  ./org.eclipse.jetty.ee10.websocket/jetty-ee10-websocket-jakarta-common/12.1.13/a79e712c8683728c5f4e142e322424b53e06bb6c/jetty-ee10-websocket-jakarta-common-12.1.13.jar
+f7e7edac1573703fbec72380a612cd43942488689c01e5e3990931d501d3363b  ./org.eclipse.jetty.ee10.websocket/jetty-ee10-websocket-jakarta-common/12.1.13/d70debb3e783cf1890fa6b93f07e9ee22d780eb0/jetty-ee10-websocket-jakarta-common-12.1.13.pom
+31c470cb3bce41d2411c9c5886d460faf73196cbede2687d7630f5dc6222a3b8  ./org.eclipse.jetty.ee10.websocket/jetty-ee10-websocket-jakarta-server/12.1.13/8422903094236bc11590aaefaed40a269cae1aa4/jetty-ee10-websocket-jakarta-server-12.1.13.pom
+9501398787cd3dc73c8912901830a581d368bc3b997952778577ee05f730f43f  ./org.eclipse.jetty.ee10.websocket/jetty-ee10-websocket-jakarta-server/12.1.13/a4e2c075352ca027763c5d2aad06b9ea887daae3/jetty-ee10-websocket-jakarta-server-12.1.13.jar
+b8a91427d2269144ff4c669734a3c1b6f0a610260a85c1ca189735531f5600fa  ./org.eclipse.jetty.ee10.websocket/jetty-ee10-websocket-jetty-server/12.1.13/1406930e222f089726d4eee6d685ea065252cda/jetty-ee10-websocket-jetty-server-12.1.13.pom
+b28d85d41d7e362eeb51ddb1f6e14656d7b81151097a812d1826199fe76d308d  ./org.eclipse.jetty.ee10.websocket/jetty-ee10-websocket-jetty-server/12.1.13/c2d67ed0eadcc811787c1fb1a3ef14c1f7f6d1bc/jetty-ee10-websocket-jetty-server-12.1.13.jar
+8d903a6f8f9a560cae16c125457e94b87a661243697673bb7da73f0c560eaac6  ./org.eclipse.jetty.ee10.websocket/jetty-ee10-websocket-servlet/12.1.13/c2f8e1e5c38a00e90f968dd7ef3cbc69b39ece0f/jetty-ee10-websocket-servlet-12.1.13.jar
+d872c5bc3ce242841719f77c616b1e43198aa3bca15e01e8d49cd8a39b034003  ./org.eclipse.jetty.ee10.websocket/jetty-ee10-websocket-servlet/12.1.13/e3fc71b91991a5395e6df5eb1b724b9fc88f47d1/jetty-ee10-websocket-servlet-12.1.13.pom
+04e9835f7332c6aae597275c5f5338758da99e2e4cedbf7abe2288a4f1890bae  ./org.eclipse.jetty.ee10.websocket/jetty-ee10-websocket/12.1.13/685285a34e53f9ff97ac2d19cb1240acbbd60142/jetty-ee10-websocket-12.1.13.pom
+9a4cb8e5be8121cfa4ef01f897e3b6b2e0afcfe3932b1228abcc7b72f3ba7889  ./org.eclipse.jetty.ee10/jetty-ee10-annotations/12.1.13/6471b24fadb541bc20c38c10d5a9ca6b8f520818/jetty-ee10-annotations-12.1.13.pom
+3fc3a045c2f2fcde877ca2ff5312c86a85c60324485cc63b78456c809ff69e8f  ./org.eclipse.jetty.ee10/jetty-ee10-annotations/12.1.13/75467613e03022d1150532cb61876d31d5d97ca5/jetty-ee10-annotations-12.1.13.jar
+d91ed1a5a120c5721a63ceb7e9697fb5f1f6521461a57d1c2afde8c44471f169  ./org.eclipse.jetty.ee10/jetty-ee10-plus/12.1.13/a72854157f771730c9d112b3aae6c01bb54365a/jetty-ee10-plus-12.1.13.jar
+7b9692b38c2afbf993af579a77f63ce1c40c7daa595687c42a29860853282700  ./org.eclipse.jetty.ee10/jetty-ee10-plus/12.1.13/ed9e23c4ba08da0c0c3e85aea573a766d120b973/jetty-ee10-plus-12.1.13.pom
+cbdacf5fa823037daa559817f5652b6c64057e3177c0faf4098667e9f740fab2  ./org.eclipse.jetty.ee10/jetty-ee10-proxy/12.1.13/33ec0c0bbc8c2cbcc15d11a5d3666c2396753f3/jetty-ee10-proxy-12.1.13.jar
+177573b9b5d33290ee98128c3e87831d1a36a0e3dffc902687dd0dbe93ceef90  ./org.eclipse.jetty.ee10/jetty-ee10-proxy/12.1.13/345d159890933ef465f51b7e8bab7f0d7ddd02bd/jetty-ee10-proxy-12.1.13.pom
+361374c3bf4cc93d45275ca2e9f74a928e65e537e5f50da645113306a27dbe53  ./org.eclipse.jetty.ee10/jetty-ee10-servlet/12.1.13/218f042ca31945bd8e462621db72dacaa7250093/jetty-ee10-servlet-12.1.13.jar
+38d47ae6fe77009e131ddf5fdb12e0ad4bcd8ed7d407fdc90a0db834c9a15625  ./org.eclipse.jetty.ee10/jetty-ee10-servlet/12.1.13/689da2d5fe5a5f3114fbbc83169b342084a01988/jetty-ee10-servlet-12.1.13.pom
+3a70562761ac7fe3d73182849b5cbebcf5f709b6609d50e72729d73881ba7f93  ./org.eclipse.jetty.ee10/jetty-ee10-servlets/12.1.13/7746523b60a575db0f508b9ff8357be09c09d564/jetty-ee10-servlets-12.1.13.jar
+e41232e51b28c0227d69a755b519e567ad145e9b1b49b7d31acdf9c8aeab65c1  ./org.eclipse.jetty.ee10/jetty-ee10-servlets/12.1.13/a61d8eb918a40ec89f760b7f5685b1780f4c0f5d/jetty-ee10-servlets-12.1.13.pom
+18d128ccc41559f7ae1c41fa5a8f19ee5829bf8670fa63e9ce8a2abdbf5a4f9a  ./org.eclipse.jetty.ee10/jetty-ee10-webapp/12.1.13/32803b76dc316d5af2479bfd2ef2978fffd4b14e/jetty-ee10-webapp-12.1.13.jar
+a78459c6bb4adc66db5e04a864d18ad2df6164ef2edb670e367471933e5b4f94  ./org.eclipse.jetty.ee10/jetty-ee10-webapp/12.1.13/57e751ae30671ea18a9c1d1dfc21ca5f6c002537/jetty-ee10-webapp-12.1.13.pom
+eccc1f3f2b86beca5584a24d6fc3b0130d1080ed6e28e9d8313aab46c4304e6e  ./org.eclipse.jetty.ee10/jetty-ee10/12.1.13/a14feecfffb5d77548dbc5aba1576ef35956e56c/jetty-ee10-12.1.13.pom
+7b6d472b40a44f09459de816882a06667850c8664fd585201b634fa597095479  ./org.eclipse.jetty.websocket/jetty-websocket-core-client/12.1.13/34d83afddc1753b08361e031efed1e939add0302/jetty-websocket-core-client-12.1.13.jar
+a83a4037dce3e09f7f7038996031488dff8c47d54cfc8097657fc2f206c2742d  ./org.eclipse.jetty.websocket/jetty-websocket-core-client/12.1.13/d2266d75466e887b93ac0c8da834855ff3ec9549/jetty-websocket-core-client-12.1.13.pom
+fcd3abf1e4749751fc85a7b39c614f85feb07eee0bcbe7b8cb10b9bbb15904d0  ./org.eclipse.jetty.websocket/jetty-websocket-core-common/12.1.13/799fc7f128bbfbe8b8269c8fbe1309b1dc95050b/jetty-websocket-core-common-12.1.13.jar
+40b3cb56bb51116b9af57ecdce21b9db31a9a0d2800e399a337fdc10b3a7ffa3  ./org.eclipse.jetty.websocket/jetty-websocket-core-common/12.1.13/e4241d020b81f839373db9bb70ef3656fe41a28a/jetty-websocket-core-common-12.1.13.pom
+dbe21adebf357f27033b2b76bb6b40ae5ecaa40fe3ba4b9d10bf7f4795fa93dc  ./org.eclipse.jetty.websocket/jetty-websocket-core-server/12.1.13/9e7ba1f694585bb393bd0c1715d6c1e619a9f15a/jetty-websocket-core-server-12.1.13.jar
+34310c54d072bcc7c9730a51acd3a338eda1456cee37093786d9b1cb1c5786cd  ./org.eclipse.jetty.websocket/jetty-websocket-core-server/12.1.13/ec6406ee3b6f7cd897a8b5a5daeb6a9ad638c7cd/jetty-websocket-core-server-12.1.13.pom
+590dc1c108e5a5c54667150ea10f186fd507b2e67495dec79bfff520746d4929  ./org.eclipse.jetty.websocket/jetty-websocket-jetty-api/12.1.13/39bfc6b1befd5eceb0342bfe623ecfaeaa26cd26/jetty-websocket-jetty-api-12.1.13.pom
+2b71c6fd53619289188c169adaedf617ed01213d2c8f7063e4c2d0a88bbf7ece  ./org.eclipse.jetty.websocket/jetty-websocket-jetty-api/12.1.13/d157ef4ecd760addbb98171c54ab3fd1bacb3f34/jetty-websocket-jetty-api-12.1.13.jar
+3d1eced18d1aee79aa832fa90eb021e1eee9f717c437aa0ab81b8d85affe35c3  ./org.eclipse.jetty.websocket/jetty-websocket-jetty-common/12.1.13/a70318f37f75af7ff54dddcec3bc67827ae1d05/jetty-websocket-jetty-common-12.1.13.jar
+162450605fa309e825eae8e12e9317d8d1408d411deb6c20d01a2ae38e125a9d  ./org.eclipse.jetty.websocket/jetty-websocket-jetty-common/12.1.13/b32b2bc05aead7a15cbc06bacbd7e2e8a7853034/jetty-websocket-jetty-common-12.1.13.pom
+643fb282a75b1a8503990020db5cbef480be12dc997d37d8ab26dd2d5c191eef  ./org.eclipse.jetty.websocket/jetty-websocket-jetty-server/12.1.13/27f067402434e7ec9b9568e511c00f260280b520/jetty-websocket-jetty-server-12.1.13.jar
+6b8da50a3a6c29c3585b3ade85ab774f45929a75d2c0b6012b925e32adae7532  ./org.eclipse.jetty.websocket/jetty-websocket-jetty-server/12.1.13/f4b0703cab0ba6325c0735c4a96830450d63485f/jetty-websocket-jetty-server-12.1.13.pom
+607ea3d00c9a00c28b4b611cb60c8c02260dfb72961a0ccfbff4e1c4b9a4373f  ./org.eclipse.jetty.websocket/jetty-websocket/12.1.13/318c8c0d183aabd2477981442f48e3d5d8ebea95/jetty-websocket-12.1.13.pom
+26aa9b360efa88c50915f6f62916d5527f24dbcf75995038a3b0d9553553e407  ./org.eclipse.jetty/jetty-alpn-client/12.1.13/2fd87336e916a935567fa925584f592fe42e6b55/jetty-alpn-client-12.1.13.jar
+60d782f8226324424a284f28558c4f1b4a3fbee4f20974e3397bd2f948173a18  ./org.eclipse.jetty/jetty-alpn-client/12.1.13/dd97b60433728904f0f6133d05d51672483c208/jetty-alpn-client-12.1.13.pom
+83956f5f0635e41c3fce0617a1366a272d6d4930447a664488638b7bbf32959e  ./org.eclipse.jetty/jetty-alpn/12.1.13/ae01eabc35265bb6ff40f191e004054c1ec3b1bc/jetty-alpn-12.1.13.pom
+50e6f83302f810f0ca1e4eb8eac890d725a11d08377110523c22c0e696cb96f8  ./org.eclipse.jetty/jetty-annotations/12.1.13/51f377705a34e0033e807edb357100066ffb9a30/jetty-annotations-12.1.13.pom
+386524d7a5211ce454e5043a9afc55c1f6f23decd743a0d9764ee3e56e86a1b9  ./org.eclipse.jetty/jetty-annotations/12.1.13/8b31ea5e71f59116af5b5460a6c3ecef53f0bedf/jetty-annotations-12.1.13.jar
+e8668b2a44e7ca63bc26bdfa2327af7e3f97f709dcbcc5e7b109d81fec3a55b6  ./org.eclipse.jetty/jetty-bom/9.4.45.v20220203/1bf2b158327828e2449976ef55bd43552f303e2/jetty-bom-9.4.45.v20220203.pom
+a08216cc1388e454d5ddaa566bd3f3c5b7ac6b017773f36b37cdf462819f8415  ./org.eclipse.jetty/jetty-client/12.1.13/e702db1b5c16aab2ad962ffcc6e2c54d8cd75c28/jetty-client-12.1.13.jar
+0415b0fa99704c3b37b0e722a76df2914b88c02a56b1a636cb53566186138f84  ./org.eclipse.jetty/jetty-client/12.1.13/e92284dbdb2c2fe7e4280b45d9435f830f0de3b6/jetty-client-12.1.13.pom
+55893b3e44678268245f26e8767c47d181e40b9c84deac9f0b9da780a1ba99cf  ./org.eclipse.jetty/jetty-core/12.1.13/d3e37da802519e03a77df9e73c7c0bb7e7cd3a43/jetty-core-12.1.13.pom
+3bb84bfdd0992453986a8f7422dbf55cf779a0a780ff8a68041bb6119fb997fd  ./org.eclipse.jetty/jetty-http/12.1.13/efb01d8b06210c12f76e8362a158802b00626c84/jetty-http-12.1.13.jar
+554387247272cfbd2af9337951c6ed4b273cb27d96f659ad343b1a9266558890  ./org.eclipse.jetty/jetty-http/12.1.13/fe35d966672202614eeef813c5bbc89fc4ea3c14/jetty-http-12.1.13.pom
+fd589b3b5865ff4e41e369cdb74f5d8ac581e9dd6db06ecf8ef18e6816756eea  ./org.eclipse.jetty/jetty-io/12.1.13/619b96a3b9360fbcfb558ff7e0528489f959b88b/jetty-io-12.1.13.pom
+946338a5db4e906ba0698dcdae350394736062cf915b5f16ebf787bcee7fffae  ./org.eclipse.jetty/jetty-io/12.1.13/db1fedfa77d4723970cb5f1c68ea2ca3ebf24b27/jetty-io-12.1.13.jar
+3cd388f18cf7da3551f164b2a44506229cd3f04e0e7e9379f4bef178f1f3003c  ./org.eclipse.jetty/jetty-jndi/12.1.13/1bdc733baae90f187e7bd4cc78cf1d56957354a9/jetty-jndi-12.1.13.jar
+29a971adc750e07427426c815322111afb502d5fe3723130cdc36b41f8a9a039  ./org.eclipse.jetty/jetty-jndi/12.1.13/812c5ca6c209f794b24f5a676b9de5f34d2866f3/jetty-jndi-12.1.13.pom
+2b8e399ba811951c44aca506de1c35df7700210673b542dfc059b7a393785cbf  ./org.eclipse.jetty/jetty-plus/12.1.13/58275b55fa9443ae8edfa59234f3116d64b69056/jetty-plus-12.1.13.jar
+510577f66ecf5de9a4911188add9f10b61336c15df81c8e83289ae9baf92b952  ./org.eclipse.jetty/jetty-plus/12.1.13/e831988b749d59d9acbd25f7aaf67c0448c62187/jetty-plus-12.1.13.pom
+f209c08119fc122584c4fc1e37875fbedbf6845563963349dd2a00ebd254a684  ./org.eclipse.jetty/jetty-project/12.1.13/6018450a58a874e6f048462194dde753fa81838/jetty-project-12.1.13.pom
+b2352d5badba6a0cb3e3c346a19efb190891bcbd0e285998388c8135920eaab1  ./org.eclipse.jetty/jetty-security/12.1.13/25a2cec4033e45408381dac4351863ad0974b371/jetty-security-12.1.13.pom
+64b15214158097af40db345a31bb71cfe0d4a6c7c19cb59cd4c0a97245999ee8  ./org.eclipse.jetty/jetty-security/12.1.13/f42bee220f1a8ea7c738793731add4960a604477/jetty-security-12.1.13.jar
+978265f1ac637c504b537f5d56e07d4a47e7c4bb0752d9dd66b79f5be754abfa  ./org.eclipse.jetty/jetty-server/12.1.13/445d0614d8169314e6c30ab0f5ce2c35b3cfeff3/jetty-server-12.1.13.jar
+d3fceddc14ba5352e46d3f7b56c1540a4c7e3267622d4e7949e5b13ddd179dab  ./org.eclipse.jetty/jetty-server/12.1.13/d229df35d0a106400f098dc3b154ce940c9435f6/jetty-server-12.1.13.pom
+30ebd5d63895f97aad0d626a567b40552d4c2bd9978adedc46e7a23b4652f595  ./org.eclipse.jetty/jetty-session/12.1.13/33611cf54d23ff8427039f6459d05bf7b124b73c/jetty-session-12.1.13.jar
+100d8cfc62e4bb31ef45145715b226d6ded7573e6e5ff1abdf2896b113f2d500  ./org.eclipse.jetty/jetty-session/12.1.13/b02e22ff7bd6a06e901a6ac74e2eb298a78d7e9c/jetty-session-12.1.13.pom
+3e408e60fe71a337979004fc4e47bfd3c08a931cf33b46b6a5dc4dbdd088c2fd  ./org.eclipse.jetty/jetty-util/12.1.13/be3bfc956fad35b16070fb48952db4d8949a749/jetty-util-12.1.13.jar
+377b95bf3c172ef6eaa6df0902871c10a6c245cb2534339692fdf3d778a170b6  ./org.eclipse.jetty/jetty-util/12.1.13/f833abc2b7e67f9f8330ed1e65049f0cd02c4812/jetty-util-12.1.13.pom
+2499c39029252fa94840bcde0e95ae739820b4a3097ad0c8b95821b271cf4478  ./org.eclipse.jetty/jetty-xml/12.1.13/24a7be94aaf19e4d26c6027c3cb77cc162daf39e/jetty-xml-12.1.13.pom
+ccf30ddde0326b9691818a3f797a1fc443a0633bf1b04989ed2387b7574f1e01  ./org.eclipse.jetty/jetty-xml/12.1.13/8d9e03e7cabf6127cde49e95f9d764cbb1d6ac62/jetty-xml-12.1.13.jar
+180253465f6550f8e195548725567966e5324ba34390d19284bd55eed97e6969  ./org.eclipse.microprofile.config/microprofile-config-api/3.1/7fc0cb51c09cebb72c5bdcc59be5947e137810c4/microprofile-config-api-3.1.pom
+dee277f81e1edfeafd5e43589441ecdf434500fe4a31d035e74b8e6d8e7bfd91  ./org.eclipse.microprofile.config/microprofile-config-api/3.1/cef8b70598a93582a4084fe67f4686eb399e70fd/microprofile-config-api-3.1.jar
+cb0ceced4e76f25d1a60cbcd3c67ccf5e39028f6024e9335edf5faa0f2f6be12  ./org.eclipse.microprofile.config/microprofile-config-parent/3.1/34192b393944ce90ae0d87aedf658b1a06e635a3/microprofile-config-parent-3.1.pom
+269ea34c441c8b4f4696f76ec9e0c6684d742bfd77762713fba8b1e44d8123a9  ./org.eclipse.microprofile/microprofile-parent/2.8/c8c2819a10bd0e6b44ede14ee9fde0c837429a56/microprofile-parent-2.8.pom
+079bde048b635007c935f6ecd905ffd4248211e5465499ce833f8df8a84c20ad  ./org.eclipse.parsson/parsson-media/1.1.7/2ff39de8d019c14ecbbe6b2ab0c43a5be3e2973c/parsson-media-1.1.7.jar
+66c0e2b64d120ddda783711db04390b9b1718ebef42337075aa60b780f57be39  ./org.eclipse.parsson/parsson-media/1.1.7/607cd64fc59e3248f7e770b38e743799e662e398/parsson-media-1.1.7.pom
+03dc4dc834a928730d52a50952de0f30c35e0daf048889132be19ee1e5053a6c  ./org.eclipse.parsson/parsson/1.1.9/217cc5903173b23e8cb5ce0621d39f46f2e1e734/parsson-1.1.9.jar
+d703250e65acafb7c59c0ed6997b8d391f329a9cc05a38bb93eedf92cc3e24d5  ./org.eclipse.parsson/parsson/1.1.9/2e889e989a6b8a5821caa081bff962e533c885d2/parsson-1.1.9.pom
+af5ef5a13ddd78dc0ba11521dc83a12a4572b513c82f101bb310f1186c5c714d  ./org.eclipse.parsson/project/1.1.7/221e3a6cd9584e9fe9c91bc24d859066ce87e3b0/project-1.1.7.pom
+6cfa0cda39ad5494b4e86ae67ffc3b13b8910cc6d3ce82fed1995c71939782da  ./org.eclipse.parsson/project/1.1.9/794cc4612286a3edccf73ee6a82dc4c423ee73a9/project-1.1.9.pom
+f960bd16fe139995cbf13d40a042616c8b9e187f82b4e5c32baa46afc9b9fcdc  ./org.glassfish.hk2.external/aopalliance-repackaged/3.0.6/3f4046dc09a2d98abc817f6c6c153daa31e653f/aopalliance-repackaged-3.0.6.pom
+a82b6d1a348324ef88dc807c7cd7aaf633985cbff7b30036fb61a1b86981d840  ./org.glassfish.hk2.external/aopalliance-repackaged/3.0.6/e3c3f17b649c97155640616026bd32b1043b3c1d/aopalliance-repackaged-3.0.6.jar
+65c0abb946d2ab3a1237c610f24bf15f04696151e9cafbe1afa6cee52fbed5ed  ./org.glassfish.hk2.external/aopalliance-repackaged/4.0.0-M3/71779579326f1648524a86fdee77bdf1d2d45336/aopalliance-repackaged-4.0.0-M3.jar
+57d6b0fb264e4f757b9359ef282d9c997846ef82524a50372a3e8637c58a61ed  ./org.glassfish.hk2.external/aopalliance-repackaged/4.0.0-M3/a435f029a6a207e3a3ef4b4363086a836a32ec85/aopalliance-repackaged-4.0.0-M3.pom
+1d1c88227dbe2bb78c2a44a7e3bd9db5e3aa3af70f14a66323aa81b0a5d49e9c  ./org.glassfish.hk2/external/3.0.6/b26d9ae83037d1256069acef9c9cd3e641ef314c/external-3.0.6.pom
+878b791e5eaa3c8704efa30550d1a5e5717dc80d314be6bcb333cc056802dd63  ./org.glassfish.hk2/external/4.0.0-M3/4b2540a6bb95cfea074b6c7071933ebb508cb61d/external-4.0.0-M3.pom
+b987df680a9a6c28d6c31c3016de270bef6d256ea0ac215ac4351bc0b466a9bf  ./org.glassfish.hk2/guice-bridge/4.0.0-M3/5dec3c7e9c922a5b55968a7e559cfc0c2712015c/guice-bridge-4.0.0-M3.jar
+d49563ec399c7bc17027d4181f247b7ed1fe4d1448472fc4a8f3f438994ae8a5  ./org.glassfish.hk2/guice-bridge/4.0.0-M3/c07442935d30ce37c25b764eb50d4db8334ce55a/guice-bridge-4.0.0-M3.pom
+c049a21a9fd9316c7e291a2bc28835f70d25affb623dc1599a83b6b84ec83a4f  ./org.glassfish.hk2/hk2-api/3.0.6/5a5152dea2c43384f5c07985eb27140134074ecb/hk2-api-3.0.6.jar
+d6ac3dab3319c8585e124682a577c62eed72a0e64b47c43e06e82577aebd697e  ./org.glassfish.hk2/hk2-api/3.0.6/62a25ccb588777d97f0e3f898e417d3f1e6bf8a7/hk2-api-3.0.6.pom
+66f859916e6a7de3622973acf7f672a895c9bac81622080dfbb95ac9b021b1f8  ./org.glassfish.hk2/hk2-api/4.0.0-M3/4b9520d9c4ecdc8b688a50968c19b54b55fc1274/hk2-api-4.0.0-M3.jar
+da5758c1cac60c90958d67cbb9a3fef8465513b8324ef43ff6c8b655e1e326d7  ./org.glassfish.hk2/hk2-api/4.0.0-M3/643977c323a079465cec31fb0aa0abb59b222e22/hk2-api-4.0.0-M3.pom
+ed0413f034d4665a37db1862ca2aae8aaf4d8cab894d2aca4e76bbccdfaa8059  ./org.glassfish.hk2/hk2-extra-parent/3.0.0/e8bb41d2b49ba6e4461849f2448a144c13b7f7a4/hk2-extra-parent-3.0.0.pom
+e2664d21b017c3aa1518b913264602bea604edc54d356103c10afba99abd04fc  ./org.glassfish.hk2/hk2-locator/3.0.6/92d5c92c9f23bea4b8681c6f8d6ba3d708619f81/hk2-locator-3.0.6.jar
+2713bbde1d008a4b7a6763f33524c7f0071c63fa82cc0691e4ce323e989ca62b  ./org.glassfish.hk2/hk2-locator/3.0.6/d8027db5654fada702a0a723688e4fa3f69b4fb2/hk2-locator-3.0.6.pom
+290027395d95bfcbb5f40c992376a6f21c75bf63c9c8d4df3cfc034ba1a85ded  ./org.glassfish.hk2/hk2-locator/4.0.0-M3/64a198be0ce5a86c6e6e439188fc4e7187416588/hk2-locator-4.0.0-M3.jar
+50f5f27ed16bea2e2d3dda8bec2b4b408afaa65cf28b7c923ff2b02bd7109126  ./org.glassfish.hk2/hk2-locator/4.0.0-M3/71f14b1563a41a22545fd7c8a2264287f8b18cad/hk2-locator-4.0.0-M3.pom
+00bdab08d58eb4c0e97705420564b69b3a0634c8583f58c04dac3263f3bd2b65  ./org.glassfish.hk2/hk2-parent/3.0.6/c6fd2867a23f4ef1bd1ad23e87b3dc6f3c6c7425/hk2-parent-3.0.6.pom
+af69f3e944b6ee2773cf5067a0647ea5b3642a3eb48995134f694f40568ee23a  ./org.glassfish.hk2/hk2-parent/4.0.0-M3/8c2e58eb7c9f00767826c121ac264aaa9a717a91/hk2-parent-4.0.0-M3.pom
+fc84d85a0744b576d9ec7db5845eeb998ed532a9450dd19c8c922c3ee6926206  ./org.glassfish.hk2/hk2-utils/3.0.6/b3187d0673c0fd52de197e52c62545c34d4eda29/hk2-utils-3.0.6.jar
+354389b514a0bb1c9303517a0967be1857da14c077a79866f6f8d2346d0a7848  ./org.glassfish.hk2/hk2-utils/3.0.6/bed48f27c58063ada94bcf3c38c7c402a192f28f/hk2-utils-3.0.6.pom
+ba7087827fe89af3d824fc26556c985ce9afa0cc30faa24e8b65145ca0fefcf1  ./org.glassfish.hk2/hk2-utils/4.0.0-M3/d0017a4fffdb8184582d579c15e4d90765e4d11b/hk2-utils-4.0.0-M3.jar
+609a1715aaa9504bb62b4b53e8d75feb58807c6b58743ad5f3c1d8c3d4b84486  ./org.glassfish.hk2/hk2-utils/4.0.0-M3/f398710ddfb6771842b1b8999142c901481c353f/hk2-utils-4.0.0-M3.pom
+aab5d7849f7cfcda2cc7c541ba1bd365151d42276f151c825387245dfde3dd74  ./org.glassfish.hk2/osgi-resource-locator/1.0.3/de3b21279df7e755e38275137539be5e2c80dd58/osgi-resource-locator-1.0.3.jar
+8b6622eb81e557299fbd9aa854bc5ac76d307f7ae5e770586489a58bb5338b2a  ./org.glassfish.hk2/osgi-resource-locator/1.0.3/fcc86dd16c8415af038a41f234ed83164cfe2a7d/osgi-resource-locator-1.0.3.pom
+a1866ccfddaa29f18da5d39df662894ab2dd9902994a5000e7644f6cc1e37e55  ./org.glassfish.hk2/osgi-resource-locator/3.0.0/5483c94aa9a7e16319abaec0a6c74c999678feac/osgi-resource-locator-3.0.0.jar
+9f13f38a17e333324c17bba8ebc3c392f66adeb9156403775cde55ec731eecfc  ./org.glassfish.hk2/osgi-resource-locator/3.0.0/628c68fec5f1d0b899279964305f06379f1d855c/osgi-resource-locator-3.0.0.pom
+eadc9c09e882df8cc4992f28c11fbf584231c112205062c719d38278bb712ade  ./org.glassfish.jersey.containers/jersey-container-servlet/4.0.2/cb40ea420bb67a8f4b98e43bbce6927ced35bef0/jersey-container-servlet-4.0.2.pom
+9317b4c9cc8f86906fe6f64b2ae613d7b586d7fb396cd13eaf615a2d5bb142ae  ./org.glassfish.jersey.containers/jersey-container-servlet/4.0.2/e49f6b43e8f35fc42d78aadebf9ce675be83eb2a/jersey-container-servlet-4.0.2.jar
+a678729e696f2bc105f5949ababc7f38c3965790aa75332dbcca33f9ad6a45a9  ./org.glassfish.jersey.containers/project/4.0.2/6f73a5f701fd44b210927ff9029c9f768509d9ce/project-4.0.2.pom
+9f0f532a6babb530f4c7d6fc4f452b996a97aa7c34248bf249eea8a2ce639758  ./org.glassfish.jersey.core/jersey-client/3.1.11/d33fa8450c53b5d4c3405e9fecdf68e8d190af64/jersey-client-3.1.11.jar
+974eb95ebc16e622fe60bf63dd221b09669a3bd36a0045d376d2c322fde2e173  ./org.glassfish.jersey.core/jersey-client/3.1.11/d9acf6950c190970a870fb51b46ca149451b4961/jersey-client-3.1.11.pom
+91fd986ee7c7fa468b2f601d7a2cdf9bfad6ce4fa0fbf5d4f7e6d0c07c12a023  ./org.glassfish.jersey.core/jersey-client/4.0.2/15a14c04c458dc9eafc12af7d33ed43fd78dab04/jersey-client-4.0.2.jar
+d42e02eb4b7f90e7c1d506ffe239f733598b39cf31212ff0624dce9db8ed6fa3  ./org.glassfish.jersey.core/jersey-client/4.0.2/a53cc0dae3a75c9c297d14fe27395b61c086a252/jersey-client-4.0.2.pom
+ec516d7c2fdcfcd7eb7739eacf3cd6914e17a1595fd45826b33c8765965981b2  ./org.glassfish.jersey.core/jersey-common/3.1.11/58cea05a20223bc23ffd96ade81536d61a26ac3/jersey-common-3.1.11.jar
+fec84942c0beb2404f8db39646ba8c30fa8cfde9493d83bb14650a97f91b0d89  ./org.glassfish.jersey.core/jersey-common/3.1.11/ae1117cb7a0888113bc2de5e823ff25ea2ccf2ee/jersey-common-3.1.11.pom
+c35eeda5df5db55933223382370952d3a41c7461cba40581382e68dbd60da232  ./org.glassfish.jersey.core/jersey-common/4.0.2/1d008bd4bb37072be2746042dedf2fb1405d1799/jersey-common-4.0.2.pom
+83466815c46d8f813509411986a22d1d3a2abe572b15b03078f98bc020154538  ./org.glassfish.jersey.core/jersey-common/4.0.2/f45e98ad8798ee80a3904d32fffdab62c1cbbd6/jersey-common-4.0.2.jar
+cbe5497b813108cd011a53046b44f96a4350e68ce5cf44fe7a21b7d91c4eceee  ./org.glassfish.jersey.core/jersey-server/3.1.11/9bd84988c1e1fbc33f2c8f80ba213abcfeff6815/jersey-server-3.1.11.pom
+7dde2adf6600f3e8f723e37a8c96c31838a682f8db854fdcfcf4f00695d6f903  ./org.glassfish.jersey.core/jersey-server/3.1.11/b65a67a4ce399063cd88107b360d210d434f1e9a/jersey-server-3.1.11.jar
+f43e7df4717af3392fd630510ab85f2406401e387ac88b72750b5f72c2ceed3e  ./org.glassfish.jersey.core/jersey-server/4.0.2/58b02f229fea9ae3c81f4410e90e5eb52fecc066/jersey-server-4.0.2.pom
+c92030c36d6b72cea53464f954e23260ed1ad3559cbb653264497d83882a9aba  ./org.glassfish.jersey.core/jersey-server/4.0.2/5b684689d7d36001b883eca81b00e4597f31f414/jersey-server-4.0.2.jar
+09920e11a5696626da08849e0ebbaf31cc96f8824ebe5ea008810e9fe1cf0a0c  ./org.glassfish.jersey.ext.cdi/jersey-cdi1x/3.1.11/2b29835b607efcf8793c5f454bb4bb52cfcfa6c2/jersey-cdi1x-3.1.11.jar
+81bf1d3ddc734758c146166e156232d47e9c614182b398adae50664ed7582da9  ./org.glassfish.jersey.ext.cdi/jersey-cdi1x/3.1.11/5397092b5258fc8a5342b44cecabc1d9ba392b3b/jersey-cdi1x-3.1.11.pom
+140c3deef34857a732f130cd12ca2430def5154d495325820b12087be26e7755  ./org.glassfish.jersey.ext.cdi/jersey-weld2-se/3.1.11/699dc76191a264a09f442fbc8ae484ee33d0bd19/jersey-weld2-se-3.1.11.jar
+50ce05181230a207f968b7e2232ec7b78145b540c07e7e302b12f3065fd6b228  ./org.glassfish.jersey.ext.cdi/jersey-weld2-se/3.1.11/99f5221b4a4028a0d851c1a1323691f4611fc40/jersey-weld2-se-3.1.11.pom
+487dff466fd332fd6bee6aa62e33c8bf7b7a4e4e2455f2476ea4bfa062055fe1  ./org.glassfish.jersey.ext.cdi/project/3.1.11/672a05c5f6b2a901b163b0148f0c707a34a84aeb/project-3.1.11.pom
+621250aa67a25a50d548351b0003ef9186cddb715424056188f7d211b9b7dee6  ./org.glassfish.jersey.ext/jersey-entity-filtering/4.0.2/e786f539322fdbe2da63994f2472666603321a6b/jersey-entity-filtering-4.0.2.pom
+633afbf5f3c1ae53aeffbec1f486a878446f19ec8df42b2f795cb06620d1db90  ./org.glassfish.jersey.ext/jersey-entity-filtering/4.0.2/ebe669571bf00ea4030cfd17c3593ad1d334662d/jersey-entity-filtering-4.0.2.jar
+6bb046d7f7faa2b9951f004c2ef5b14988bcea25eef680f16d67e96d296b6c3c  ./org.glassfish.jersey.ext/project/3.1.11/aaff2f18eed514b3d20b4567492468fbacfd98dc/project-3.1.11.pom
+ddf49ab040665c6c3f7d2f7594e8687be117ca11131551bd465eee72294f0dde  ./org.glassfish.jersey.ext/project/4.0.2/8c3828918e9a64b2daec1124b075c065f809023d/project-4.0.2.pom
+faeee985d70b8223a9eb22baabf579d9f860141716efcaf74b0a252a63959fc3  ./org.glassfish.jersey.inject/jersey-hk2/3.1.11/3f51dfcd27ed8a773eb42f0317c9a4de07328d07/jersey-hk2-3.1.11.jar
+ebaed6a1e543a37ab4f2eaadd70a84cf73f6e187df29dda765a412e6f3046363  ./org.glassfish.jersey.inject/jersey-hk2/3.1.11/bfcbc42da5a9925acd61d74579b24b9ba92c04e4/jersey-hk2-3.1.11.pom
+595f1132f323b860d58cc3d7a59e127d6ca58411662297a72972cac326f408dd  ./org.glassfish.jersey.inject/jersey-hk2/4.0.2/4e77c3424288a1fb91d7a3f9bddde47f62b83ac7/jersey-hk2-4.0.2.pom
+5df758fc55d0d7cdb431b4c9ab50fbf613965ce0a7898d1a923d957e3a93df2c  ./org.glassfish.jersey.inject/jersey-hk2/4.0.2/8283989a7a36b51f31c5f35b354881d106bee6b3/jersey-hk2-4.0.2.jar
+d876b0c4d94dfc21d6c9e9bb99cc5798d9b04fb305fca3ca2155df9fc03839b8  ./org.glassfish.jersey.inject/project/3.1.11/6747a1a99be12088501f9e5e56d3a71886acf0e4/project-3.1.11.pom
+306444b784ab93e83e3f37e57a328078610f298d64e9048b0b229e9279d9e33a  ./org.glassfish.jersey.inject/project/4.0.2/251911d0c5a354ca9ffff7d3fcdcd36c0bc8d110/project-4.0.2.pom
+efa2fdad26e994adde4f827c11e44ab5fd3cf3c3e0aa4f99e8eefd1b83449fa7  ./org.glassfish.jersey.media/jersey-media-json-jackson/4.0.2/49a43c8e343340e8a91671d14a4e71bf6bcca832/jersey-media-json-jackson-4.0.2.jar
+a7b3be066dbcb2e42396d10503edc1007633008ca915d4182abc46c725f30f60  ./org.glassfish.jersey.media/jersey-media-json-jackson/4.0.2/bd9397226deb1f0429e23c7db17f26dfb158d5dd/jersey-media-json-jackson-4.0.2.pom
+40fb787a7cfaa053f7521303e2812db6b0884f8a2fd70b2f7ec674c80dfddb73  ./org.glassfish.jersey.media/jersey-media-json-processing/3.1.11/2f76568a8735bb304e1cdfa32a6d1321cfd1f961/jersey-media-json-processing-3.1.11.jar
+b26d4d71051c6200a24eacf3654ce83ec3d260d3faa2da11c31b2cdc084ec033  ./org.glassfish.jersey.media/jersey-media-json-processing/3.1.11/71776b16ca6cf0df4bb90e041ff2eeef6fac7756/jersey-media-json-processing-3.1.11.pom
+b509b35eb7d1ef0540e376caf83bcf502f78f6923acab367ee85d7d12e8e337c  ./org.glassfish.jersey.media/project/3.1.11/acc05852e3c783ac315d3b2a2d15f400007439b8/project-3.1.11.pom
+187a8e837b55e35050654221e7a913d59cbdf6050fb2c83bb532ef6d112634ef  ./org.glassfish.jersey.media/project/4.0.2/85fa009a884c55ac010d2e12b00f5d4b29648c75/project-4.0.2.pom
+dc375c139598fb956066559ab7bd2fc3118796f55c30c4f5f4b5bc3b474422b4  ./org.glassfish.jersey/jersey-bom/3.1.11/5d1ab1b808af24548739597c110c1512023557d7/jersey-bom-3.1.11.pom
+d2c01a0c3bfd95c08797e16178f525016ccf12e758528eae1bdd35517ad50dfb  ./org.glassfish.jersey/project/3.1.11/ce25e7ea9c138f8b8bbcd509971e67a53e93e7d1/project-3.1.11.pom
+07e811ce40bf78f7c725880362fca79e95a9837dde5687ffc3897715ac6e9dcd  ./org.glassfish.jersey/project/4.0.2/ff6c794496aafdba616558d76e56fb30855e887f/project-4.0.2.pom
+420c4ea83d6675c7f10848443051fcba7f7a4fe02f6d23d75825c8560b6a273a  ./org.glassfish/jakarta.json/2.0.1/43d1ab1a680dc9b3b640e518cb2b9fb876fffca/jakarta.json-2.0.1.pom
+52539b39498b86ca9910b0eacc608a8c78de8db3842caa84bc87169372202cc0  ./org.glassfish/jakarta.json/2.0.1/da6c75e591cf2a89ddc479cbdbd8fe5f41d3efc9/jakarta.json-2.0.1.jar
+732eb299deff64b532eed2d890cb5da1fb40147596c083eb2d71f463e0cced76  ./org.glassfish/json/2.0.1/4a84173c664e552e4cf6906b7a7b971f263f6bcb/json-2.0.1.pom
+5bff685d8d3093bb6d02e0575af804562d3be709409bcc719d9e34bad65339b0  ./org.hamcrest/hamcrest-all/1.3/35582613c3a0f67a12c01ce4973a14610a5f3815/hamcrest-all-1.3.pom
+4877670629ab96f34f5f90ab283125fcd9acb7e683e66319a68be6eb2cca60de  ./org.hamcrest/hamcrest-all/1.3/63a21ebc981131004ad02e0434e799fd7f3a8d5a/hamcrest-all-1.3.jar
+6d535f94efb663bdb682c9f27a50335394688009642ba7a9677504bc1be4129b  ./org.hamcrest/hamcrest-parent/1.3/80391bd32bfa4837a15215d5e9f07c60555c379a/hamcrest-parent-1.3.pom
+5c2dffb295e2598d8e67a301cc3ef749d76943028000cf8ce7bc3212b875aa02  ./org.hibernate.search/hibernate-search-bom/8.4.0.Final/9acc2fdfb314664d365afca4ccf3512dd60c061f/hibernate-search-bom-8.4.0.Final.pom
+3fadd7a2b01e7c255d300cabb2d6c5a9965414f38ad6f4074b399720db4f3580  ./org.infinispan/infinispan-bom/16.2.2/5cb1f6dda007388fbbcce77640177729ba15d752/infinispan-bom-16.2.2.pom
+c36a7c13da3a4852aa881bdf9db60b9e4d1af146ec2afb5398f96d5983f6d5dd  ./org.javassist/javassist/3.28.0-GA/12ec4905545213432afa703f4caf0b7409fbc3d9/javassist-3.28.0-GA.pom
+57d0a9e9286f82f4eaa851125186997f811befce0e2060ff0a15a77f5a9dd9a7  ./org.javassist/javassist/3.28.0-GA/9a958811a88381bb159cc2f5ed79c34a45c4af7a/javassist-3.28.0-GA.jar
+eba37290994b5e4868f3af98ff113f6244a6b099385d9ad46881307d3cb01aaf  ./org.javassist/javassist/3.30.2-GA/284580b5e42dfa1b8267058566435d9e93fae7f7/javassist-3.30.2-GA.jar
+4227851cb70e43f73aced8bffe692de3ae4412c4a62dcdff055e513ee3d801a3  ./org.javassist/javassist/3.30.2-GA/5e8895e8598228aa2c1d3b426585a49e2c22fc/javassist-3.30.2-GA.pom
+c6a592f0f94ee9ba23c712dd0e62c0c6f0adb978c7fa82e204a9acc86898897a  ./org.jboss.arquillian/arquillian-bom/1.7.0.Alpha12/2600441eba657b2bb89a413eb4ae17ac75baae50/arquillian-bom-1.7.0.Alpha12.pom
+f87373c8806e072ac680a084ad6bc497a80944e76cf403a06e1959248665044f  ./org.jboss.classfilewriter/jboss-classfilewriter/1.3.1.Final/5f6730ff641d096b27858c569073fd850540595d/jboss-classfilewriter-1.3.1.Final.pom
+e2dfa7ed7124e055b13aad0b578b8153ea953edc74ca8acfcc41f9e468980731  ./org.jboss.classfilewriter/jboss-classfilewriter/1.3.1.Final/c4111088ac83e5fb84d127f014aee48c60c4cfcb/jboss-classfilewriter-1.3.1.Final.jar
+8f0084a615a3e716d020fc4e74c370c7d346b7ab3e1f7284656cad2b50c1929d  ./org.jboss.jdeparser/jdeparser/2.0.3.Final/ab5e35dc566b507d0c4e00175ac4c12ee7251d59/jdeparser-2.0.3.Final.pom
+aec3ed49b47cb7531e2f88c603eecdc5f5b46ae976d72624162d23ee7fca3803  ./org.jboss.jdeparser/jdeparser/2.0.3.Final/f1982f9caa0ed8a2663d4c648aaa9a82d14eb962/jdeparser-2.0.3.Final.jar
+c053271fa743cff1c90b1fcb82845eb66fcc289d549d2f9902c7b456577250a0  ./org.jboss.logging/jboss-logging-annotations/2.2.1.Final/84964d9370219d6a18d445dff40c1f7472c3341c/jboss-logging-annotations-2.2.1.Final.pom
+f1524fc9d7ed3afc87d365ab0d280ef260c8dd1836435689e8300fd5a51ed178  ./org.jboss.logging/jboss-logging-annotations/2.2.1.Final/ee3db82d956ee22c4f1f2df9c611e048e79a4a43/jboss-logging-annotations-2.2.1.Final.jar
+33a34f022d8eda8f768ed10a8eaf815c10e90854ca2f409a3fe5f2b3dc137102  ./org.jboss.logging/jboss-logging-processor/2.2.1.Final/271a8e01caec4017d7a5104ef0b24390b4b06711/jboss-logging-processor-2.2.1.Final.jar
+175ae861457e5a20c8524599a84b7755b5954f7e5bf0ba27f89318672dbc3c34  ./org.jboss.logging/jboss-logging-processor/2.2.1.Final/d1a80d21e360cebb4263ceb8de1a02fec98bd559/jboss-logging-processor-2.2.1.Final.pom
+b79500ea27480aa5a87f7666e9cb42fa0b20471a4ef1295ac83002af974d1913  ./org.jboss.logging/jboss-logging-tools-parent/2.2.1.Final/6b1a0e3d3a9da7c63f2c913e3eea7fb4bf5dfad2/jboss-logging-tools-parent-2.2.1.Final.pom
+7b119460de174195aca412dfed52ca0bbef0ece26c2d74301b6172cfadf4ff59  ./org.jboss.logging/jboss-logging/3.5.3.Final/c88fc1d8a96d4c3491f55d4317458ccad53ca663/jboss-logging-3.5.3.Final.jar
+18614c8495e95f12fed6cf25479b324308539d14948e602818b847d4195dd4ea  ./org.jboss.logging/jboss-logging/3.5.3.Final/c8bf5fe8239a4ccacaec31ec08dac57a05c25158/jboss-logging-3.5.3.Final.pom
+7b60846512935bd7589db6b97b9ec6dd6ef395499eb1411850b2f4d210dc0d93  ./org.jboss.logging/logging-parent/1.0.1.Final/1efc675bb87e4b0aadb2e3944d14b4e6102294bc/logging-parent-1.0.1.Final.pom
+878eb071ad1f4b0c81568536b2a3a4f7de85a814afc5b196d9a99b5e3c0a6583  ./org.jboss.shrinkwrap.descriptors/shrinkwrap-descriptors-bom/2.0.0/2e54f388c16b5881cba46df310a26c4a9d9cf13d/shrinkwrap-descriptors-bom-2.0.0.pom
+53d45df757388b693a37493b74e0d7a938c5734c15f82629d40a29dea9ceb74f  ./org.jboss.shrinkwrap.resolver/shrinkwrap-resolver-bom/3.1.4/ed2a70b523572c65b999e342899d892750e4eee3/shrinkwrap-resolver-bom-3.1.4.pom
+1c0ac801aa3125bde5e8816ba878a3243259c396d2f38e676e2852a9cc550036  ./org.jboss.shrinkwrap/shrinkwrap-bom/1.2.6/2d5351aff1cf893fd48e82461ce47c114754e00b/shrinkwrap-bom-1.2.6.pom
+0bc2209daace4f9416453acb0752947ba0b3ae144596ba270a0606e16c5379bc  ./org.jboss.weld.environment/weld-environment-common/5.1.6.Final/5c7b9b6c4da4edd18e9079bb795693666cc2c64b/weld-environment-common-5.1.6.Final.jar
+9913df4dbf3e35f597f92170cc682fb8e50a3655ef2e9a50e1ac9bcbb5e0b6e9  ./org.jboss.weld.environment/weld-environment-common/5.1.6.Final/e796d788667831af3fd183228af0558582b6719c/weld-environment-common-5.1.6.Final.pom
+4bdea6522a12323ed22a79f45f69284f35343fd600bd4abfa341c2094abae25a  ./org.jboss.weld/weld-api-bom/5.0.SP3/1e7876f9842604eec7409d914d6c78f0e052f1d/weld-api-bom-5.0.SP3.pom
+2caae82f1f46cda81e281838719cfdfc3a36526b473f1449f1eec5ae9d89d7be  ./org.jboss.weld/weld-api-parent/5.0.SP3/f2e3dfa1d90a99ce00a541a011378b46baa3bbe7/weld-api-parent-5.0.SP3.pom
+3692c81ebbb0625fc3c4ced5ab89f465d3b9eded62e6926e31a39daa2074e170  ./org.jboss.weld/weld-api/5.0.SP3/2e0e61f4d0a1e3c9deb0d2437e6b854ed478ee3f/weld-api-5.0.SP3.pom
+a9700024cf13c4c00e6967517db71fe97542d56a8f493498c4873ca96782417c  ./org.jboss.weld/weld-api/5.0.SP3/d912a98b3753c170efdb929b21a0b34f535063e9/weld-api-5.0.SP3.jar
+5e5f653355f9582282446cd3aac20c0895e29bce87e27886af63b1e1d7f38234  ./org.jboss.weld/weld-core-parent/5.1.6.Final/7d317d6c9fe7aa8d49e93639126e5ea26b76968/weld-core-parent-5.1.6.Final.pom
+01f496b60b4cb74bff58fd3581c6693073a1c58110595bc33f569167d99f932c  ./org.jboss.weld/weld-lite-extension-translator/5.1.6.Final/b0c582f672d35bdbf417d840bf58c00393aa911e/weld-lite-extension-translator-5.1.6.Final.jar
+e8db2972930977654eb6622667bdc38c35da25611eecfa16bb8874527bf8c455  ./org.jboss.weld/weld-lite-extension-translator/5.1.6.Final/dc75f1f8f4e9383a565c5d2422f7972e6baa60a/weld-lite-extension-translator-5.1.6.Final.pom
+cf8fa6d63f0c7e53e4b916dbb8c8161a91453b4ae11fffb958590114c317b02e  ./org.jboss.weld/weld-parent/46/9152383c5d776f4f82928e17980b2d662ad4308b/weld-parent-46.pom
+0e87faff14e1da9e8f30cef220e5a2cc9e52d74f9f078b1217a43fc456a3607b  ./org.jboss.weld/weld-parent/54/21fe1e79921b18f1f3887f4dd140e1f3e5b360e0/weld-parent-54.pom
+3732dcd6d6e0b678ef8963eb40d05178d9d5ba588e3b521e4f13baec8bba030f  ./org.jboss.weld/weld-spi/5.0.SP3/521498d8bad32817a3f07d7f1487fce51a49a5dd/weld-spi-5.0.SP3.pom
+31a94fddbcb11be2279546c5ff812fc29e407af72d49e6723df74f00409f8c72  ./org.jboss.weld/weld-spi/5.0.SP3/e24b5f540396d389849088e7c29c5cf6c345bdf7/weld-spi-5.0.SP3.jar
+4a7c22624e01c6c45b021fc4609e8835a807c5a6a2d9615e8aae63ea20ad4859  ./org.jboss/jboss-parent/34/d138ce0c83798f6e321ebfcf2a73e98fdd48e474/jboss-parent-34.pom
+04dff075a00094b63061af407d2816d9cde66795acae376a054bdfe8ba31e664  ./org.jboss/jboss-parent/39/d5d48ef7a80179bec060e8b69fa6b6b3e9a8bbf0/jboss-parent-39.pom
+3c3ade76fb883acdb9a8a03355d1df4066ffb9c8c78f09b219e9c0fc2a3f4317  ./org.jboss/jboss-parent/43/389a7638d9b8398e7d18d049eade934baa8b0890/jboss-parent-43.pom
+aed8e685ad1b1115fd687395d53afee8a1f1c4aaf79af8b03470cd71099814b1  ./org.jctools/jctools-core/4.0.7/4306deb28041ba8817a0c58e63e117a5eb3129bd/jctools-core-4.0.7.pom
+fab373e48733e00bdf7114edbdb49f54114b0237e088b161c05984a6705fed50  ./org.jctools/jctools-core/4.0.7/d183a1d845008c1d148660e09d0aa2b077ea1aad/jctools-core-4.0.7.jar
+8a6cd5a3cf092acee274ce2c444dc36eefdb631579859dd4d857b3309a529c91  ./org.jetbrains.kotlin/kotlin-reflect/1.8.21/662838019bc1141f8a311180d93b9e13765c7f55/kotlin-reflect-1.8.21.jar
+39d78db33222cdbb32b618c7c5223d4457cc19742856d116a85090e4a96f623a  ./org.jetbrains.kotlin/kotlin-reflect/1.8.21/988a6739315c721d0fa76a517ee314e4b6e29cfb/kotlin-reflect-1.8.21.pom
+e19a5577cbcea89728970db5333c8264c8c69ae722eeb79cbf41d5f0b0c9ae65  ./org.jetbrains.kotlin/kotlin-stdlib-common/1.8.21/8f1a58d8fd44b0f34359325b9b47c95df2c7ea9e/kotlin-stdlib-common-1.8.21.pom
+33d148db0e11debd0d90677d28242bced907f9c77730000fd597867089039d86  ./org.jetbrains.kotlin/kotlin-stdlib-jdk7/1.8.21/7473b8cd3c0ef9932345baf569bc398e8a717046/kotlin-stdlib-jdk7-1.8.21.jar
+9bb107d5d5e3930bc5977f007a43cd20b7d24d91b1c1e528ea6ee0f248f14d36  ./org.jetbrains.kotlin/kotlin-stdlib-jdk7/1.8.21/d23a31049e8289c21e78078e888f3968c82ad0ac/kotlin-stdlib-jdk7-1.8.21.pom
+3839d728d7c309a5c368b0270b44b4f1c7878ff5ca5d32a9a204faa3491459d8  ./org.jetbrains.kotlin/kotlin-stdlib-jdk8/1.8.21/3e5d957c0d7c874093cdf22483d4fc024476479a/kotlin-stdlib-jdk8-1.8.21.pom
+3db752a30074f06ee6c57984aa6f27da44f4d2bbc7f5442651f6988f1cb2b7d7  ./org.jetbrains.kotlin/kotlin-stdlib-jdk8/1.8.21/67f57e154437cd9e6e9cf368394b95814836ff88/kotlin-stdlib-jdk8-1.8.21.jar
+fe0cd9e32193e453333fd2b1f577e662fb5abc6907102bb967817bc131280fd7  ./org.jetbrains.kotlin/kotlin-stdlib/1.8.21/69d1a37560299321348842a9e921d26ff53c80d7/kotlin-stdlib-1.8.21.pom
+3b479313ab6caea4e5e25d3dee8ca80c302c89ba73e1af4dafaa100f6ef9296a  ./org.jetbrains.kotlin/kotlin-stdlib/1.9.21/17ee3e873d439566c7d8354403b5f3d9744c4c9c/kotlin-stdlib-1.9.21.jar
+d3019f7f0d71924ce47298c9cc46af0245f75219719b35c5915fbcc7e7a69395  ./org.jetbrains.kotlin/kotlin-stdlib/1.9.21/54e2cb958990f19cb559ec25a49a1652239852a1/kotlin-stdlib-1.9.21.module
+c807d92f7c6aa1b65c06cf87232363504e690fca3f3c1e27206630a1322fd7e0  ./org.jetbrains.kotlin/kotlin-stdlib/1.9.21/f359a0b7743208bf0dced0ecff1f314daa5fd6a8/kotlin-stdlib-1.9.21.pom
+ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478  ./org.jetbrains/annotations/13.0/919f0dfe192fb4e063e7dacadee7f8bb9a2672a9/annotations-13.0.jar
+965aeb2bedff369819bdde1bf7a0b3b89b8247dd69c88b86375d76163bb8c397  ./org.jetbrains/annotations/13.0/fa7d3d07cc80547e2d15bf4839d3267c637c642f/annotations-13.0.pom
+5b4eeb8dba61e753816153e0c73f562b20e017e39393952d4de4dd31b77260bb  ./org.jetbrains/annotations/26.1.0/a8655f238558b3926980d9b3e93f98decd72f987/annotations-26.1.0.module
+ebc7aec252ed0c7d2d04c039d7f00e69f7b86b1f493c741d67b3ef31b986b054  ./org.jetbrains/annotations/26.1.0/c1e9226d7ca6661020c58c94397da0cc3673d5e4/annotations-26.1.0.jar
+f8dc50cf3aac4bcec740a90955f2800e41251e9c403630b75b752d3b6ef5bee2  ./org.jetbrains/annotations/26.1.0/c95a25d80d33a9438ffa4c57b2a3b733727ca0fe/annotations-26.1.0.pom
+f1505d95d0416e2b2e239d19c278425f6cf8533e89958e8e0b4bcd7c79689771  ./org.json/json/20260719/6ed4851dc721a35058f6772b8280776d1c501106/json-20260719.pom
+c243f45f9590c12694a4142ed3f07fc70dfb71e4daebd05ae234bf92a2da92a6  ./org.json/json/20260719/82390308e0b67205bf0d0d507dc48e0d71410bf7/json-20260719.jar
+1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab  ./org.jspecify/jspecify/1.0.0/7425a601c1c7ec76645a78d22b8c6a627edee507/jspecify-1.0.0.jar
+d307ca77a54e18ac1ef1aaed4e5bbe014bd2f49f29e1d2f813e47c278283195b  ./org.jspecify/jspecify/1.0.0/9c18ac54a30620fdc216c01faf87c0f7effbeec7/jspecify-1.0.0.module
+cdab929a3b95211f43d2090c5e2d0dfe8465960e378bc32b35841dab324433a6  ./org.jspecify/jspecify/1.0.0/fae4a252aeee8a649653b2f239067bcead8f80cb/jspecify-1.0.0.pom
+6835d6ac762a99c85e6c3ba6c942be2c6997aaec98f07dedfe9917dae22bda96  ./org.jspecify/jspecify/1.0.1/34742f8eb57bbf492ac72eb04e8666c89ab39c7f/jspecify-1.0.1.module
+070d75f261fe4c5b8202508366715f7f2d4660f88c8ef7e6d3575e48c9683b66  ./org.jspecify/jspecify/1.0.1/3d60fd98eb8ade73004f4195c37b6317e02cf3d7/jspecify-1.0.1.jar
+55b38bf1a7b1d8ea518cf2f4f3ae9aaa236e61bbf0b6bd31ffb49753a059dd5e  ./org.jspecify/jspecify/1.0.1/ab61e6616aa6f3f37e963d065085cc1b176dbefc/jspecify-1.0.1.pom
+555d6cf20fa1710884dd01b86cc5785397ba73e21ada2d4b784f5f1a14dcafc4  ./org.junit.jupiter/junit-jupiter-api/6.1.3/6a57f0ce4d6bfe9784d103077055ba39f3e6f638/junit-jupiter-api-6.1.3.jar
+ad9909c1fa88a579b2821a091a196c45a84bcd0f4fc7357990fdc73d3801c8a5  ./org.junit.jupiter/junit-jupiter-api/6.1.3/d9e94594525daf9699c95a1ea3775c9c280954c9/junit-jupiter-api-6.1.3.module
+a9d6347da0329bf118e9878617e50b5537eb9ec3c5fcd08852650713832d1ac1  ./org.junit.jupiter/junit-jupiter-api/6.1.3/f358eb55325e3f97da72ac308283af1c6df0b559/junit-jupiter-api-6.1.3.pom
+414559e78bbfa3bdb2eab009ac3ab1e22369ac31117c270a0bd666da115c5c6c  ./org.junit.jupiter/junit-jupiter-engine/6.1.3/3778a548f15693db463c3d090b419c64b486b848/junit-jupiter-engine-6.1.3.jar
+051fc65d97c15e7cd646831368af8afec590b008c804d293aff114c74a1e2530  ./org.junit.jupiter/junit-jupiter-engine/6.1.3/957fe32cb1453f805b4352ff35b68999997f2cea/junit-jupiter-engine-6.1.3.pom
+626a29f286c36d0f6f36409644371e12a3fe2bfcbb881e13f8265ac9de96bb77  ./org.junit.jupiter/junit-jupiter-engine/6.1.3/9f404109261906c26022f0a69dee4008a45ccffb/junit-jupiter-engine-6.1.3.module
+05c51cedba2c06a9770707391e006cee825876937dea580b94a265ce145d4939  ./org.junit.jupiter/junit-jupiter-params/6.1.3/435fa4ec654c11fb82e666a47d9baefcee3f8df6/junit-jupiter-params-6.1.3.jar
+10f7e85b5ce53014c946b14c750b09097bed1892ecaf2cea05d12aab6e8677d2  ./org.junit.jupiter/junit-jupiter-params/6.1.3/50deac9def5319ffd2bbd665768a3436afcf0db0/junit-jupiter-params-6.1.3.pom
+9ec7795f4aeb92578fb4d43b6a73c324fff216ca971f3910335073882c78a167  ./org.junit.jupiter/junit-jupiter-params/6.1.3/64b7edc06d03645a5ec6fbd6f32e881e62328ead/junit-jupiter-params-6.1.3.module
+ca7b7dd4508d57a9dc105102aa93fb5bc960b2095601534b9311f951ffb39979  ./org.junit.jupiter/junit-jupiter/6.1.3/7a47892b6feb2de7af27b716b6dc44b3945980fe/junit-jupiter-6.1.3.module
+ebfffb41861ab1ccc989de2c9c2d11924e5ddded2728b053f5f2fddc8409c0e1  ./org.junit.jupiter/junit-jupiter/6.1.3/ba73cfa7989d6bd1d40458bd4508175b6a2cfd81/junit-jupiter-6.1.3.pom
+6b0a14075c74221de53047e363860b7d19fce802bebc152df2c35c4089c6c379  ./org.junit.jupiter/junit-jupiter/6.1.3/cd72619e9eb4cf64e30a87615a4f9b50a80ce103/junit-jupiter-6.1.3.jar
+a6f1218616341b599f6aa029a3768c6f956ab1d3216ed7250e4be5d79adfce7d  ./org.junit.platform/junit-platform-commons/6.1.3/28b91154483aa8d34cd17965d8fbdf4a314a880a/junit-platform-commons-6.1.3.module
+a4774ae923c109544034aeae7c762cf017fbcdd1342403ba90e0921984b608c3  ./org.junit.platform/junit-platform-commons/6.1.3/acb99d3482ea51fcbcc4f6ea8672761e2b3d5bb7/junit-platform-commons-6.1.3.jar
+a5a3a1aec96113b1e953545c3d8c5117ff0220c56f7293c6fff7d35b1cd37c14  ./org.junit.platform/junit-platform-commons/6.1.3/d3ed60e4411ff57ee0ff7a315d84bf1bf686c497/junit-platform-commons-6.1.3.pom
+5194dad25d878985646a49df71bd985e8d2dd4c6b6765717093ac8a31bdb32e4  ./org.junit.platform/junit-platform-engine/6.1.3/5d0dbaa62d02587593a2f0f3377e755bdeee40c9/junit-platform-engine-6.1.3.pom
+70f5020adb4c91575025499a804b266e8fc2d027aa6e78febfa372be3a88cef5  ./org.junit.platform/junit-platform-engine/6.1.3/90ed53c5a1646e44371cffdd9e46cfd690df02c8/junit-platform-engine-6.1.3.module
+21ad7ad3a35beda16387979317be1833a72a71d812f9a66ee4b9a7bafb56334c  ./org.junit.platform/junit-platform-engine/6.1.3/e48a6061b576ebe36eac3b518dc917c23d119a91/junit-platform-engine-6.1.3.jar
+2daf3b4360ba9e07344210ccf29b6be9703d0abc66de4121f65d90119fe996ca  ./org.junit.platform/junit-platform-launcher/6.1.3/7b1d916553bdf9001704e32f7323937f33833f97/junit-platform-launcher-6.1.3.pom
+62d2198a3a779c54316bbe839e51623b3a6bd111e672d586dd9a3bbb222569e6  ./org.junit.platform/junit-platform-launcher/6.1.3/8b33092b41d56589f89cf65c256f6c7657367fc0/junit-platform-launcher-6.1.3.module
+1dec64b1fc0b7c47a11302aa5b4d37d8160c041b396e27067709ce775601a7b6  ./org.junit.platform/junit-platform-launcher/6.1.3/dad54f7f53b702e6e6f873bc19903dfec870bf1b/junit-platform-launcher-6.1.3.jar
+21b0afcfffe2ecb3770f5eb00ae7a19feaee94e771fa3918173850dae78067b7  ./org.junit/junit-bom/5.10.1/1b577334c47deb59a29dc31e5211499d0eb3c17b/junit-bom-5.10.1.module
+21c4b0286f4b20069577ff4b20978a85c100ac8a46b6f1c8672fbaab337bc3f2  ./org.junit/junit-bom/5.10.1/41a86ea51227739a5b7ca3430ae88ce44a64a42a/junit-bom-5.10.1.pom
+169dd904a4b0f6520cffe658cc62292bfe9f3c14a989fa92120724cde43a9968  ./org.junit/junit-bom/5.10.2/b25ed98a5bd08cdda60e569cf22822a760e76019/junit-bom-5.10.2.pom
+de23b114b3e4119a8fe6eb17bed5a3852816698bace67071579d6d927ebb080a  ./org.junit/junit-bom/5.10.2/ce536748a853ae6ac09e7815fce0678a96cff778/junit-bom-5.10.2.module
+aa7940c9d68312e39d89a65285aa9af45f14d8f434d850ee8d93db6a56d167bb  ./org.junit/junit-bom/5.10.3/316c7ec3b39b3820c4557166a3179590ff2c3402/junit-bom-5.10.3.module
+10937d44c425984cb8739225d34712e1a3145641ca93ac3f7ef186fa25f6babc  ./org.junit/junit-bom/5.10.3/fe8295327d9e5cb3bf1641493dd1485bc714b1e4/junit-bom-5.10.3.pom
+86477abcf490d6ca059aa9973cb108d22a506f49d1a5569bb32cc6cbf43c2cce  ./org.junit/junit-bom/5.11.0-M2/4546561225def9f7f99c7c1abc3828dec51aad2a/junit-bom-5.11.0-M2.module
+4a3ffc4a4edcfec2cb5d619922706a9407161798571939f854dfda73e4e17cc8  ./org.junit/junit-bom/5.11.0-M2/6c517cddae7893aba5bf9f051c44860a4fc18211/junit-bom-5.11.0-M2.pom
+19d4b747b204805325b6334553296f986562277a4ac1cb5e593a5e4c4f5e4115  ./org.junit/junit-bom/5.11.4/c02d99183d700dae681ed4a699dfcbe3d77dc507/junit-bom-5.11.4.pom
+a9a4f27be94e99b9d570162d246a80f686d277d5d31aeb5481047cf51daf46e4  ./org.junit/junit-bom/5.11.4/d16fface6cb05e31344d93f486a42ddcd2973f8d/junit-bom-5.11.4.module
+cef80fec86454f6806bfb0df24669b5c6f32e2cb728539ea859f47dfdc9bbc17  ./org.junit/junit-bom/5.12.2/886881ed1abab1372cfafc4c75c1e37f7199b54b/junit-bom-5.12.2.pom
+de70ac5d91a52656d8890a6d23b9e04d99b99b1a0402530decad71bf31b2735e  ./org.junit/junit-bom/5.12.2/c1a1c37f41a48409ec29d0b4645c56771850140b/junit-bom-5.12.2.module
+ed67e15221404ac42b5e598102edf762dd6a952dc95001e9c0c4ee74a04e8283  ./org.junit/junit-bom/5.13.2/c7192090f9462352a598fe81ab090d4a8a0f45d7/junit-bom-5.13.2.module
+43b1104fb3fd4ef4b72a9751d41e09c29f001c8be00ff3972238dc169a734b49  ./org.junit/junit-bom/5.13.2/e192830e2a4932979a3ed6e9e39207d37296f817/junit-bom-5.13.2.pom
+e3b93e9bb8871969cf11c0e8ff10f507841db1885ca10578e290846f660fd68e  ./org.junit/junit-bom/5.13.3/328085c81d41607fcc05cb72bf6da6a338e4a9ff/junit-bom-5.13.3.pom
+5dc84d74ef981d023c639eb0cbc4b1f9ef891034287ce1b101effbbc0f1534b4  ./org.junit/junit-bom/5.13.3/455e822d19cc50a977ff569d72f6eabf24f7a541/junit-bom-5.13.3.module
+e959288fde1b1b050d9bc082fc786789128da5d2853091468fca504104bdf400  ./org.junit/junit-bom/5.13.4/e94bc8d4fe18d155a6f685991d6b806048fb50a3/junit-bom-5.13.4.module
+d7a08a99b2502f0bb68cd4e1f984f0bf69324aaa208bd0f73366c03fc3548a42  ./org.junit/junit-bom/5.13.4/eff1995329424362ac5e524dd5198276da1d6b08/junit-bom-5.13.4.pom
+01b01dfa366550b40ac5760548a7d728b6109d17c451e83864d1e5e0ce862c94  ./org.junit/junit-bom/5.14.1/4b65efd2e4343d427841a790384c53f5663f6913/junit-bom-5.14.1.pom
+278acb11ccc9998694224386f96fb4941a22edb42cb446c92e0f1f33014b6b48  ./org.junit/junit-bom/5.14.1/53f00248e66a6e08052453389c03239591d98a81/junit-bom-5.14.1.module
+5d26f4440392326dd2483cf490143eea1495d5095459a0b9651a7b1b38e24ebf  ./org.junit/junit-bom/5.14.2/448f9efe40a84b5230a06ee924d2d378123ab02c/junit-bom-5.14.2.module
+ed2dcc7855bd460bccc93a1bf0c962e63b566ff7d8f1ded0f1f2593ba8183aaf  ./org.junit/junit-bom/5.14.2/76ba4d331ce3412102fb0b53a48264619ee353e8/junit-bom-5.14.2.pom
+f25c40bfa52c8b7b425d576a88f310f6432616d62ba5893203fa27dfbc9f025e  ./org.junit/junit-bom/5.14.3/96736d20a5f3f9dfc12f9a64771b7092fbf1ab8d/junit-bom-5.14.3.module
+08a02856e487c9357f9b29e38745f8ae805848111e72d15aad0352338f1632e1  ./org.junit/junit-bom/5.14.3/e3cea7c23b45b64b544a2f6c4f9e83c1a84eb413/junit-bom-5.14.3.pom
+8a5e98d131de7d7aadb1ee88bfd86d66e62a7c2e2a4074a3b2498b03d236eb64  ./org.junit/junit-bom/5.14.4/709e774afa10ef8e1e715b2ec4e4e178edfcca19/junit-bom-5.14.4.module
+5706e8f29a0a07f56efbbea4a0670793414194bb8d24d8143ba1e787a2f32856  ./org.junit/junit-bom/5.14.4/c2cf44aac8acfb02188ebf87475b9a7f3468efbb/junit-bom-5.14.4.pom
+35fb15f8d0bee2b5900a22832762366552f9a349c56ced60ba123ce47738ff00  ./org.junit/junit-bom/5.7.0/6c667331d41729ca3c8e02d1c26ae1334a81357f/junit-bom-5.7.0.pom
+25de454b3add67654d6691b53de7593b502967b5ff549547b104d7961f1a52bd  ./org.junit/junit-bom/5.7.0/e367e0daba4786db56807fb88f568a9b2c0f60d6/junit-bom-5.7.0.module
+d83e87f1676cde44191eec5cda690492392f26923b1e498148ca739dfed75295  ./org.junit/junit-bom/5.9.0/287a17c5dcfa8c0e07abd27b43d41d521e32fcae/junit-bom-5.9.0.pom
+a054eaf5016b58bbcde86660444a7c0dd3e2caf84d2a1ad5fc4cb525979c19b9  ./org.junit/junit-bom/5.9.0/67bb7f3ab6302bd76c3468044d02488ea9a87d4e/junit-bom-5.9.0.module
+9026c1656690fa145ad75ece83674211aa12ad8930a91b107c2f5cdece2f1b1c  ./org.junit/junit-bom/5.9.1/aa05de0691bfa54aa1ef72b25bbb0fcfd6ec480b/junit-bom-5.9.1.module
+b163c1cfc8fc1fd58b457a00d586c04c46e986d75904e9ca54c03a97d65b496c  ./org.junit/junit-bom/5.9.1/ce71051be5ac4cea4e06a25fc100a0e64bcf6a1c/junit-bom-5.9.1.pom
+4d0329cd9e72f2420e5ca15724cbfe6ffa6e5fd2888361516271190fdc342ed7  ./org.junit/junit-bom/5.9.3/b1874b6a66656e4f5e4b492ab321249bcb749dc7/junit-bom-5.9.3.pom
+b401fd25901e582a524aa5343c4b39e28bc56e24961c1069bf2b4bbfcee46b93  ./org.junit/junit-bom/5.9.3/d70d3d9a503c573e648ef70fb2e211fbe44aa63e/junit-bom-5.9.3.module
+a9000043610a3e90c852e779a6b1a8eb724a9f312cf5f7ddd57862b010c65dc8  ./org.junit/junit-bom/6.1.3/802e13de961e8b2fa52db1e09af80daf957e20fc/junit-bom-6.1.3.pom
+9f5d57dadcfa07f7b38efcfb22b052ece188922a1df76b5a98e44a1df7a7701b  ./org.junit/junit-bom/6.1.3/deb57eb15cf265978492149481dd3f5630d276f/junit-bom-6.1.3.module
+19825ada1a97d8daa67e34ccb81f1a62aa4219e47b0543150b42ca35a2697882  ./org.jxls/jxls-poi/2.14.0/3ed787e82501c570e60d0e9a1e030801d89e28c0/jxls-poi-2.14.0.jar
+81a8646578c5f63b09aa931b480cab98290d6c95a3780ca9aab0383aab386651  ./org.jxls/jxls-poi/2.14.0/82d75cc01bb8d8f1cda3b827ceb26f481385a981/jxls-poi-2.14.0.pom
+8a79a490476a706ecd989ae38d034579f359c53ead8af4b3dcaf7ab1eaef818f  ./org.jxls/jxls-project/2.14.0/77c07b8246751ea3f11ecea018797ec470420652/jxls-project-2.14.0.pom
+8571734fa7cd9f30fca63a50a616b73faa294fcd15bff9fd6d9a312173888f35  ./org.jxls/jxls/2.14.0/51565d53aa6f92a02dc255c2b940257afd84624a/jxls-2.14.0.pom
+734fbb10b737b01712a376e7dcbb5383b1941835060f534de2754ef4088ded51  ./org.jxls/jxls/2.14.0/5c3ce3d8fb97b8fcb0b26d4a1e704672bc843285/jxls-2.14.0.jar
+dea343052449b551cd0f83b0cdf8f763f6bfa4377aa8fd08e20611a55e60dda6  ./org.kordamp.gradle.project-enforcer/org.kordamp.gradle.project-enforcer.gradle.plugin/0.14.0/16172c124b581519dc17f56ccd0a0858d92216df/org.kordamp.gradle.project-enforcer.gradle.plugin-0.14.0.pom
+5b747e20b0fcc0f5482828363cc6292cc1c92d995c4c0e01e4748a05e4821690  ./org.kordamp.gradle/enforcer-api/0.14.0/6adc1fa57edeb364299065fc095242b04efaffe2/enforcer-api-0.14.0.pom
+1bdbf256b8cd60ce3c9edabe87097dfe2376eca4f3bf5000ad2b840a47cf137d  ./org.kordamp.gradle/enforcer-api/0.14.0/e65b1d859841f3a57dedaddf3a623908aa296f73/enforcer-api-0.14.0.jar
+d7ddb301a39a74049b1dccff4a3117134195488d0d91070fa0ce81a1726582a4  ./org.kordamp.gradle/enforcer-gradle-plugin/0.14.0/3fa1eb5fae41da875a74352634cefb5a5b1d7a08/enforcer-gradle-plugin-0.14.0.jar
+8dd0bee9c63efeaadbdd5629868812063c24df696b28b4777f4346f5eaff691d  ./org.kordamp.gradle/enforcer-gradle-plugin/0.14.0/695c9d21e8e3ab095f8b5c5a721e565c4f4830e2/enforcer-gradle-plugin-0.14.0.pom
+59ebb369be892320e11995b80f4e0af184c4c1aaed9eaff9751e55c71254ddb7  ./org.kordamp.gradle/enforcer-rules/0.14.0/72e8857587dd340e3359f4e3bbfa9776ddc30b01/enforcer-rules-0.14.0.pom
+6bb1aa893bbe33eade52110bc75464e59edae6f4bb7dd88937649a2885bdf40e  ./org.kordamp.gradle/enforcer-rules/0.14.0/b2562b4e9389389687bb0a28096cc4235622704c/enforcer-rules-0.14.0.jar
+00d0a18af81a12583d03524b6e685b26e3734183d965a6d79c1e9479d5e1c115  ./org.liquibase/liquibase-core/5.0.4/77ef89e19e44b6cd4b3bacb4011ecbcac7fecc5e/liquibase-core-5.0.4.jar
+a804840f26da0c662182c36135b23f4dec5e7d4e4494aed61a64a3cd7403fcc2  ./org.liquibase/liquibase-core/5.0.4/aca837d64f8ba41fc49b90d1d69292404065ab4/liquibase-core-5.0.4.pom
+6a783d8f9dba3d3cf7265435f134402f63c05838aa6cbcc4297ad3a5b2842baf  ./org.locationtech.jts/jts-core/1.20.0/25b72c9548a328cb1aea8a6b89d710a31ade5403/jts-core-1.20.0.jar
+aaab506d3942149d5466c7ea3ea154cc3ea50c06bb39a533799dd9c7ff8b2146  ./org.locationtech.jts/jts-core/1.20.0/b0fd2432d47f094f6929aa5ae6fb3c7313ce5557/jts-core-1.20.0.pom
+f34df5400723db218058f218433fce1f5e7af032d5c7093d801d6a9f16a3f13d  ./org.locationtech.jts/jts-modules/1.20.0/80f2242fd13b56ee99316dab1deeafe6deee523b/jts-modules-1.20.0.pom
+51eb3e453709c2f8d982ebe18c99da72a0aa42bff94a9fe77a76ba1e4a75225a  ./org.locationtech.jts/jts/1.20.0/4d0851d030b46aefe13d1c41107be0a2b5e683ad/jts-1.20.0.pom
+108f36cf780a18c325431ee7ab2ce4b37c9be9f2c30bfb3f298b67cedd9cf5d9  ./org.locationtech.spatial4j/spatial4j/0.8/50b534d2d229999d137dfa1b343aae3b42d3923f/spatial4j-0.8.pom
+566cfe7eea3a96ef7dd2f4e30394edefca71454505513f090fa54be21c529082  ./org.locationtech.spatial4j/spatial4j/0.8/f3ff59c2c540102ae157a1786cb80e82ce9c9f19/spatial4j-0.8.jar
+343f75be969182eb577f7730ca2656d9b7b8cc82d61d19ead63ab2301a7417f2  ./org.mariadb.jdbc/mariadb-java-client/3.5.10/3a3daa31497fab3e999c47cb80eb377fffbaf861/mariadb-java-client-3.5.10.pom
+919b8c1c771d9ee3465811462f242c9543ab401e140c64988ddbf1d8abcb18b2  ./org.mariadb.jdbc/mariadb-java-client/3.5.10/c6a687f7ccb65394103cd516e0583e61e6d92c24/mariadb-java-client-3.5.10.jar
+0badcb46d9f195e762e605d54ac90a6aca861693f19e73393052f06e5988d42b  ./org.mnode.ical4j/ical4j/4.3.0/4fc32601439a402ce0f77610fab6f97c24ebbe93/ical4j-4.3.0.pom
+05a5401b404a4983b7dd712174f2d619aff003200a7ecf78cddaca0ad99fc93e  ./org.mnode.ical4j/ical4j/4.3.0/d2152541d9962c3d7f2beb122e6b7be14d444fdd/ical4j-4.3.0.jar
+6fd76e32fb3fad6522529b1868a62afe917f825799635da50709e188d858a73c  ./org.mnode.ical4j/ical4j/4.3.0/ff1bbe4333e87f4a85bbd31bcf8d3e74441bf903/ical4j-4.3.0.module
+d8531a746c988f7f68ed5f188cdea945006aea993ec5df9e524e0d27d61491da  ./org.mockito/mockito-bom/4.11.0/1c271051b650e8dd5ae2c9726ee5953887030d/mockito-bom-4.11.0.pom
+97a1f835ad84075255aa37809e4379eff541273c02c6201cbad49bd5950932cd  ./org.mockito/mockito-core/5.24.0/277dd2f725dd344fba6216f0bc611fae7fc4c1d8/mockito-core-5.24.0.jar
+718074bfcba3592e3283a1cbcff2eb0163dddd742e2ed22d54a78eafedadc062  ./org.mockito/mockito-core/5.24.0/b2ea48f8eceb873fcdaba5dd3374ffb2b5007380/mockito-core-5.24.0.pom
+305c384aa2f1e1c7fe53a96da41c3ec35243b97d428d24a8f779818cc10be4ff  ./org.objenesis/objenesis-parent/3.3/60b46fea1dc4cb9c3123f8c366f8b33d0c774fa3/objenesis-parent-3.3.pom
+02dfd0b0439a5591e35b708ed2f5474eb0948f53abf74637e959b8e4ef69bfeb  ./org.objenesis/objenesis/3.3/1049c09f1de4331e8193e579448d0916d75b7631/objenesis-3.3.jar
+ba0c40da2669a048b6e24ef7066a471f0fbcbfcc509e6a3e856ca4ddfa614ad3  ./org.objenesis/objenesis/3.3/8da1208285232e541d0bbb869bbe66af6ec6abb4/objenesis-3.3.pom
+48e2df636cab6563ced64dcdff8abb2355627cb236ef0bf37598682ddf742f1b  ./org.opentest4j/opentest4j/1.3.0/152ea56b3a72f655d4fd677fc0ef2596c3dd5e6e/opentest4j-1.3.0.jar
+48bf1d6c8b5dc94f74652bd17900f654deb714350248cf5e8fca27b9090c8e0d  ./org.opentest4j/opentest4j/1.3.0/58a4564bc6cdb80b8e1d907a61f6e5bd80f6e67/opentest4j-1.3.0.module
+9bf7cffc410f3e8372c2522578df9ca56d9d43bd937e30948706c232a943b355  ./org.opentest4j/opentest4j/1.3.0/73f3c942f86fd30bcf1759e2f9db6e9cc0e59c32/opentest4j-1.3.0.pom
+dede75a21306b65974ecd8f87114ff6970f09fb794157a4ca09ab25c888c2bfc  ./org.ow2.asm/asm-analysis/9.10.1/8d49f14d51f632cb1d87c88d1ceaf50db0d8af1b/asm-analysis-9.10.1.jar
+534fbb85f643c2330691e92652ec40dd497b4f279ef13d829d85858905d33ba3  ./org.ow2.asm/asm-analysis/9.10.1/cf2754cfa5e4df15ccf9f8779485f23862c5b488/asm-analysis-9.10.1.pom
+709472d69cf785d4b679eee0e6e0575d4b104476ddf35265ef1117e73c129cd4  ./org.ow2.asm/asm-bom/9.10.1/65b8b71d484813b8a5aab1f3778570fec03fc17e/asm-bom-9.10.1.pom
+6d0abefb7cbf972ea16edb37ec14835372505063a45f976ab7ea889ed9497895  ./org.ow2.asm/asm-commons/9.10.1/4229e4c55fd8e01c23f9fe9884075cc628aacc50/asm-commons-9.10.1.jar
+ceb2c43f3a273db88af8652d89ed6312f3e91a1a1e0ffc6f7823169278cf795c  ./org.ow2.asm/asm-commons/9.10.1/a28039cb619a6c2a5c7ca5b3206381f9032c8368/asm-commons-9.10.1.pom
+3dfb0d5b6a106cd40b5b250e39935fbf2f927f4477546a5369a3ac609cf0506b  ./org.ow2.asm/asm-tree/9.10.1/e244332a17564c1d1572449399a842de35881be2/asm-tree-9.10.1.jar
+963eebdea6e2e1ff25c9068b64a238e1585c99f8acd455595ac159a7f52b6c41  ./org.ow2.asm/asm-tree/9.10.1/fe218ecae48cabf4e53295d64ae4e01e5ddfb33/asm-tree-9.10.1.pom
+1bb99d091fba2597dc6d51193e9bbcf0d8447e7ed96bd8f0198b18152f09655c  ./org.ow2.asm/asm-util/9.10.1/7bb9d450e8d4cbf9f9e04096c44bbfe7fba80b15/asm-util-9.10.1.jar
+fcea2bad7868ed18949a2e71c40cf26de1516d16440e63f585c3e05d285c0d2b  ./org.ow2.asm/asm-util/9.10.1/c6db0976b79a615802b820b08664602fa1f6a5ad/asm-util-9.10.1.pom
+e1b1c3832ca3ac0a9e563c405f4c760118b5556a4920daee14058886197e094d  ./org.ow2.asm/asm/9.10.1/507e7f8821c58fc995a057b63ad4008b96bafa4d/asm-9.10.1.pom
+ed825d10ab1399c8c0cb669e688cf0c8c82629b4c8399b58352b68e92ca10fcb  ./org.ow2.asm/asm/9.10.1/ada2141c0cc52ee8f5c48cd5fa4ce0e794f22236/asm-9.10.1.jar
+321ddbb7ee6fe4f53dea6b4cd6db74154d6bfa42391c1f763b361b9f485acf05  ./org.ow2/ow2/1.5.1/bda66fa5f1b68fa7d2de3d569bdc8508b2af82d4/ow2-1.5.1.pom
+6e0e4cc2d8cae902084f8a2b18728b073a6fd9d1f87c9d8bff8f298c18185b93  ./org.postgresql/postgresql/42.7.13/a6e1bd21b412d6ffb3df23cd13d507bc2cc9e37d/postgresql-42.7.13.jar
+3957417ecaee342521b61310fdc21bd37fcb8bba3f7547ece9b78fd03cd53f26  ./org.postgresql/postgresql/42.7.13/e602c2dec74aa33e788895e28657aa6e4801fee1/postgresql-42.7.13.pom
+54ba23d87a2d438540c99ef8794a0856fc573a256b498678283c3c67ef18ada8  ./org.reactivestreams/reactive-streams/1.0.4/1ca52a3b51493500972199a713c886d38e03ac15/reactive-streams-1.0.4.pom
+f75ca597789b3dac58f61857b9ac2e1034a68fa672db35055a8fb4509e325f28  ./org.reactivestreams/reactive-streams/1.0.4/3864a1320d97d7b045f729a326e1e077661f31b7/reactive-streams-1.0.4.jar
+b6caa3eb7d35bd756ed6eb0a2a81868b8d3c0f6f42244feae41760ac66306d87  ./org.reflections/reflections/0.10.2/79c2b5f8150ae55c4f46c77a5f8f5ea9ad2850a2/reflections-0.10.2.pom
+938a2d08fe54050d7610b944d8ddc3a09355710d9e6be0aac838dbc04e9a2825  ./org.reflections/reflections/0.10.2/b638d7ca0e0fe0146b60a0e7ba232ad852a73b31/reflections-0.10.2.jar
+16736dd4e71e7097b758be1553506f19a541eeb7766dc36355adaed7a536b455  ./org.slf4j/jcl-over-slf4j/1.7.30/51bea0fb6ff81c3967a410b7ab422df74509f0f6/jcl-over-slf4j-1.7.30.pom
+71e9ee37b9e4eb7802a2acc5f41728a4cf3915e7483d798db3b4ff2ec8847c50  ./org.slf4j/jcl-over-slf4j/1.7.30/cd92524ea19d27e5b94ecd251e1af729cffdfe15/jcl-over-slf4j-1.7.30.jar
+150c40287f7cecdc21b9380caac98e928c4f33c023db6b348df1c5ac977026bf  ./org.slf4j/slf4j-api/2.0.17/570964f8e6716b09c354c6e334ba1a092464d85/slf4j-api-2.0.17.pom
+2e625c3f553cddd49f8554cea9926cbf70673b3d6833464f0c5a02f4d9130594  ./org.slf4j/slf4j-api/2.0.20/3eeef9f686cd0d7357b417ff3521a404e32fa3af/slf4j-api-2.0.20.pom
+7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439  ./org.slf4j/slf4j-api/2.0.20/7fea9d92ba67e9b3c8f03515fb202b86a1fe44f6/slf4j-api-2.0.20.jar
+f78d27b642b4b886eb839fc102b5cd9fe7f30f37599ffe68185be4e1609031e9  ./org.slf4j/slf4j-bom/2.0.17/abbc25a81a3bc8ccacdbd9150224250e4a66542a/slf4j-bom-2.0.17.pom
+9219aab601575126c4e66e1331eb2b0c6c17a330ac4d5a07e3cd11d580a0c12d  ./org.slf4j/slf4j-bom/2.0.18/d51215682a8a18409dc7361d380c0666d97faa08/slf4j-bom-2.0.18.pom
+351a3d34f0886942268efcf291708c48dfadce7f2643837efdb4a6954d4e6c62  ./org.slf4j/slf4j-bom/2.0.20/b0ddf2febe48eadddf66d3df65494c5613da7794/slf4j-bom-2.0.20.pom
+f02f2e6015daea6bac93ab68dfa1af0c6601b33f5a2bd934275626c55a0332c7  ./org.slf4j/slf4j-jdk14/2.0.20/150dcc58e55add4dd43a7249f20f79a6c58492dc/slf4j-jdk14-2.0.20.jar
+dc0406a069e8c562035ec43bf6f6a490e5bb2378b51784731095cb8aaddcc2b3  ./org.slf4j/slf4j-jdk14/2.0.20/8470cdcef47bf20b2af20a3428750c5ed3b1642d/slf4j-jdk14-2.0.20.pom
+11647956e48a0c5bfb3ac33f6da7e83f341002b6857efd335a505b687be34b75  ./org.slf4j/slf4j-parent/1.7.30/d3cf0e0cdb58d3c6f8a08c21e55894422fd725b9/slf4j-parent-1.7.30.pom
+95cd71e852dfdb29126e58b7b939d57ec2b2e6024391852e0b545dee082bbf3b  ./org.slf4j/slf4j-parent/2.0.17/641edf481a624909e4da7d07343055d46aba0b77/slf4j-parent-2.0.17.pom
+0b3896bedad2c9ed9697edcbea1da0c54cd238a723583a81358a83bfb782e9fa  ./org.slf4j/slf4j-parent/2.0.18/8d2bf008896478ddbc7138be8b13f3ab3bfa2f2e/slf4j-parent-2.0.18.pom
+d931cf99cfd3554d322809df03c43ef897082cd480d6ff91b44d8f067ca324c8  ./org.slf4j/slf4j-parent/2.0.20/e0e74ddc15b61e4527d79a9db3ec010320b8231d/slf4j-parent-2.0.20.pom
+3ee8e3f118c0cb8d43ee2c96d90d825c69d84923f49ae4a14d533a007024b999  ./org.slf4j/slf4j-simple/2.0.18/2808cffd8f04b99d5ff673e118699f35ef2ea84b/slf4j-simple-2.0.18.pom
+8268bd018a5709b07209e0d8ca6221a37584ba1bc12ba985b8335a82c648bdd0  ./org.slf4j/slf4j-simple/2.0.18/503354e24cb3a2c61f808a83934b76c2dc4ec4d8/slf4j-simple-2.0.18.jar
+b51f8867c92b6a722499557fc3a1fdea77bdf9ef574722fe90ce436a29559454  ./org.sonatype.oss/oss-parent/7/46b8a785b60a2767095b8611613b58577e96d4c9/oss-parent-7.pom
+fb40265f982548212ff82e362e59732b2187ec6f0d80182885c14ef1f982827a  ./org.sonatype.oss/oss-parent/9/e5cdc4d23b86d79c436f16fed20853284e868f65/oss-parent-9.pom
+bbba1376021fbf4e14663a61f10cd1aff14a5d74fb55f1a14be6fd6de83d7eef  ./org.testcontainers/testcontainers-bom/2.0.5/a6cdc7911641569b58d61bf9bc4ae0084dcff98/testcontainers-bom-2.0.5.pom
+a5d8cdf2592bda1ef405965883db2da431b267c76de300d075821e20f6dc0c7d  ./org.threeten/threeten-extra/1.8.0/93a85edeebfad26432c8a2e5624f70550e67cd6f/threeten-extra-1.8.0.pom
+51e4d21edc4e9447f7760c050e0baee75d7d973f387ba605a17abdc4d24fd6d8  ./org.threeten/threeten-extra/1.8.0/d3b1ac7e361b642132e529f562622aac7dfea752/threeten-extra-1.8.0.jar
+857917d2319a4e92dc1c5e3aeb75a0dac84445ed315e7ac3d82bb8d2b298977f  ./org.threeten/threetenbp/1.7.0/8703e893440e550295aa358281db468625bc9a05/threetenbp-1.7.0.jar
+9cbb614aefec6d5729eccadd64c9a19e9b2183fc3a0e093c00f376acfa6d0b44  ./org.threeten/threetenbp/1.7.0/de2ea84adbac7b7a1bb71137b82fe1b9c0e4f057/threetenbp-1.7.0.pom
+509da127808a02ed64238fa97a0ac5beb187c3d7a6c1bf910595cb51923f9cf4  ./org.xerial.snappy/snappy-java/1.1.10.7/2638dcc6ef6861e772dd70c865bb55af085b5cd8/snappy-java-1.1.10.7.pom
+4c766cb3f855415ee734b2392949a0b6f12a60879334a74518deaf6270d32e36  ./org.xerial.snappy/snappy-java/1.1.10.7/3049f95640f4625a945cfab85715f603fa4c8f80/snappy-java-1.1.10.7.jar
+1fe4d5b92f708dcdb82dbce12919e0171e6b5ca62c6dca6220483625098feb5f  ./org.xmlresolver/xmlresolver/5.3.3/1b838b0d69eef8d46c813d88a604e3cb4c6035fe/xmlresolver-5.3.3.jar
+0de8a50604391b65039c8ffa3f141189227ec79ac53323e13e2ba7288cb79e8e  ./org.xmlresolver/xmlresolver/5.3.3/735a858a17edfe57895480b67729e7a8d202e02a/xmlresolver-5.3.3.module
+261ada76d9e6676008dcac377a4d4589749166b606559f59f2e45ea62d8b75ec  ./org.xmlresolver/xmlresolver/5.3.3/9adea25d64d3a29c83119362330ea5e27f7751c/xmlresolver-5.3.3.pom
+b0c487ad2f3e558be8d829c916d2458d10aca6a5bafa7a4d0524b70845e48a5c  ./org.xmlresolver/xmlresolver/5.3.3/e0c9cb7fcad389a50c1fbe3237af8857eca9c2b3/xmlresolver-5.3.3-data.jar
+e154a3231cd6cde68aabf274fd18964d49a9c1a5f5e9ed3bf471e9ae7bdf08e6  ./org.yaml/snakeyaml/2.4/e6484ae6e9ec28020772eb823676a72517019542/snakeyaml-2.4.pom
+ba01ae7a744cb52fe8ecf3b023cbc32e0ccc8c6beef9f26de77a47808239447d  ./org.yaml/snakeyaml/2.5/5140dd9f7e010f8238025f4535bd17f38e67993f/snakeyaml-2.5.pom
+c8f7a98e7394adda02f6317249710e4d1b4c7a25aa8c7eace0c2eea52eb8bf85  ./org.yaml/snakeyaml/2.6/2bc14918a2f8d5414749ab12d0c590cd3198b8c1/snakeyaml-2.6.jar
+2773b0e948964d21e37b0e1dcf39025e627b873e0ce6aa2a47e23c374303e0c4  ./org.yaml/snakeyaml/2.6/544d024294a4cc3064b59454cba461d71b3dba61/snakeyaml-2.6.pom
+cc56edb08b3df8562cddac108dca61907d21cc4ad04de05e9f5d1b01058390af  ./redis.clients.authentication/redis-authx-core/0.1.1-beta2/4037345ff29fb22c737bab2ed116a34262718ae5/redis-authx-core-0.1.1-beta2.jar
+b6ce929d8a3cb9a3acb9ab9ea908a83b20ef3156d54dd3589f1924322afffb25  ./redis.clients.authentication/redis-authx-core/0.1.1-beta2/5c4bae4f4163ce9b4fb622fac23838a24f133522/redis-authx-core-0.1.1-beta2.pom
+22f4bac5eacd70825f8cb7a9810f252f4e739d2e567b2ddd6860e771801096db  ./redis.clients/jedis/8.0.1/d52be9040092ac620403cf2101bdd597b7b969e0/jedis-8.0.1.jar
+3d5d3f5120c429165ba837d0fcf5c7457457d40ce5f539fb6267ed8ba2dedf8e  ./redis.clients/jedis/8.0.1/e29bf3c6a6d3ccb678f5be9aafd92a2b647c72c6/jedis-8.0.1.pom
+675e9b4e259997796df1f20dfb011a9fbd8052932bc58ee7b83e0c3828fdfaa8  ./software.amazon.awssdk/annotations/2.55.6/470c634f2c5120bbf75c50fcfc0a4a4e67469bde/annotations-2.55.6.jar
+83d087b8539758ddf4f100b27c3c0b73db07df090b4d19e9ec9cd9c0bae99bdb  ./software.amazon.awssdk/annotations/2.55.6/ba90a9ff912e52cd1ed707fdd7a287af2ba64d7b/annotations-2.55.6.pom
+f65e893f618e670363cf7e6dc4d27cc0a86d904f27211724fd7b2a567cbb3e83  ./software.amazon.awssdk/apache5-client/2.55.6/bcea4f14b4915b73b945b38fb36794c275ca35a7/apache5-client-2.55.6.pom
+79a923687c331bf9e6f10ab4634bed543175c6bce6f2584937ed9a47b2536396  ./software.amazon.awssdk/apache5-client/2.55.6/f5ea501bf049929b16c3de97eb5ba10ac25f4ef/apache5-client-2.55.6.jar
+946ecc0b7dd2eb93aa16579667b4e7a8f90c5f39e639b312eed23e2ae081b7f2  ./software.amazon.awssdk/auth/2.55.6/a0743137777454b06ca131f064e39f93491b6299/auth-2.55.6.pom
+f3e60943fe106cd426f706e523f9d2db0e72b73ebb35633fa1dc369406d0d1dc  ./software.amazon.awssdk/auth/2.55.6/f532cd6879cf75b525cd79ef9972082b6d3e7fc8/auth-2.55.6.jar
+76240fa63ed78f200872faabf0cec1dc5ce0a352a96e961a50dbb4f2fcd9ea55  ./software.amazon.awssdk/aws-core/2.55.6/3d7dcb8710e812c87d43a962c721e89b17ff397e/aws-core-2.55.6.pom
+759450cbe03871ccaa219f82f0183f248b600ae689a8724e323016f41c344d88  ./software.amazon.awssdk/aws-core/2.55.6/a0665d3332c4a0a10645167f49a5f9a9900e3dcd/aws-core-2.55.6.jar
+7b27777ffad3a84f3b3bc74dd3881aba87c871fa3ef0e598abb05a20792a7325  ./software.amazon.awssdk/aws-query-protocol/2.55.6/4377f1ab815a7cbea728fd881ed285b80f5fa11/aws-query-protocol-2.55.6.jar
+9586ced7bcf1c6e26547a32d7b9c3a856c31fe39ca69b7f380702c0f4a3255fa  ./software.amazon.awssdk/aws-query-protocol/2.55.6/e218c0fc0c24990caef1f3318c657aca8cb544c5/aws-query-protocol-2.55.6.pom
+0ad690c9e1e8582f35fb2f203e3fb63ce4e8c46b0b44dc558dad54f5689affbd  ./software.amazon.awssdk/aws-sdk-java-pom/2.21.1/8b855d72501b4f17657684e15ffae5bbfc0bd0f6/aws-sdk-java-pom-2.21.1.pom
+47aca4031165e83c4ac9e7fbd2cc2d7ae5b4f70b1e258d34c59106b21b194365  ./software.amazon.awssdk/aws-sdk-java-pom/2.55.6/5092e9f7f8db9e50bad0852d66aca7dc760c7e77/aws-sdk-java-pom-2.55.6.pom
+dbc80166fa82697d482781a420d5137ce6e64f9b68e9557f5edbc4d50f17aae6  ./software.amazon.awssdk/bom-internal/2.55.6/92e76d7c3c8ab5014e5a15594b45e0d6ae7d7644/bom-internal-2.55.6.pom
+35e38aadf6b60a337c98fc55d91a577c2b547ef15934a17c2c7fa4e4b9d1231e  ./software.amazon.awssdk/bom/2.21.1/cf8810a74b34820cda9b4da8d292defaf4a0bf0d/bom-2.21.1.pom
+a9287aa84119edc9bee4ceb3174200336272f5f69064a5035305b889365241ac  ./software.amazon.awssdk/checksums-spi/2.55.6/583b6b48b133610c8f8357697dba097c294fe0a0/checksums-spi-2.55.6.jar
+6172a46a453844416d7dbc876b097dbda733500aa8e5600ba64f58653185fdb9  ./software.amazon.awssdk/checksums-spi/2.55.6/f3cd7b7934cdb866c70a49cd0a3a44ddfaafe3d6/checksums-spi-2.55.6.pom
+9ca50eca7d891e5e36a9fa3c16f718838e2be103a543fd1eb215716786b3a525  ./software.amazon.awssdk/checksums/2.55.6/9fc23ffb31e484443ffbc5371a2e60b3babf6b39/checksums-2.55.6.pom
+503f62e8cd527da2007c9c1fe505fd8f2fbcdaee3517c340bc8218185673bcc3  ./software.amazon.awssdk/checksums/2.55.6/d34768b46dbf01b5314ef4ef809f85059cee3a59/checksums-2.55.6.jar
+30df15e56ba5114cce8a108933b9f14cad5df1b947fff5cb9c75d3a87d4bd54f  ./software.amazon.awssdk/core/2.55.6/176650016f3b4e073674c45428459ebe9a9341c0/core-2.55.6.pom
+63a8ca797419ce9a4f2cbd79fff8f59d245664062c1cf533badfd75c89496343  ./software.amazon.awssdk/endpoints-spi/2.55.6/466dc93f2f98c77d5289183de89c9ad0c0ced1a4/endpoints-spi-2.55.6.jar
+52eb6bb464b5b1f92cdf07488e1704ef3ec8ef6d4f17c64bbde6902599428eb1  ./software.amazon.awssdk/endpoints-spi/2.55.6/f059e48e683a7f8b01f6790c1c47dc8bcdf69db9/endpoints-spi-2.55.6.pom
+23a505a0180c58403835eb5a41f24848757a094d496794800ccc9cf2c79eef4a  ./software.amazon.awssdk/http-auth-aws-eventstream/2.55.6/5be4cb7cbd856ccb815a64e48d5d4d12b3638612/http-auth-aws-eventstream-2.55.6.jar
+824cf8d21c84fb3d15c17e7443a083dac60ea28ebec3e9c5a956f71772578938  ./software.amazon.awssdk/http-auth-aws-eventstream/2.55.6/7a13fa68bfe6fb76293fe74d01cfd8d186d0d835/http-auth-aws-eventstream-2.55.6.pom
+0e0b2856fb5547570fc8fcc61a0f8c866f699aed2677a05457623adebc41d12f  ./software.amazon.awssdk/http-auth-aws/2.55.6/5e5b927a0dfb9736d18df04ace6798efd828d5c2/http-auth-aws-2.55.6.pom
+1fe56995545af2ab964f01b0902ff22bfee6c599d8fc682fda90164be004585b  ./software.amazon.awssdk/http-auth-aws/2.55.6/73e732dc4a2836ad559db7f0eed6105cf1790e48/http-auth-aws-2.55.6.jar
+f504bcad9258620f33627bce076ff1c15ddf7365254685b3c68360eac0acaf68  ./software.amazon.awssdk/http-auth-spi/2.55.6/24839495f2e1414506583f0fd9fa820a14361e1e/http-auth-spi-2.55.6.pom
+58389b897df58007cfdb0cd5dd6060988a6095295bd7ced6327fb80c797f64c5  ./software.amazon.awssdk/http-auth-spi/2.55.6/78d9868ea9a2efcd8a0ed6248d0350b64b44e1cd/http-auth-spi-2.55.6.jar
+bfc7b5cacc386a0f663d2b54e311d97b200867ca70774154c26f20c6c68afcb3  ./software.amazon.awssdk/http-auth/2.55.6/92be20ea3503947f130fe5d3469dc147994336d/http-auth-2.55.6.jar
+057516b956764da9cae2828d98da699d3b0c6ea802196ba91436233c496fd003  ./software.amazon.awssdk/http-auth/2.55.6/97b09e9c72fe1b879688566776dc0eaf4ac0e9a1/http-auth-2.55.6.pom
+22caa3ffc3ae3bf326e8b4f16c95a5723d7f2d424303366a6763c0ddf3dcc05a  ./software.amazon.awssdk/http-client-spi/2.55.6/33889641849b2ec9ab3e463c762f0f68f4e6e81/http-client-spi-2.55.6.pom
+ff0660ee5456567c37d5e8a57086764cf1685c4d14490390cc5372bf0f971db8  ./software.amazon.awssdk/http-client-spi/2.55.6/c0f8ab2d0b4134a4d5100ecbfc214ee8ac230c16/http-client-spi-2.55.6.jar
+f8b5439ee4e614946f472a39fa09f3d9e334a62327824b60a822c78042bea854  ./software.amazon.awssdk/http-clients/2.55.6/aa6d3f478d6c3a8fe19d4b20421275eb6485e82e/http-clients-2.55.6.pom
+ed26dcd9a31dd99f8019767b686c1549e5ea6170c4c956ba59906bde5fb7b5fc  ./software.amazon.awssdk/identity-spi/2.55.6/827f451a3719ee715fd52ecc8b0d36f3b972b9ba/identity-spi-2.55.6.jar
+d087ab539b2727723903720f62792211641397ff8aa8bef56547f30a74ceac78  ./software.amazon.awssdk/identity-spi/2.55.6/d74681954110075aa8b89a7716e1fdced59aef6b/identity-spi-2.55.6.pom
+bb0aa2fcd462f783fac762c8800850fec6b85415fa7de0ad005bb7b91c4fd61e  ./software.amazon.awssdk/json-utils/2.55.6/49fdc97998b8897fb2a8e617aedfaefd73aaab3e/json-utils-2.55.6.pom
+d7f3ddb9f874d3d4c32425b2ea110ba613cb6d3ac30d2816485f53cd364ad79e  ./software.amazon.awssdk/json-utils/2.55.6/4d6ef4959a63ddba174adc43d37449baf085e325/json-utils-2.55.6.jar
+0beb3b4cb19baa101ee2fdace61c6a95785c2aca1199a97cbbf1a9ef24d929fa  ./software.amazon.awssdk/metrics-spi/2.55.6/65fd75f092dd4bce9970388223d51efc5c26a56f/metrics-spi-2.55.6.pom
+50e36a9ac4f0285b85720e4e3dc2ea78c2935e713687cbc72d0f8de49038b15d  ./software.amazon.awssdk/metrics-spi/2.55.6/a900feb211dfe1fcc5b9765315eaac464a3938ea/metrics-spi-2.55.6.jar
+b75e629e5086c663ab4a0655f5c5ecf5f0d1bd1aba6f4464d85da5bd523ab122  ./software.amazon.awssdk/netty-nio-client/2.55.6/68f8b0e33c6c01f8b6d2df3322a29359c15cb617/netty-nio-client-2.55.6.pom
+da0eda06a74143cacb8ecce1c87ca505cb6a22d1ed9b7678d8c302a41518bc97  ./software.amazon.awssdk/netty-nio-client/2.55.6/7762387cfc9360547ca1f8bc1a51665360c21e73/netty-nio-client-2.55.6.jar
+0ffc9161058c6f7a2d7e1a57ed69099776cc34312ebc07de3b2f7fadd2d55232  ./software.amazon.awssdk/profiles/2.55.6/1016518c7ee2e098457f1837086eceb9b985987/profiles-2.55.6.pom
+e950cb77fa0975f0bcb6d2fc9a579aa9b421e3af185e953755593d06c3fa314d  ./software.amazon.awssdk/profiles/2.55.6/f32fd626f06a516d0de247f08c520fca2650e5b/profiles-2.55.6.jar
+cad0d7db1855f89bd71db8befc4c8e1b2e8d5b6d361946ee53fb7c00cba7327a  ./software.amazon.awssdk/protocol-core/2.55.6/605810bd3020d5652524c439d5389fba79405e45/protocol-core-2.55.6.pom
+efe433f7f773f96154d22d143fb63518d93b7cb34b33761d12a6d5e07174722b  ./software.amazon.awssdk/protocol-core/2.55.6/df13d495291e349f9050aed72389e03de995a6d4/protocol-core-2.55.6.jar
+f81abebf70f1a9e71aacb1efceb44bb150b2103b40ecded4f99fe368124995b2  ./software.amazon.awssdk/protocols/2.55.6/f20e44922b4ccac9e247cd0f332d7b0fe02ab558/protocols-2.55.6.pom
+de49ba0e3f5ab64baaea43f68f9e91a154ccd54be5f79f874d8f7b6c9a1c9bed  ./software.amazon.awssdk/regions/2.55.6/450a237228a4262e76aba38ae955b83ba82c56ec/regions-2.55.6.pom
+200f0cf695dfcdbd1690611196cec55fee80771ae0752ced0551ef6b70d9dbb0  ./software.amazon.awssdk/regions/2.55.6/b0cdf0dc3e1cc44e08fef4ecfa6dfc68b8c9d8dd/regions-2.55.6.jar
+2f8e6c5be9c2a91ca76f4f51f48d316c648fd53077abd73d75089528e0397c89  ./software.amazon.awssdk/retries-spi/2.55.6/4509fd0f9e29c1c13ac36c602a1d3b0a5baea7eb/retries-spi-2.55.6.jar
+aa4856a9224265bf9f59bd3c720172ebdec2a8de41e6f4c5becbf8842614e5d4  ./software.amazon.awssdk/retries-spi/2.55.6/da2f64905e5f27cb017f3c009b9fdf988902df9f/retries-spi-2.55.6.pom
+6e0056c90a00e6913212dea3e58ad2726b380f8fe61d569f40a636d5461baaa9  ./software.amazon.awssdk/retries/2.55.6/31a1e795e3fd96cc56afa45eb1207143fd2e284/retries-2.55.6.pom
+f9755cc20b37af0062520ad99e2eb8d92c456529618c58f1aca84a807d62c67a  ./software.amazon.awssdk/retries/2.55.6/caca2e6653944f57b1e458294f0089c29271f91e/retries-2.55.6.jar
+26bc9deda4082212ad716419a5c49cf8f5b1c4e43c9c058412363e7131b0aae4  ./software.amazon.awssdk/sdk-core/2.55.6/4dc1b355d7dd57cc3cb2b1d31d98b2b2e126bb70/sdk-core-2.55.6.jar
+b2c99733cfdd4e312b30360a6dc76e1693a8f941d145afab6ec7670e6fd187c5  ./software.amazon.awssdk/sdk-core/2.55.6/b065a0cee81541830f9ef4679b5fb4b1e60863f9/sdk-core-2.55.6.pom
+cda61741ba55181f1aa48b3758a3fdfbbb3c749d28b14692f9af290c567a5051  ./software.amazon.awssdk/services/2.55.6/1cf06e01ef8952052eb28a7141f3e5176102cffc/services-2.55.6.pom
+5148d250e98fdd98e253c98d992c66d5e7f7a947adf340d977d72b9602e0310b  ./software.amazon.awssdk/sns/2.55.6/3a15ed0b2bc9bbe853604a8dc7b7b9e51ea38167/sns-2.55.6.jar
+e2b92634b74015fab836250272c88899f74a9fff8704add9632010102791189e  ./software.amazon.awssdk/sns/2.55.6/8349b39902c7028e3be18cbe9bc8d6fd23570fd9/sns-2.55.6.pom
+e0b605b18e8c4a424c855f6e87754e89f78fec2acbbbe8ebc1ce4b4bbeb7e20e  ./software.amazon.awssdk/third-party-jackson-core/2.55.6/1083d8be8821baa1c652e82787b5b5238ce5e61f/third-party-jackson-core-2.55.6.jar
+01a2259b18e931742a6a55f300c45ab4675ddb46dd0fe0db83fdfcb68b81ef9d  ./software.amazon.awssdk/third-party-jackson-core/2.55.6/6b7bcc9efe22c0748dc58757e011f456ef94a5d5/third-party-jackson-core-2.55.6.pom
+e0b4abb29c65260f16164dc5ceb09243e32559cef1789797fd888a414c04d01d  ./software.amazon.awssdk/third-party/2.55.6/6d5cb30f72d4e69e3182c0b1c57f7c04e5f1c538/third-party-2.55.6.pom
+c088a43bd8c238765c652c0cd095dd5254daaac23121b505b5028db21c9bed54  ./software.amazon.awssdk/utils-lite/2.55.6/212dcc81359dae9aa261e4f0b49e6f1b31fd21b6/utils-lite-2.55.6.pom
+ce710851c76c4f1360f102addb84c2aa3749453fffbfc3335993e7032e821bfe  ./software.amazon.awssdk/utils-lite/2.55.6/4115b8b68413371557b18b259449cb25750deb5/utils-lite-2.55.6.jar
+c0a150a2d78f45086748ff65deb7ae1d374ba45ad594d2f975eddd589dc52c94  ./software.amazon.awssdk/utils/2.55.6/58fb24966b9522b832e2b374e3299ce3d7e91e65/utils-2.55.6.pom
+3b19440c9e01db490ec3834cb19d668bde950b9d3e1f9ebd8711d44687567eb5  ./software.amazon.awssdk/utils/2.55.6/b4648d89af873bb901931b9fbd3477e293e9a56a/utils-2.55.6.jar
+0c37d8e696117f02c302191b8110b0d0eb20fa412fce34c3a269ec73c16ce822  ./software.amazon.eventstream/eventstream/1.0.1/6ff8649dffc5190366ada897ba8525a836297784/eventstream-1.0.1.jar
+f9460cb794a0a7af68277efb5769569e8e66515250276c37e62a7e8bd4b257cc  ./software.amazon.eventstream/eventstream/1.0.1/786b858161f9048c17216cd590429d5d544d2f41/eventstream-1.0.1.pom
+CLOSURE
+WORKDIR /build/base
+RUN mkdir -p /build/gradle-home/wrapper/dists/gradle-9.8.0-bin/3m7h6ceboy5k31n8kzwzuxssm \
+ && cp -a /opt/gradle /build/gradle-home/wrapper/dists/gradle-9.8.0-bin/3m7h6ceboy5k31n8kzwzuxssm/gradle-9.8.0 \
+ && touch /build/gradle-home/wrapper/dists/gradle-9.8.0-bin/3m7h6ceboy5k31n8kzwzuxssm/gradle-9.8.0-bin.zip.ok \
+ && ./gradlew --no-daemon --no-configuration-cache --max-workers=2 -q -I /build/seed/cache-all.gradle assemble testClasses cacheAll \
+ && mkdir -p /build/basedist \
+ && cp -a target/tracker-server.jar target/lib schema templates /build/basedist/ \
+ && rm -rf target build .gradle \
+ && cd /build/seed/extras \
+ && /opt/gradle/bin/gradle --no-daemon --no-configuration-cache --max-workers=2 -q -I /build/seed/cache-all.gradle cacheAll \
+ && cd /build/seed/port \
+ && /opt/gradle/bin/gradle --no-daemon --no-configuration-cache --max-workers=2 -q -I /build/seed/cache-all.gradle cacheAll \
+ && cd /build/gradle-home/caches/modules-2/files-2.1 \
+ && find . -type f | LC_ALL=C sort > /tmp/resolved.txt \
+ && cut -c67- /build/closure.sha256 | diff - /tmp/resolved.txt \
+ && sha256sum --strict --quiet -c /build/closure.sha256 \
+ && rm -rf /build/gradle-home/daemon /build/gradle-home/.tmp /build/gradle-home/caches/journal-1/file-access.bin \
+ && find /build/gradle-home -name '*.lock' -delete
+# Java bytecode and the Gradle closure are platform independent: resolved once on the build platform for every target.
+ARG TARGETOS
+ARG TARGETARCH
+RUN printf '%s/%s\n' "$TARGETOS" "$TARGETARCH" > /build/target-platform
+
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-noble@sha256:b468c3fc688b14450571494f588bd939378e7fd542ed5a73f8efc13f17872a87 AS filtered
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY --from=deps /build/gradle-home /build/gradle-home
+RUN cd /build/gradle-home/caches/modules-2/files-2.1 \
+ && for prefix in org.glassfish.jersey jakarta.ws.rs javax.ws.rs org.glassfish.hk2 org.jvnet.hk2 io.helidon.microprofile \
+      io.helidon.jersey org.jboss.resteasy org.apache.cxf com.fasterxml.jackson.jaxrs com.fasterxml.jackson.jakarta.rs; do \
+      find . -maxdepth 1 -type d -name "${prefix}*" -exec rm -rf {} +; done \
+ && test -z "$(find . -maxdepth 1 -type d \( -name 'org.glassfish.jersey*' -o -name 'jakarta.ws.rs*' -o -name 'io.helidon.microprofile*' \))" \
+ && rm -rf /build/gradle-home/wrapper
+
+FROM eclipse-temurin:21-jdk-noble@sha256:b468c3fc688b14450571494f588bd939378e7fd542ed5a73f8efc13f17872a87 AS jdk
+
+FROM python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258 AS runtime
+ARG BASE_SHA
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+LABEL org.opencontainers.image.source="https://github.com/traccar/traccar" \
+      org.opencontainers.image.revision="${BASE_SHA}" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.base.name="docker.io/library/python:3.12-slim-bookworm" \
+      org.opencontainers.image.base.digest="sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258"
+COPY --from=jdk /opt/java/openjdk /opt/java/openjdk
+COPY --from=deps /opt/gradle /opt/gradle
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git=1:2.39.5-0+deb12u3 curl=7.88.1-10+deb12u15 ca-certificates=20250419~deb12u2 bash=5.2.15-2+b13 procps=2:4.0.2-3 tmux=3.3a-3 \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --gid 10002 grader \
+ && useradd --uid 10002 --gid 10002 --home-dir /home/grader --create-home --shell /bin/bash grader \
+ && mkdir -p /logs/verifier /opt/grader \
+ && chown 10002:10002 /logs/verifier /opt/grader \
+ && find / -xdev -type f -perm /6000 -exec chmod a-s {} +
+COPY --from=filtered --chown=10002:10002 /build/gradle-home /opt/gradle-home
+# The base Jersey service is the differential oracle. The grader (uid 10002) owns it so that it can delete it once
+# every base answer is recorded, before any delivered code runs: the delivery can never start, wrap or read it.
+COPY --from=deps --chown=10002:10002 /build/basedist /opt/grader/base
+# The original (starting) code, for the untouched-tree checks and the judge's before/after diff. /workspace stays
+# empty: the delivery is uploaded there, and a missing upload must grade as an empty delivery.
+COPY --from=fetch /out/workspace /opt/original
+RUN install -d -m 0755 /workspace
+# Harbor RewardKit, pre-resolved so test.sh runs `uvx --offline` without PyPI access at grading time.
+COPY --from=ghcr.io/astral-sh/uv:0.9.5@sha256:f459f6f73a8c4ef5d69f4e6fbbdb8af751d6fa40ec34b39a1ab469acd6e289b7 /uv /uvx /bin/
+ENV UV_CACHE_DIR=/opt/uv-cache UV_PYTHON_DOWNLOADS=never UV_PYTHON=python3 LITELLM_LOCAL_MODEL_COST_MAP=True
+RUN uvx --from 'harbor-rewardkit==0.2.3' rewardkit --help >/dev/null \
+ && chown -R 10002:10002 /opt/uv-cache \
+ && chmod -R a+rX /opt/uv-cache
+COPY . /tests/
+RUN chmod 755 /tests/test.sh \
+ && chmod -R a+rX /tests /opt/original /opt/grader
+ENV JAVA_HOME=/opt/java/openjdk \
+    PATH=/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    GRADLE_USER_HOME=/opt/gradle-home \
+    HOME=/home/grader \
+    LANG=C.UTF-8
+WORKDIR /tests
+# test.sh starts as root to make the delivery readable, then drops to uid 10002 for all grading.
+USER 0:0
+CMD ["/bin/bash"]

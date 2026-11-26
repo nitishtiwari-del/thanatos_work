@@ -1,0 +1,64 @@
+schema_version = "1.4"
+
+[task]
+name = "ryanmab/ignored-gitignore-rust-to-go"
+version = "1.1.0"
+description = "Rewrite the Rust gitignore engine ryanmab/ignored 0.0.6 as the Go module github.com/ryanmab/ignored: verdicts, the crate's regex dialect and diagnostics, log records, public API, evaluator state, concurrency, the ported test suite and Go tooling, with Rust removed"
+authors = [{ name = "Priyanshu Shroti", email = "priyanshu.shroti@ethara.ai" }]
+keywords = ["go", "rust", "language-rewrite", "gitignore", "code-migration"]
+
+[metadata]
+uuid_v5 = "7b1abc63-ae6c-5998-9225-936270484805"
+category = "language"
+repo = "https://github.com/ryanmab/ignored"
+pull_request = "https://github.com/ryanmab/ignored/commit/b9667fcc188a3cf504dc27be17a7ebabb5c6b1ca"
+base_commit = "b9667fcc188a3cf504dc27be17a7ebabb5c6b1ca"
+reference_commit = "ffdbd127fae49a2f67baa30ddec722f7645895a7"
+evaluation_version = "ignored-rust-to-go-rewardkit-2026-10-23"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+# Prebuilt task image; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:b03c8e8083ee2229b110a6e67d7149bde532382ca6ccf10068bc89020c73f00a"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code and its logs/trajectory (for the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = ["target"]
+
+[[artifacts]]
+source = "/logs/agent"

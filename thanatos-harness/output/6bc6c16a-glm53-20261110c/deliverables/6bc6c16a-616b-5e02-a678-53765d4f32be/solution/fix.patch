@@ -1,0 +1,3005 @@
+diff --git a/Dockerfile b/Dockerfile
+index e168aaa..f7f9ca8 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -1,11 +1,16 @@
+ #
+ # 1. Build Container
+ #
+-FROM golang:1.12.1 AS build
+-
++FROM golang:1.25 AS build
++
++# No GOOS/GOARCH here on purpose. In a docker build the build stage already
++# runs on the target platform, so pinning an architecture turns every build on
++# a different host into a cross compile - and go then disables cgo by default,
++# which silently swaps the sqlite3 driver for a stub that fails at runtime
++# rather than at build time. CGO_ENABLED is set explicitly so that degrading
++# can never happen quietly; use docker's --platform to choose an architecture.
+ ENV GO111MODULE=on \
+-    GOOS=linux \
+-    GOARCH=amd64
++    CGO_ENABLED=1
+ 
+ RUN mkdir -p /src
+ 
+@@ -21,36 +26,37 @@ COPY . /src
+ 
+ # Build components.
+ # Put built binaries and runtime resources in /app dir ready to be copied over or used.
+-RUN go install -installsuffix cgo -ldflags="-w -s" && \
+-    mkdir -p /app && \
+-    cp -r $GOPATH/bin/golang-echo-realworld-example-app /app/
++# go build -o writes exactly where it is told. go install placed the binary in
++# an architecture suffixed directory whenever the build cross compiled, which
++# broke the copy that followed on any host that was not linux/amd64.
++RUN mkdir -p /app && \
++    go build -installsuffix cgo -ldflags="-w -s" -o /app/golang-gin-realworld-example-app .
+ 
+ #
+ # 2. Runtime Container
+ #
+-FROM alpine
++FROM debian:stable-slim
+ 
+ LABEL maintainer="Sina Saeidi <xesina@gmail.com>"
+ 
+ ENV TZ=Asia/Tehran \
+     PATH="/app:${PATH}"
+ 
+-RUN apk add --update --no-cache \
+-    sqlite \
++RUN apt-get update && \
++    apt-get install -y --no-install-recommends \
++    sqlite3 \
+     tzdata \
+     ca-certificates \
+     bash \
+     && \
++    rm -rf /var/lib/apt/lists/* && \
+     cp --remove-destination /usr/share/zoneinfo/${TZ} /etc/localtime && \
+     echo "${TZ}" > /etc/timezone
+ 
+-# See http://stackoverflow.com/questions/34729748/installed-go-binary-not-found-in-path-on-alpine-linux-docker
+-RUN mkdir /lib64 && ln -s /lib/libc.musl-x86_64.so.1 /lib64/ld-linux-x86-64.so.2
+-
+ WORKDIR /app
+ 
+ COPY --from=build /app /app/
+ 
+ EXPOSE 8585
+ 
+-CMD ["./golang-echo-realworld-example-app"]
++CMD ["./golang-gin-realworld-example-app"]
+diff --git a/Makefile b/Makefile
+index 10736a3..c6ecad2 100644
+--- a/Makefile
++++ b/Makefile
+@@ -1,7 +1,7 @@
+ #@IgnoreInspection BashAddShebang
+ export ROOT=$(realpath $(dir $(lastword $(MAKEFILE_LIST))))
+ export DEBUG=true
+-export APP=golang-echo-realworld-example-app
++export APP=golang-gin-realworld-example-app
+ export LDFLAGS="-w -s"
+ 
+ all: build test
+@@ -23,9 +23,9 @@ test:
+ 	go test -v -race ./...
+ 
+ container:
+-	docker build -t echo-realworld .
++	docker build -t gin-realworld .
+ 
+ run-container:
+-	docker run --rm -it echo-realworld
++	docker run --rm -it gin-realworld
+ 
+ .PHONY: build run build-static test container
+diff --git a/article/article.go b/article/article.go
+index 62231bb..64c0073 100644
+--- a/article/article.go
++++ b/article/article.go
+@@ -1,7 +1,7 @@
+ package article
+ 
+ import (
+-	"github.com/xesina/golang-echo-realworld-example-app/model"
++	"github.com/xesina/golang-gin-realworld-example-app/model"
+ )
+ 
+ type Store interface {
+diff --git a/db/db.go b/db/db.go
+index 1d26936..030c4b7 100644
+--- a/db/db.go
++++ b/db/db.go
+@@ -7,7 +7,7 @@ import (
+ 
+ 	"github.com/jinzhu/gorm"
+ 	_ "github.com/jinzhu/gorm/dialects/sqlite"
+-	"github.com/xesina/golang-echo-realworld-example-app/model"
++	"github.com/xesina/golang-gin-realworld-example-app/model"
+ )
+ 
+ func New() *gorm.DB {
+diff --git a/go.mod b/go.mod
+index 00da183..01db2a0 100644
+--- a/go.mod
++++ b/go.mod
+@@ -1,18 +1,19 @@
+-module github.com/xesina/golang-echo-realworld-example-app
++module github.com/xesina/golang-gin-realworld-example-app
+ 
+-go 1.18
++go 1.25.0
+ 
+ require (
+ 	github.com/alecthomas/template v0.0.0-20190718012654-fb15b899a751
+ 	github.com/dgrijalva/jwt-go v3.2.0+incompatible
++	github.com/gin-contrib/cors v1.7.8
++	github.com/gin-gonic/gin v1.12.0
+ 	github.com/gosimple/slug v1.5.0
+ 	github.com/jinzhu/gorm v1.9.8
+-	github.com/labstack/echo/v4 v4.1.16
+-	github.com/labstack/gommon v0.3.1-0.20210908060213-57d86603b883
+-	github.com/stretchr/testify v1.4.0
+-	github.com/swaggo/echo-swagger v1.0.0
+-	github.com/swaggo/swag v1.6.5
+-	golang.org/x/crypto v0.0.0-20200429183012-4b2356b1ed79
++	github.com/stretchr/testify v1.11.1
++	github.com/swaggo/files v1.0.1
++	github.com/swaggo/gin-swagger v1.6.1
++	github.com/swaggo/swag v1.8.12
++	golang.org/x/crypto v0.55.0
+ 	gopkg.in/go-playground/validator.v9 v9.28.0
+ )
+ 
+@@ -20,27 +21,47 @@ require (
+ 	github.com/KyleBanks/depth v1.2.1 // indirect
+ 	github.com/PuerkitoBio/purell v1.1.1 // indirect
+ 	github.com/PuerkitoBio/urlesc v0.0.0-20170810143723-de5bf2ad4578 // indirect
++	github.com/bytedance/gopkg v0.1.4 // indirect
++	github.com/bytedance/sonic v1.15.2 // indirect
++	github.com/bytedance/sonic/loader v0.5.1 // indirect
++	github.com/cloudwego/base64x v0.1.7 // indirect
+ 	github.com/davecgh/go-spew v1.1.1 // indirect
+-	github.com/go-openapi/jsonpointer v0.19.3 // indirect
+-	github.com/go-openapi/jsonreference v0.19.3 // indirect
+-	github.com/go-openapi/spec v0.19.7 // indirect
+-	github.com/go-openapi/swag v0.19.9 // indirect
+-	github.com/go-playground/locales v0.12.1 // indirect
+-	github.com/go-playground/universal-translator v0.16.0 // indirect
++	github.com/gabriel-vasile/mimetype v1.4.13 // indirect
++	github.com/gin-contrib/sse v1.1.1 // indirect
++	github.com/go-openapi/jsonpointer v0.19.5 // indirect
++	github.com/go-openapi/jsonreference v0.19.6 // indirect
++	github.com/go-openapi/spec v0.20.4 // indirect
++	github.com/go-openapi/swag v0.19.15 // indirect
++	github.com/go-playground/locales v0.14.1 // indirect
++	github.com/go-playground/universal-translator v0.18.1 // indirect
++	github.com/go-playground/validator/v10 v10.30.3 // indirect
++	github.com/goccy/go-json v0.10.6 // indirect
++	github.com/goccy/go-yaml v1.19.2 // indirect
+ 	github.com/jinzhu/inflection v0.0.0-20180308033659-04140366298a // indirect
+-	github.com/leodido/go-urn v1.1.0 // indirect
+-	github.com/mailru/easyjson v0.7.1 // indirect
+-	github.com/mattn/go-colorable v0.1.6 // indirect
+-	github.com/mattn/go-isatty v0.0.14 // indirect
++	github.com/josharian/intern v1.0.0 // indirect
++	github.com/json-iterator/go v1.1.12 // indirect
++	github.com/klauspost/cpuid/v2 v2.4.0 // indirect
++	github.com/leodido/go-urn v1.4.0 // indirect
++	github.com/mailru/easyjson v0.7.6 // indirect
++	github.com/mattn/go-isatty v0.0.23 // indirect
+ 	github.com/mattn/go-sqlite3 v1.10.0 // indirect
++	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
++	github.com/modern-go/reflect2 v1.0.2 // indirect
++	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
+ 	github.com/pmezard/go-difflib v1.0.0 // indirect
++	github.com/quic-go/qpack v0.6.0 // indirect
++	github.com/quic-go/quic-go v0.60.0 // indirect
+ 	github.com/rainycape/unidecode v0.0.0-20150907023854-cb7f23ec59be // indirect
+-	github.com/swaggo/files v0.0.0-20190704085106-630677cd5c14 // indirect
+-	github.com/valyala/bytebufferpool v1.0.0 // indirect
+-	github.com/valyala/fasttemplate v1.1.0 // indirect
+-	golang.org/x/net v0.0.0-20200501053045-e0ff5e5a1de5 // indirect
+-	golang.org/x/sys v0.0.0-20210630005230-0f9fa26af87c // indirect
+-	golang.org/x/text v0.3.2 // indirect
+-	golang.org/x/tools v0.0.0-20200502202811-ed308ab3e770 // indirect
+-	gopkg.in/yaml.v2 v2.2.8 // indirect
++	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
++	github.com/ugorji/go/codec v1.3.1 // indirect
++	go.mongodb.org/mongo-driver/v2 v2.8.0 // indirect
++	golang.org/x/arch v0.29.0 // indirect
++	golang.org/x/net v0.57.0 // indirect
++	golang.org/x/sys v0.47.0 // indirect
++	golang.org/x/text v0.41.0 // indirect
++	golang.org/x/tools v0.48.0 // indirect
++	google.golang.org/protobuf v1.36.11 // indirect
++	gopkg.in/go-playground/assert.v1 v1.2.1 // indirect
++	gopkg.in/yaml.v2 v2.4.0 // indirect
++	gopkg.in/yaml.v3 v3.0.1 // indirect
+ )
+diff --git a/go.sum b/go.sum
+index c8ed1c1..a677e02 100644
+--- a/go.sum
++++ b/go.sum
+@@ -5,7 +5,6 @@ cloud.google.com/go v0.37.4/go.mod h1:NHPJ89PdicEuT9hdPXMROBD91xc5uRDxsMtSB16k7h
+ github.com/BurntSushi/toml v0.3.1/go.mod h1:xHWCNGjB5oqiDr8zfno3MHue2Ht5sIBksp03qcyfWMU=
+ github.com/KyleBanks/depth v1.2.1 h1:5h8fQADFrWtarTdtDudMmGsC7GPbOAu6RVB3ffsVFHc=
+ github.com/KyleBanks/depth v1.2.1/go.mod h1:jzSb9d0L43HxTQfT+oSA1EEp2q+ne2uh6XgeJcm8brE=
+-github.com/PuerkitoBio/purell v1.1.0/go.mod h1:c11w/QuzBsJSee3cPx9rAFu61PvFxuPbtSwDGJws/X0=
+ github.com/PuerkitoBio/purell v1.1.1 h1:WEQqlqaGbrPkxLJWfBwQmfEAE1Z7ONdDLqrN38tNFfI=
+ github.com/PuerkitoBio/purell v1.1.1/go.mod h1:c11w/QuzBsJSee3cPx9rAFu61PvFxuPbtSwDGJws/X0=
+ github.com/PuerkitoBio/urlesc v0.0.0-20170810143723-de5bf2ad4578 h1:d+Bc7a5rLufV/sSk/8dngufqelfh6jnri85riMAaF/M=
+@@ -18,8 +17,16 @@ github.com/alecthomas/template v0.0.0-20190718012654-fb15b899a751/go.mod h1:LOuy
+ github.com/alecthomas/units v0.0.0-20151022065526-2efee857e7cf/go.mod h1:ybxpYRFXyAe+OPACYpWeL0wqObRcbAqCMya13uyzqw0=
+ github.com/apache/thrift v0.12.0/go.mod h1:cp2SuWMxlEZw2r+iP2GNCdIi4C1qmUzdZFSVb+bacwQ=
+ github.com/beorn7/perks v0.0.0-20180321164747-3a771d992973/go.mod h1:Dwedo/Wpr24TaqPxmxbtue+5NUziq4I4S80YR8gNf3Q=
++github.com/bytedance/gopkg v0.1.4 h1:oZnQwnX82KAIWb7033bEwtxvTqXcYMxDBaQxo5JJHWM=
++github.com/bytedance/gopkg v0.1.4/go.mod h1:v1zWfPm21Fb+OsyXN2VAHdL6TBb2L88anLQgdyje6R4=
++github.com/bytedance/sonic v1.15.2 h1:90H+rcF/FwLXwfB1cudOLq/je83n683Utf4Cbp0xHCo=
++github.com/bytedance/sonic v1.15.2/go.mod h1:mT2NbXunuaEbnZ+mRIX/vYqKISmgEuHFDI4UzmKx2SA=
++github.com/bytedance/sonic/loader v0.5.1 h1:Ygpfa9zwRCCKSlrp5bBP/b/Xzc3VxsAW+5NIYXrOOpI=
++github.com/bytedance/sonic/loader v0.5.1/go.mod h1:AR4NYCk5DdzZizZ5djGqQ92eEhCCcdf5x77udYiSJRo=
+ github.com/client9/misspell v0.3.4/go.mod h1:qj6jICC3Q7zFZvVWo7KLAzC3yx5G7kyvSDkc90ppPyw=
+-github.com/cpuguy83/go-md2man/v2 v2.0.0-20190314233015-f79a8a8ca69d/go.mod h1:maD7wRr/U5Z6m/iR4s+kqSMx2CaBsrgA7czyZG/E6dU=
++github.com/cloudwego/base64x v0.1.7 h1:NppS+Fgzg5ovhn4NkUXaDT3x9jldgH5ToMCqzBSi2zI=
++github.com/cloudwego/base64x v0.1.7/go.mod h1:Cu1PV9zfrSf7ET2tIbWbbEy7jO7HHJ13q4X2SQ8aWYg=
++github.com/creack/pty v1.1.9/go.mod h1:oKZEueFk5CKHvIhNR5MUki03XCEU+Q6VDXinZuGJ33E=
+ github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
+ github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
+ github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
+@@ -33,50 +40,55 @@ github.com/eapache/queue v1.1.0/go.mod h1:6eCeP0CKFpHLu8blIFXhExK/dRa7WDZfr6jVFP
+ github.com/erikstmartin/go-testdb v0.0.0-20160219214506-8d10e4a1bae5 h1:Yzb9+7DPaBjB8zlTR87/ElzFsnQfuHnVUVqpZZIcV5Y=
+ github.com/erikstmartin/go-testdb v0.0.0-20160219214506-8d10e4a1bae5/go.mod h1:a2zkGnVExMxdzMo3M0Hi/3sEU+cWnZpSni0O6/Yb/P0=
+ github.com/fsnotify/fsnotify v1.4.7/go.mod h1:jwhsz4b93w/PPRr/qN1Yymfu8t87LnFCMoQvtojpjFo=
+-github.com/ghodss/yaml v1.0.0/go.mod h1:4dBDuWmgqj2HViK6kFavaiC9ZROes6MMH2rRYeMEF04=
+-github.com/gin-contrib/gzip v0.0.1/go.mod h1:fGBJBCdt6qCZuCAOwWuFhBB4OOq9EFqlo5dEaFhhu5w=
+-github.com/gin-contrib/sse v0.0.0-20170109093832-22d885f9ecc7/go.mod h1:VJ0WA2NBN22VlZ2dKZQPAPnyWw5XTlK1KymzLKsr59s=
+-github.com/gin-contrib/sse v0.0.0-20190301062529-5545eab6dad3/go.mod h1:VJ0WA2NBN22VlZ2dKZQPAPnyWw5XTlK1KymzLKsr59s=
+-github.com/gin-contrib/sse v0.1.0/go.mod h1:RHrZQHXnP2xjPF+u1gW/2HnVO7nvIa9PG3Gm+fLHvGI=
+-github.com/gin-gonic/gin v1.3.0/go.mod h1:7cKuhb5qV2ggCFctp2fJQ+ErvciLZrIeoOSOm6mUr7Y=
+-github.com/gin-gonic/gin v1.4.0/go.mod h1:OW2EZn3DO8Ln9oIKOvM++LBO+5UPHJJDH72/q/3rZdM=
++github.com/gabriel-vasile/mimetype v1.4.13 h1:46nXokslUBsAJE/wMsp5gtO500a4F3Nkz9Ufpk2AcUM=
++github.com/gabriel-vasile/mimetype v1.4.13/go.mod h1:d+9Oxyo1wTzWdyVUPMmXFvp4F9tea18J8ufA774AB3s=
++github.com/gin-contrib/cors v1.7.8 h1:U0jjyXlWXMEx27hFE6hmdg/TOZviYgsOGGT+kLmUZrc=
++github.com/gin-contrib/cors v1.7.8/go.mod h1:u3nLI2pP1IlJn7tbvL7iiubDO9quBZ8FXP9LxmqpsPI=
++github.com/gin-contrib/gzip v0.0.6 h1:NjcunTcGAj5CO1gn4N8jHOSIeRFHIbn51z6K+xaN4d4=
++github.com/gin-contrib/gzip v0.0.6/go.mod h1:QOJlmV2xmayAjkNS2Y8NQsMneuRShOU/kjovCXNuzzk=
++github.com/gin-contrib/sse v1.1.1 h1:uGYpNwTacv5R68bSGMapo62iLTRa9l5zxGCps4hK6ko=
++github.com/gin-contrib/sse v1.1.1/go.mod h1:QXzuVkA0YO7o/gun03UI1Q+FTI8ZV/n5t03kIQAI89s=
++github.com/gin-gonic/gin v1.12.0 h1:b3YAbrZtnf8N//yjKeU2+MQsh2mY5htkZidOM7O0wG8=
++github.com/gin-gonic/gin v1.12.0/go.mod h1:VxccKfsSllpKshkBWgVgRniFFAzFb9csfngsqANjnLc=
+ github.com/go-kit/kit v0.8.0/go.mod h1:xBxKIO96dXMWWy0MnWVtmwkA9/13aqxPnvrjFYMA2as=
+ github.com/go-logfmt/logfmt v0.3.0/go.mod h1:Qt1PoO58o5twSAckw1HlFXLmHsOX5/0LbT9GBnD5lWE=
+-github.com/go-openapi/jsonpointer v0.17.0/go.mod h1:cOnomiV+CVVwFLk0A/MExoFMjwdsUdVpsRhURCKh+3M=
+-github.com/go-openapi/jsonpointer v0.19.2/go.mod h1:3akKfEdA7DF1sugOqz1dVQHBcuDBPKZGEoHC/NkiQRg=
+-github.com/go-openapi/jsonpointer v0.19.3 h1:gihV7YNZK1iK6Tgwwsxo2rJbD1GTbdm72325Bq8FI3w=
+ github.com/go-openapi/jsonpointer v0.19.3/go.mod h1:Pl9vOtqEWErmShwVjC8pYs9cog34VGT37dQOVbmoatg=
+-github.com/go-openapi/jsonreference v0.17.0/go.mod h1:g4xxGn04lDIRh0GJb5QlpE3HfopLOL6uZrK/VgnsK9I=
+-github.com/go-openapi/jsonreference v0.19.0/go.mod h1:g4xxGn04lDIRh0GJb5QlpE3HfopLOL6uZrK/VgnsK9I=
+-github.com/go-openapi/jsonreference v0.19.2/go.mod h1:jMjeRr2HHw6nAVajTXJ4eiUwohSTlpa0o73RUL1owJc=
+-github.com/go-openapi/jsonreference v0.19.3 h1:5cxNfTy0UVC3X8JL5ymxzyoUZmo8iZb+jeTWn7tUa8o=
+-github.com/go-openapi/jsonreference v0.19.3/go.mod h1:rjx6GuL8TTa9VaixXglHmQmIL98+wF9xc8zWvFonSJ8=
+-github.com/go-openapi/spec v0.19.0/go.mod h1:XkF/MOi14NmjsfZ8VtAKf8pIlbZzyoTvZsdfssdxcBI=
+-github.com/go-openapi/spec v0.19.4/go.mod h1:FpwSN1ksY1eteniUU7X0N/BgJ7a4WvBFVA8Lj9mJglo=
+-github.com/go-openapi/spec v0.19.7 h1:0xWSeMd35y5avQAThZR2PkEuqSosoS5t6gDH4L8n11M=
+-github.com/go-openapi/spec v0.19.7/go.mod h1:Hm2Jr4jv8G1ciIAo+frC/Ft+rR2kQDh8JHKHb3gWUSk=
+-github.com/go-openapi/swag v0.17.0/go.mod h1:AByQ+nYG6gQg71GINrmuDXCPWdL640yX49/kXLo40Tg=
+-github.com/go-openapi/swag v0.19.2/go.mod h1:POnQmlKehdgb5mhVOsnJFsivZCEZ/vjK9gh66Z9tfKk=
++github.com/go-openapi/jsonpointer v0.19.5 h1:gZr+CIYByUqjcgeLXnQu2gHYQC9o73G2XUeOFYEICuY=
++github.com/go-openapi/jsonpointer v0.19.5/go.mod h1:Pl9vOtqEWErmShwVjC8pYs9cog34VGT37dQOVbmoatg=
++github.com/go-openapi/jsonreference v0.19.6 h1:UBIxjkht+AWIgYzCDSv2GN+E/togfwXUJFRTWhl2Jjs=
++github.com/go-openapi/jsonreference v0.19.6/go.mod h1:diGHMEHg2IqXZGKxqyvWdfWU/aim5Dprw5bqpKkTvns=
++github.com/go-openapi/spec v0.20.4 h1:O8hJrt0UMnhHcluhIdUgCLRWyM2x7QkBXRvOs7m+O1M=
++github.com/go-openapi/spec v0.20.4/go.mod h1:faYFR1CvsJZ0mNsmsphTMSoRrNV3TEDoAM7FOEWeq8I=
+ github.com/go-openapi/swag v0.19.5/go.mod h1:POnQmlKehdgb5mhVOsnJFsivZCEZ/vjK9gh66Z9tfKk=
+-github.com/go-openapi/swag v0.19.9 h1:1IxuqvBUU3S2Bi4YC7tlP9SJF1gVpCvqN0T2Qof4azE=
+-github.com/go-openapi/swag v0.19.9/go.mod h1:ao+8BpOPyKdpQz3AOJfbeEVpLmWAvlT1IfTe5McPyhY=
+-github.com/go-playground/locales v0.12.1 h1:2FITxuFt/xuCNP1Acdhv62OzaCiviiE4kotfhkmOqEc=
+-github.com/go-playground/locales v0.12.1/go.mod h1:IUMDtCfWo/w/mtMfIE/IG2K+Ey3ygWanZIBtBW0W2TM=
+-github.com/go-playground/universal-translator v0.16.0 h1:X++omBR/4cE2MNg91AoC3rmGrCjJ8eAeUP/K/EKx4DM=
+-github.com/go-playground/universal-translator v0.16.0/go.mod h1:1AnU7NaIRDWWzGEKwgtJRd2xk99HeFyHw3yid4rvQIY=
++github.com/go-openapi/swag v0.19.15 h1:D2NRCBzS9/pEY3gP9Nl8aDqGUcPFrwG2p+CNFrLyrCM=
++github.com/go-openapi/swag v0.19.15/go.mod h1:QYRuS/SOXUCsnplDa677K7+DxSOj6IPNl/eQntq43wQ=
++github.com/go-playground/assert/v2 v2.2.0 h1:JvknZsQTYeFEAhQwI4qEt9cyV5ONwRHC+lYKSsYSR8s=
++github.com/go-playground/assert/v2 v2.2.0/go.mod h1:VDjEfimB/XKnb+ZQfWdccd7VUvScMdVu0Titje2rxJ4=
++github.com/go-playground/locales v0.14.1 h1:EWaQ/wswjilfKLTECiXz7Rh+3BjFhfDFKv/oXslEjJA=
++github.com/go-playground/locales v0.14.1/go.mod h1:hxrqLVvrK65+Rwrd5Fc6F2O76J/NuW9t0sjnWqG1slY=
++github.com/go-playground/universal-translator v0.18.1 h1:Bcnm0ZwsGyWbCzImXv+pAJnYK9S473LQFuzCbDbfSFY=
++github.com/go-playground/universal-translator v0.18.1/go.mod h1:xekY+UJKNuX9WP91TpwSH2VMlDf28Uj24BCp08ZFTUY=
++github.com/go-playground/validator/v10 v10.30.3 h1:4MU6YkEwx7GbcPJOZxrtbu+QfF3pJLJuaYTeAH0DYy8=
++github.com/go-playground/validator/v10 v10.30.3/go.mod h1:4Axh7oCNGcoGkqLoE4YWt6n20mcEIsPRlB7vPk3lpyc=
+ github.com/go-sql-driver/mysql v1.4.1 h1:g24URVg0OFbNUTx9qqY1IRZ9D9z3iPyi5zKhQZpNwpA=
+ github.com/go-sql-driver/mysql v1.4.1/go.mod h1:zAC/RDZ24gD3HViQzih4MyKcchzm+sOG5ZlKdlhCg5w=
+ github.com/go-stack/stack v1.8.0/go.mod h1:v0f6uXyyMGvRgIKkXu+yp6POWl0qKG85gN/melR3HDY=
++github.com/goccy/go-json v0.10.6 h1:p8HrPJzOakx/mn/bQtjgNjdTcN+/S6FcG2CTtQOrHVU=
++github.com/goccy/go-json v0.10.6/go.mod h1:oq7eo15ShAhp70Anwd5lgX2pLfOS3QCiwU/PULtXL6M=
++github.com/goccy/go-yaml v1.19.2 h1:PmFC1S6h8ljIz6gMRBopkjP1TVT7xuwrButHID66PoM=
++github.com/goccy/go-yaml v1.19.2/go.mod h1:XBurs7gK8ATbW4ZPGKgcbrY1Br56PdM69F7LkFRi1kA=
+ github.com/gogo/protobuf v1.1.1/go.mod h1:r8qH/GZQm5c6nD/R0oafs1akxWv10x8SbQlK7atdtwQ=
+ github.com/gogo/protobuf v1.2.0/go.mod h1:r8qH/GZQm5c6nD/R0oafs1akxWv10x8SbQlK7atdtwQ=
+ github.com/golang/glog v0.0.0-20160126235308-23def4e6c14b/go.mod h1:SBH7ygxi8pfUlaOkMMuAQtPIUF8ecWP5IEl/CR7VP2Q=
+ github.com/golang/mock v1.1.1/go.mod h1:oTYuIxOrZwtPieC+H1uAHpcLFnEyAGVDL/k47Jfbm0A=
+ github.com/golang/mock v1.2.0/go.mod h1:oTYuIxOrZwtPieC+H1uAHpcLFnEyAGVDL/k47Jfbm0A=
+ github.com/golang/protobuf v1.2.0/go.mod h1:6lQm79b+lXiMfvg/cZm0SGofjICqVBUtrP5yJMmIC1U=
+-github.com/golang/protobuf v1.3.1/go.mod h1:6lQm79b+lXiMfvg/cZm0SGofjICqVBUtrP5yJMmIC1U=
+ github.com/golang/snappy v0.0.0-20180518054509-2e65f85255db/go.mod h1:/XxbfmMg8lxefKM7IXC3fBNl/7bRcc72aCRzEWrmP2Q=
+ github.com/google/btree v0.0.0-20180813153112-4030bb1f1f0c/go.mod h1:lNA+9X1NB3Zf8V7Ke586lFgjr2dZNuvo3lPJSGZ5JPQ=
+ github.com/google/go-cmp v0.2.0/go.mod h1:oXzfMopK8JAjlY9xF4vHSVASa0yLyX7SntLO5aqRK0M=
++github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
++github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
++github.com/google/gofuzz v1.0.0/go.mod h1:dBl0BpW6vV/+mYPU4Po3pmUjxk6FQPldtuIdl/M65Eg=
+ github.com/google/martian v2.1.0+incompatible/go.mod h1:9I4somxYTbIHy5NJKHRl3wXiIaQGbYVAs8BPL6v8lEs=
+ github.com/google/pprof v0.0.0-20181206194817-3ea8567a2e57/go.mod h1:zfwlbNMJ+OItoe0UupaVj+oy1omPYYDuagoSzA8v9mc=
+ github.com/googleapis/gax-go/v2 v2.0.4/go.mod h1:0Wqv26UfaUD9n4G6kQubkQ+KchISgw+vpHVxEJEs9eg=
+@@ -92,61 +104,52 @@ github.com/jinzhu/inflection v0.0.0-20180308033659-04140366298a h1:eeaG9XMUvRBYX
+ github.com/jinzhu/inflection v0.0.0-20180308033659-04140366298a/go.mod h1:h+uFLlag+Qp1Va5pdKtLDYj+kHp5pxUVkryuEj+Srlc=
+ github.com/jinzhu/now v1.0.0 h1:6WV8LvwPpDhKjo5U9O6b4+xdG/jTXNPwlDme/MTo8Ns=
+ github.com/jinzhu/now v1.0.0/go.mod h1:oHTiXerJ20+SfYcrdlBO7rzZRJWGwSTQ0iUY2jI6Gfc=
+-github.com/json-iterator/go v1.1.5/go.mod h1:+SdeFBvtyEkXs7REEP0seUULqWtbJapLOCVDaaPEHmU=
+-github.com/json-iterator/go v1.1.6/go.mod h1:+SdeFBvtyEkXs7REEP0seUULqWtbJapLOCVDaaPEHmU=
++github.com/josharian/intern v1.0.0 h1:vlS4z54oSdjm0bgjRigI+G1HpF+tI+9rE5LLzOg8HmY=
++github.com/josharian/intern v1.0.0/go.mod h1:5DoeVV0s6jJacbCEi61lwdGj/aVlrQvzHFFd8Hwg//Y=
++github.com/json-iterator/go v1.1.12 h1:PV8peI4a0ysnczrg+LtxykD8LfKY9ML6u2jnxaEnrnM=
++github.com/json-iterator/go v1.1.12/go.mod h1:e30LSqwooZae/UwlEbR2852Gd8hjQvJoHmT4TnhNGBo=
+ github.com/jstemmer/go-junit-report v0.0.0-20190106144839-af01ea7f8024/go.mod h1:6v2b51hI/fHJwM22ozAgKL4VKDeJcHhJFhtBdhmNjmU=
+ github.com/julienschmidt/httprouter v1.2.0/go.mod h1:SYymIcj16QtmaHHD7aYtjjsJG7VTCxuUUipMqKk8s4w=
+ github.com/kisielk/gotool v1.0.0/go.mod h1:XhKaO+MFFWcvkIS/tQcRk01m1F5IRFswLeQ+oQHNcck=
++github.com/klauspost/cpuid/v2 v2.4.0 h1:S6Hrbc7+ywsr0r+RLapfGBHfyefhCTwEh3A0tV913Dw=
++github.com/klauspost/cpuid/v2 v2.4.0/go.mod h1:19jmZ9mjzoF//ddRSUsv0zfBTJWh3QJh9FNxZTMrGxU=
+ github.com/konsorten/go-windows-terminal-sequences v1.0.1/go.mod h1:T0+1ngSBFLxvqU3pZ+m/2kptfBszLMUkC4ZK/EgS/cQ=
+ github.com/kr/logfmt v0.0.0-20140226030751-b84e30acd515/go.mod h1:+0opPa2QZZtGFBFZlji/RkVcI2GknAs/DXo4wKdlNEc=
+-github.com/kr/pretty v0.1.0 h1:L/CwN0zerZDmRFUapSPitk6f+Q3+0za1rQkzVuMiMFI=
+ github.com/kr/pretty v0.1.0/go.mod h1:dAy3ld7l9f0ibDNOQOHHMYYIIbhfbHSm3C4ZsoJORNo=
++github.com/kr/pretty v0.3.1 h1:flRD4NNwYAUpkphVc1HcthR4KEIFJ65n8Mw5qdRn3LE=
++github.com/kr/pretty v0.3.1/go.mod h1:hoEshYVHaxMs3cyo3Yncou5ZscifuDolrwPKZanG3xk=
+ github.com/kr/pty v1.1.1/go.mod h1:pFQYn66WHrOpPYNljwOMqo10TkYh1fy3cYio2l3bCsQ=
+-github.com/kr/pty v1.1.5/go.mod h1:9r2w37qlBe7rQ6e1fg1S/9xpWHSnaqNdHD3WcMdbPDA=
+-github.com/kr/text v0.1.0 h1:45sCR5RtlFHMR4UwH9sdQ5TC8v0qDQCHnXt+kaKSTVE=
+ github.com/kr/text v0.1.0/go.mod h1:4Jbv+DJW3UT/LiOwJeYQe1efqtUx/iVham/4vfdArNI=
+-github.com/labstack/echo/v4 v4.0.0/go.mod h1:tZv7nai5buKSg5h/8E6zz4LsD/Dqh9/91Mvs7Z5Zyno=
+-github.com/labstack/echo/v4 v4.1.16 h1:8swiwjE5Jkai3RPfZoahp8kjVCRNq+y7Q0hPji2Kz0o=
+-github.com/labstack/echo/v4 v4.1.16/go.mod h1:awO+5TzAjvL8XpibdsfXxPgHr+orhtXZJZIQCVjogKI=
+-github.com/labstack/gommon v0.2.8/go.mod h1:/tj9csK2iPSBvn+3NLM9e52usepMtrd5ilFYA+wQNJ4=
+-github.com/labstack/gommon v0.3.0/go.mod h1:MULnywXg0yavhxWKc+lOruYdAhDwPK9wf0OL7NoOu+k=
+-github.com/labstack/gommon v0.3.1-0.20210908060213-57d86603b883 h1:VsSbAmJM2d4fuBb00XmcSgTjQXrhHhJQ+BiVcn+ovTA=
+-github.com/labstack/gommon v0.3.1-0.20210908060213-57d86603b883/go.mod h1:8tPUG24r1uHlDFcOdbvEckrNsFOY5PjJraZ+9L1liPU=
+-github.com/leodido/go-urn v1.1.0 h1:Sm1gr51B1kKyfD2BlRcLSiEkffoG96g6TPv6eRoEiB8=
+-github.com/leodido/go-urn v1.1.0/go.mod h1:+cyI34gQWZcE1eQU7NVgKkkzdXDQHr1dBMtdAPozLkw=
++github.com/kr/text v0.2.0 h1:5Nx0Ya0ZqY2ygV366QzturHI13Jq95ApcVaJBhpS+AY=
++github.com/kr/text v0.2.0/go.mod h1:eLer722TekiGuMkidMxC/pM04lWEeraHUUmBw8l2grE=
++github.com/leodido/go-urn v1.4.0 h1:WT9HwE9SGECu3lg4d/dIA+jxlljEa1/ffXKmRjqdmIQ=
++github.com/leodido/go-urn v1.4.0/go.mod h1:bvxc+MVxLKB4z00jd1z+Dvzr47oO32F/QSNjSBOlFxI=
+ github.com/lib/pq v1.1.0 h1:/5u4a+KGJptBRqGzPvYQL9p0d/tPR4S31+Tnzj9lEO4=
+ github.com/lib/pq v1.1.0/go.mod h1:5WUZQaWbwv1U+lTReE5YruASi9Al49XbQIvNi/34Woo=
+-github.com/mailru/easyjson v0.0.0-20180823135443-60711f1a8329/go.mod h1:C1wdFJiN94OJF2b5HbByQZoLdCWB1Yqtg26g4irojpc=
+ github.com/mailru/easyjson v0.0.0-20190614124828-94de47d64c63/go.mod h1:C1wdFJiN94OJF2b5HbByQZoLdCWB1Yqtg26g4irojpc=
+ github.com/mailru/easyjson v0.0.0-20190626092158-b2ccc519800e/go.mod h1:C1wdFJiN94OJF2b5HbByQZoLdCWB1Yqtg26g4irojpc=
+-github.com/mailru/easyjson v0.7.0/go.mod h1:KAzv3t3aY1NaHWoQz1+4F1ccyAH66Jk7yos7ldAVICs=
+-github.com/mailru/easyjson v0.7.1 h1:mdxE1MF9o53iCb2Ghj1VfWvh7ZOwHpnVG/xwXrV90U8=
+-github.com/mailru/easyjson v0.7.1/go.mod h1:KAzv3t3aY1NaHWoQz1+4F1ccyAH66Jk7yos7ldAVICs=
+-github.com/mattn/go-colorable v0.0.9/go.mod h1:9vuHe8Xs5qXnSaW/c/ABM9alt+Vo+STaOChaDxuIBZU=
+-github.com/mattn/go-colorable v0.1.0/go.mod h1:9vuHe8Xs5qXnSaW/c/ABM9alt+Vo+STaOChaDxuIBZU=
+-github.com/mattn/go-colorable v0.1.2/go.mod h1:U0ppj6V5qS13XJ6of8GYAs25YV2eR4EVcfRqFIhoBtE=
+-github.com/mattn/go-colorable v0.1.6 h1:6Su7aK7lXmJ/U79bYtBjLNaha4Fs1Rg9plHpcH+vvnE=
+-github.com/mattn/go-colorable v0.1.6/go.mod h1:u6P/XSegPjTcexA+o6vUJrdnUu04hMope9wVRipJSqc=
+-github.com/mattn/go-isatty v0.0.4/go.mod h1:M+lRXTBqGeGNdLjl/ufCoiOlB5xdOkqRJdNxMWT7Zi4=
+-github.com/mattn/go-isatty v0.0.7/go.mod h1:Iq45c/XA43vh69/j3iqttzPXn0bhXyGjM0Hdxcsrc5s=
+-github.com/mattn/go-isatty v0.0.8/go.mod h1:Iq45c/XA43vh69/j3iqttzPXn0bhXyGjM0Hdxcsrc5s=
+-github.com/mattn/go-isatty v0.0.9/go.mod h1:YNRxwqDuOph6SZLI9vUUz6OYw3QyUt7WiY2yME+cCiQ=
+-github.com/mattn/go-isatty v0.0.12/go.mod h1:cbi8OIDigv2wuxKPP5vlRcQ1OAZbq2CE4Kysco4FUpU=
+-github.com/mattn/go-isatty v0.0.14 h1:yVuAays6BHfxijgZPzw+3Zlu5yQgKGP2/hcQbHb7S9Y=
+-github.com/mattn/go-isatty v0.0.14/go.mod h1:7GGIvUiUoEMVVmxf/4nioHXj79iQHKdU27kJ6hsGG94=
++github.com/mailru/easyjson v0.7.6 h1:8yTIVnZgCoiM1TgqoeTl+LfU5Jg6/xL3QhGQnimLYnA=
++github.com/mailru/easyjson v0.7.6/go.mod h1:xzfreul335JAWq5oZzymOObrkdz5UnU4kGfJJLY9Nlc=
++github.com/mattn/go-isatty v0.0.23 h1:cYwCQTQf3HB6xUC+BtyCLZNr7IzbOmoZbmssVNzSyiQ=
++github.com/mattn/go-isatty v0.0.23/go.mod h1:nMCL3Zebbrt45jsMDgnfIwz6ydEQApk5oEI3HqDio6A=
+ github.com/mattn/go-sqlite3 v1.10.0 h1:jbhqpg7tQe4SupckyijYiy0mJJ/pRyHvXf7JdWK860o=
+ github.com/mattn/go-sqlite3 v1.10.0/go.mod h1:FPy6KqzDD04eiIsT53CuJW3U88zkxoIYsOqkbpncsNc=
+ github.com/matttproud/golang_protobuf_extensions v1.0.1/go.mod h1:D8He9yQNgCq6Z5Ld7szi9bcBfOoFv/3dc6xSMkL2PC0=
++github.com/modern-go/concurrent v0.0.0-20180228061459-e0a39a4cb421/go.mod h1:6dJC0mAP4ikYIbvyc7fijjWJddQyLn8Ig3JB5CqoB9Q=
++github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd h1:TRLaZ9cD/w8PVh93nsPXa1VrQ6jlwL5oN8l14QlcNfg=
+ github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd/go.mod h1:6dJC0mAP4ikYIbvyc7fijjWJddQyLn8Ig3JB5CqoB9Q=
+-github.com/modern-go/reflect2 v1.0.1/go.mod h1:bx2lNnkwVCuqBIxFjflWJWanXIb3RllmbCylyMrvgv0=
++github.com/modern-go/reflect2 v1.0.2 h1:xBagoLtFs94CBntxluKeaWgTMpvLxC4ur3nMaC9Gz0M=
++github.com/modern-go/reflect2 v1.0.2/go.mod h1:yWuevngMOJpCy52FWWMvUC8ws7m/LJsjYzDa0/r8luk=
+ github.com/mwitkow/go-conntrack v0.0.0-20161129095857-cc309e4a2223/go.mod h1:qRWi+5nqEBWmkhHvq77mSJWrCKwh8bxhgT7d/eI7P4U=
++github.com/niemeyer/pretty v0.0.0-20200227124842-a10e7caefd8e/go.mod h1:zD1mROLANZcx1PVRCS0qkT7pwLkGfwJo4zjcN/Tysno=
+ github.com/onsi/ginkgo v1.6.0/go.mod h1:lLunBs/Ym6LB5Z9jYTR76FiuTmxDTDusOGeTQH+WWjE=
+ github.com/onsi/ginkgo v1.7.0/go.mod h1:lLunBs/Ym6LB5Z9jYTR76FiuTmxDTDusOGeTQH+WWjE=
+ github.com/onsi/gomega v1.4.3/go.mod h1:ex+gbHU/CVuBBDIJjb2X0qEXbFg53c61hWP/1CpauHY=
+ github.com/openzipkin/zipkin-go v0.1.6/go.mod h1:QgAqvLzwWbR/WpD4A3cGpPtJrZXNIiJc5AZX7/PBEpw=
++github.com/pelletier/go-toml/v2 v2.4.3 h1:GTRvJQutkOSftxIFD5xw9aepkYNuPWmVJpffdDPYVpY=
++github.com/pelletier/go-toml/v2 v2.4.3/go.mod h1:2gIqNv+qfxSVS7cM2xJQKtLSTLUE9V8t9Stt+h56mCY=
+ github.com/pierrec/lz4 v2.0.5+incompatible/go.mod h1:pdkljMzZIN41W+lC3N2tnIh5sFi+IEE17M5jbnwPHcY=
+ github.com/pkg/errors v0.8.0/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
+-github.com/pkg/errors v0.8.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
+ github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
+ github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
+ github.com/prometheus/client_golang v0.9.1/go.mod h1:7SWBe2y4D6OKWSNQJUaRYU/AaXPKyh/dDVn+NZz0KFw=
+@@ -156,79 +159,78 @@ github.com/prometheus/client_model v0.0.0-20190115171406-56726106282f/go.mod h1:
+ github.com/prometheus/common v0.2.0/go.mod h1:TNfzLD0ON7rHzMJeJkieUDPYmFC7Snx/y86RQel1bk4=
+ github.com/prometheus/procfs v0.0.0-20181005140218-185b4288413d/go.mod h1:c3At6R/oaqEKCNdg8wHV1ftS6bRYblBhIjjI8uT2IGk=
+ github.com/prometheus/procfs v0.0.0-20190117184657-bf6a532e95b1/go.mod h1:c3At6R/oaqEKCNdg8wHV1ftS6bRYblBhIjjI8uT2IGk=
++github.com/quic-go/go-ossfuzz-seeds v0.1.0 h1:APacT+iIaNF6fd8AGEiN3bT/Jtkd2jz4v4TzM7MFjy0=
++github.com/quic-go/go-ossfuzz-seeds v0.1.0/go.mod h1:3IOHRbJIc+L6YKMwfDtJAM9Vj9k0YY4muhuyUYk5tbk=
++github.com/quic-go/qpack v0.6.0 h1:g7W+BMYynC1LbYLSqRt8PBg5Tgwxn214ZZR34VIOjz8=
++github.com/quic-go/qpack v0.6.0/go.mod h1:lUpLKChi8njB4ty2bFLX2x4gzDqXwUpaO1DP9qMDZII=
++github.com/quic-go/quic-go v0.60.0 h1:xcQioE8OM66UQLeUMHltK1CCcOu3JbVB4JAQdDQSB+0=
++github.com/quic-go/quic-go v0.60.0/go.mod h1:wpKpjmPpftl30sL6pFh7REVpjbcCVy4zt2vDyK1TuJk=
+ github.com/rainycape/unidecode v0.0.0-20150907023854-cb7f23ec59be h1:ta7tUOvsPHVHGom5hKW5VXNc2xZIkfCKP8iaqOyYtUQ=
+ github.com/rainycape/unidecode v0.0.0-20150907023854-cb7f23ec59be/go.mod h1:MIDFMn7db1kT65GmV94GzpX9Qdi7N/pQlwb+AN8wh+Q=
+ github.com/rcrowley/go-metrics v0.0.0-20181016184325-3113b8401b8a/go.mod h1:bCqnVzQkZxMG4s8nGwiZ5l3QUCyqpo9Y+/ZMZ9VjZe4=
+-github.com/russross/blackfriday/v2 v2.0.1/go.mod h1:+Rmxgy9KzJVeS9/2gXHxylqXiyQDYRxCVz55jmeOWTM=
+-github.com/satori/go.uuid v1.2.0/go.mod h1:dA0hQrYB0VpLJoorglMZABFdXlWrHn1NEOzdhQKdks0=
+-github.com/shurcooL/sanitized_anchor_name v1.0.0/go.mod h1:1NzhyTcUVG4SuEtjjoZeVRXNmyL/1OwPU0+IJeTBvfc=
++github.com/rogpeppe/go-internal v1.10.0 h1:TMyTOH3F/DB16zRVcYyreMH6GnZZrwQVAoYjRBZyWFQ=
++github.com/rogpeppe/go-internal v1.10.0/go.mod h1:UQnix2H7Ngw/k4C5ijL5+65zddjncjaFoBhdsK/akog=
+ github.com/sirupsen/logrus v1.2.0/go.mod h1:LxeOpSwHxABJmUn/MG1IvRgCAasNZTLOkJPxbbu5VWo=
+ github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
+ github.com/stretchr/objx v0.1.1/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
+-github.com/stretchr/objx v0.2.0/go.mod h1:qt09Ya8vawLte6SNmTgCsAVtYtaKzEcn8ATUoHMkEqE=
++github.com/stretchr/objx v0.4.0/go.mod h1:YvHI0jy2hoMjB+UWwv71VJQ9isScKT/TqJzVSSt89Yw=
++github.com/stretchr/objx v0.5.0/go.mod h1:Yh+to48EsGEfYuaHDzXPcE3xhTkx73EhmCGUpEOglKo=
++github.com/stretchr/objx v0.5.2/go.mod h1:FRsXN1f5AsAjCGJKqEizvkpNtU+EGNCLh3NxZ/8L+MA=
+ github.com/stretchr/testify v1.2.2/go.mod h1:a8OnRcib4nhh0OaRAV+Yts87kKdq0PP7pXfy6kDkUVs=
+ github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UVUgZn+9EI=
+-github.com/stretchr/testify v1.4.0 h1:2E4SXV/wtOkTonXsotYi4li6zVWxYlZuYNCXe9XRJyk=
+-github.com/stretchr/testify v1.4.0/go.mod h1:j7eGeouHqKxXV5pUuKE4zz7dFj8WfuZ+81PSLYec5m4=
+-github.com/swaggo/echo-swagger v1.0.0 h1:ppQFt6Am3/MHIUmTpZOwi4gggMZ/W9zmKP4Z9ahTe5c=
+-github.com/swaggo/echo-swagger v1.0.0/go.mod h1:Vnz3c2TGeFpoZPSV3CkWCrvyfU0016Gq/S0j4JspQnM=
+-github.com/swaggo/files v0.0.0-20190704085106-630677cd5c14 h1:PyYN9JH5jY9j6av01SpfRMb+1DWg/i3MbGOKPxJ2wjM=
+-github.com/swaggo/files v0.0.0-20190704085106-630677cd5c14/go.mod h1:gxQT6pBGRuIGunNf/+tSOB5OHvguWi8Tbt82WOkf35E=
+-github.com/swaggo/gin-swagger v1.2.0 h1:YskZXEiv51fjOMTsXrOetAjrMDfFaXD79PEoQBOe2W0=
+-github.com/swaggo/gin-swagger v1.2.0/go.mod h1:qlH2+W7zXGZkczuL+r2nEBR2JTT+/lX05Nn6vPhc7OI=
+-github.com/swaggo/swag v1.5.1/go.mod h1:1Bl9F/ZBpVWh22nY0zmYyASPO1lI/zIwRDrpZU+tv8Y=
+-github.com/swaggo/swag v1.6.3/go.mod h1:wcc83tB4Mb2aNiL/HP4MFeQdpHUrca+Rp/DRNgWAUio=
+-github.com/swaggo/swag v1.6.5 h1:2C+t+xyK6p1sujqncYO/VnMvPZcBJjNdKKyxbOdAW8o=
+-github.com/swaggo/swag v1.6.5/go.mod h1:Y7ZLSS0d0DdxhWGVhQdu+Bu1QhaF5k0RD7FKdiAykeY=
+-github.com/ugorji/go v1.1.4/go.mod h1:uQMGLiO92mf5W77hV/PUCpI3pbzQx3CRekS0kk+RGrc=
+-github.com/ugorji/go v1.1.5-pre/go.mod h1:FwP/aQVg39TXzItUBMwnWp9T9gPQnXw4Poh4/oBQZ/0=
+-github.com/ugorji/go/codec v0.0.0-20181022190402-e5e69e061d4f/go.mod h1:VFNgLljTbGfSG7qAOspJ7OScBnGdDN/yBr0sguwnwf0=
+-github.com/ugorji/go/codec v1.1.5-pre/go.mod h1:tULtS6Gy1AE1yCENaw4Vb//HLH5njI2tfCQDUqRd8fI=
+-github.com/urfave/cli v1.20.0/go.mod h1:70zkFmudgCuE/ngEzBv17Jvp/497gISqfk5gWijbERA=
+-github.com/urfave/cli v1.22.2/go.mod h1:Gos4lmkARVdJ6EkW0WaNv/tZAAMe9V7XWyB60NtXRu0=
+-github.com/valyala/bytebufferpool v1.0.0 h1:GqA5TC/0021Y/b9FG4Oi9Mr3q7XYx6KllzawFIhcdPw=
+-github.com/valyala/bytebufferpool v1.0.0/go.mod h1:6bBcMArwyJ5K/AmCkWv1jt77kVWyCJ6HpOuEn7z0Csc=
+-github.com/valyala/fasttemplate v0.0.0-20170224212429-dcecefd839c4/go.mod h1:50wTf68f99/Zt14pr046Tgt3Lp2vLyFZKzbFXTOabXw=
+-github.com/valyala/fasttemplate v1.0.1/go.mod h1:UQGH1tvbgY+Nz5t2n7tXsz52dQxojPUpymEIMZ47gx8=
+-github.com/valyala/fasttemplate v1.1.0 h1:RZqt0yGBsps8NGvLSGW804QQqCUYYLsaOjTVHy1Ocw4=
+-github.com/valyala/fasttemplate v1.1.0/go.mod h1:UQGH1tvbgY+Nz5t2n7tXsz52dQxojPUpymEIMZ47gx8=
+-github.com/yuin/goldmark v1.1.27/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9decYSb74=
++github.com/stretchr/testify v1.6.1/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
++github.com/stretchr/testify v1.7.1/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
++github.com/stretchr/testify v1.8.0/go.mod h1:yNjHg4UonilssWZ8iaSj1OCr/vHnekPRkoO+kdMU+MU=
++github.com/stretchr/testify v1.8.4/go.mod h1:sz/lmYIOXD/1dqDmKjjqLyZ2RngseejIcXlSw2iwfAo=
++github.com/stretchr/testify v1.10.0/go.mod h1:r2ic/lqez/lEtzL7wO/rwa5dbSLXVDPFyf8C91i36aY=
++github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu7U=
++github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
++github.com/swaggo/files v1.0.1 h1:J1bVJ4XHZNq0I46UU90611i9/YzdrF7x92oX1ig5IdE=
++github.com/swaggo/files v1.0.1/go.mod h1:0qXmMNH6sXNf+73t65aKeB+ApmgxdnkQzVTAj2uaMUg=
++github.com/swaggo/gin-swagger v1.6.1 h1:Ri06G4gc9N4t4k8hekMigJ9zKTFSlqj/9paAQCQs7cY=
++github.com/swaggo/gin-swagger v1.6.1/go.mod h1:LQ+hJStHakCWRiK/YNYtJOu4mR2FP+pxLnILT/qNiTw=
++github.com/swaggo/swag v1.8.12 h1:pctzkNPu0AlQP2royqX3apjKCQonAnf7KGoxeO4y64w=
++github.com/swaggo/swag v1.8.12/go.mod h1:lNfm6Gg+oAq3zRJQNEMBE66LIJKM44mxFqhEEgy2its=
++github.com/twitchyliquid64/golang-asm v0.15.1 h1:SU5vSMR7hnwNxj24w34ZyCi/FmDZTkS4MhqMhdFk5YI=
++github.com/twitchyliquid64/golang-asm v0.15.1/go.mod h1:a1lVb/DtPvCB8fslRZhAngC2+aY1QWCk3Cedj/Gdt08=
++github.com/ugorji/go/codec v1.3.1 h1:waO7eEiFDwidsBN6agj1vJQ4AG7lh2yqXyOXqhgQuyY=
++github.com/ugorji/go/codec v1.3.1/go.mod h1:pRBVtBSKl77K30Bv8R2P+cLSGaTtex6fsA2Wjqmfxj4=
++github.com/yuin/goldmark v1.4.13/go.mod h1:6yULJ656Px+3vBD8DxQVa3kxgyrAnzto9xy5taEt/CY=
++go.mongodb.org/mongo-driver/v2 v2.8.0 h1:CxWDGQYY8QQwNjAl/aq2sfWakdnWZynnqJ9F4DhHbP8=
++go.mongodb.org/mongo-driver/v2 v2.8.0/go.mod h1:yOI9kBsufol30iFsl1slpdq1I0eHPzybRWdyYUs8K/0=
+ go.opencensus.io v0.20.1/go.mod h1:6WKK9ahsWS3RSO+PY9ZHZUfv2irvY6gN279GOPZjmmk=
++go.uber.org/mock v0.6.0 h1:hyF9dfmbgIX5EfOdasqLsWD6xqpNZlXblLB/Dbnwv3Y=
++go.uber.org/mock v0.6.0/go.mod h1:KiVJ4BqZJaMj4svdfmHM0AUx4NJYO8ZNpPnZn1Z+BBU=
++golang.org/x/arch v0.29.0 h1:8sSET5wB0+exBm0FGmOtdHMqjlRdV2DRD3/IV6OZgho=
++golang.org/x/arch v0.29.0/go.mod h1:0X+GdSIP+kL5wPmpK7sdkEVTt2XoYP0cSjQSbZBwOi8=
+ golang.org/x/crypto v0.0.0-20180904163835-0709b304e793/go.mod h1:6SG95UA2DQfeDnfUPMdvaQW0Q7yPrPDi9nlGo2tz2b4=
+-golang.org/x/crypto v0.0.0-20190130090550-b01c7a725664/go.mod h1:6SG95UA2DQfeDnfUPMdvaQW0Q7yPrPDi9nlGo2tz2b4=
+ golang.org/x/crypto v0.0.0-20190308221718-c2843e01d9a2/go.mod h1:djNgcEr1/C05ACkg1iLfiJU5Ep61QUkGW8qpdssI0+w=
+ golang.org/x/crypto v0.0.0-20190325154230-a5d413f7728c/go.mod h1:djNgcEr1/C05ACkg1iLfiJU5Ep61QUkGW8qpdssI0+w=
+-golang.org/x/crypto v0.0.0-20190611184440-5c40567a22f8/go.mod h1:yigFU9vqHzYiE8UmvKecakEJjdnWj3jj499lnFckfCI=
+-golang.org/x/crypto v0.0.0-20191011191535-87dc89f01550/go.mod h1:yigFU9vqHzYiE8UmvKecakEJjdnWj3jj499lnFckfCI=
+-golang.org/x/crypto v0.0.0-20200221231518-2aa609cf4a9d/go.mod h1:LzIPMQfyMNhhGPhUkYOs5KpL4U8rLKemX1yGLhDgUto=
+-golang.org/x/crypto v0.0.0-20200429183012-4b2356b1ed79 h1:IaQbIIB2X/Mp/DKctl6ROxz1KyMlKp4uyvL6+kQ7C88=
+-golang.org/x/crypto v0.0.0-20200429183012-4b2356b1ed79/go.mod h1:LzIPMQfyMNhhGPhUkYOs5KpL4U8rLKemX1yGLhDgUto=
++golang.org/x/crypto v0.0.0-20210921155107-089bfa567519/go.mod h1:GvvjBRRGRdwPK5ydBHafDWAxML/pGHZbMvKqRZ5+Abc=
++golang.org/x/crypto v0.55.0 h1:+KWHjbgOaAQ66dh/YlkZKHlz9ZUlq61AFirAR9ntP8M=
++golang.org/x/crypto v0.55.0/go.mod h1:uq0V9dE/fzQuJtbnL+2EhWOE63vo164FY8xqEnV9xis=
+ golang.org/x/exp v0.0.0-20190121172915-509febef88a4/go.mod h1:CJ0aWSM057203Lf6IL+f9T1iT9GByDxfZKAQTCR3kQA=
+ golang.org/x/lint v0.0.0-20181026193005-c67002cb31c3/go.mod h1:UVdnD1Gm6xHRNCYTkRU2/jEulfH38KcIWyp/GAMgvoE=
+ golang.org/x/lint v0.0.0-20190227174305-5b3e6a55c961/go.mod h1:wehouNa3lNwaWXcvxsM5YxQ5yQlVC4a0KAMCusXpPoU=
+ golang.org/x/lint v0.0.0-20190301231843-5614ed5bae6f/go.mod h1:UVdnD1Gm6xHRNCYTkRU2/jEulfH38KcIWyp/GAMgvoE=
+-golang.org/x/mod v0.2.0 h1:KU7oHjnv3XNWfa5COkzUifxZmxp1TyI7ImMXqFxLwvQ=
+-golang.org/x/mod v0.2.0/go.mod h1:s0Qsj1ACt9ePp/hMypM3fl4fZqREWJwdYDEqhRiZZUA=
++golang.org/x/mod v0.6.0-dev.0.20220419223038-86c51ed26bb4/go.mod h1:jJ57K6gSWd91VN4djpZkiMVwK6gcyfeH4XE8wZrZaV4=
++golang.org/x/mod v0.38.0 h1:MECBjubtXD7yj4HrhIUcywNaGeNVUdfVnxmPajOk4yk=
++golang.org/x/mod v0.38.0/go.mod h1:V6Xz0pq8TQ3dGqVQ1FVHuelZpAL0uNhSkk9ogYP3c40=
+ golang.org/x/net v0.0.0-20180724234803-3673e40ba225/go.mod h1:mL1N/T3taQHkDXs73rZJwtUhF3w3ftmwwsq0BUmARs4=
+ golang.org/x/net v0.0.0-20180826012351-8a410e7b638d/go.mod h1:mL1N/T3taQHkDXs73rZJwtUhF3w3ftmwwsq0BUmARs4=
+ golang.org/x/net v0.0.0-20180906233101-161cd47e91fd/go.mod h1:mL1N/T3taQHkDXs73rZJwtUhF3w3ftmwwsq0BUmARs4=
+-golang.org/x/net v0.0.0-20181005035420-146acd28ed58/go.mod h1:mL1N/T3taQHkDXs73rZJwtUhF3w3ftmwwsq0BUmARs4=
+ golang.org/x/net v0.0.0-20181114220301-adae6a3d119a/go.mod h1:mL1N/T3taQHkDXs73rZJwtUhF3w3ftmwwsq0BUmARs4=
+-golang.org/x/net v0.0.0-20181220203305-927f97764cc3/go.mod h1:mL1N/T3taQHkDXs73rZJwtUhF3w3ftmwwsq0BUmARs4=
+ golang.org/x/net v0.0.0-20190108225652-1e06a53dbb7e/go.mod h1:mL1N/T3taQHkDXs73rZJwtUhF3w3ftmwwsq0BUmARs4=
+ golang.org/x/net v0.0.0-20190125091013-d26f9f9a57f3/go.mod h1:mL1N/T3taQHkDXs73rZJwtUhF3w3ftmwwsq0BUmARs4=
+ golang.org/x/net v0.0.0-20190213061140-3a22650c66bd/go.mod h1:mL1N/T3taQHkDXs73rZJwtUhF3w3ftmwwsq0BUmARs4=
+ golang.org/x/net v0.0.0-20190311183353-d8887717615a/go.mod h1:t9HGtf8HONx5eT2rtn7q6eTqICYqUVnKs3thJo3Qplg=
+-golang.org/x/net v0.0.0-20190404232315-eb5bcb51f2a3/go.mod h1:t9HGtf8HONx5eT2rtn7q6eTqICYqUVnKs3thJo3Qplg=
+-golang.org/x/net v0.0.0-20190503192946-f4e77d36d62c/go.mod h1:t9HGtf8HONx5eT2rtn7q6eTqICYqUVnKs3thJo3Qplg=
+-golang.org/x/net v0.0.0-20190611141213-3f473d35a33a/go.mod h1:z5CRVTTTmAJ677TzLLGU+0bjPO0LkuOLi4/5GtJWs/s=
+-golang.org/x/net v0.0.0-20190613194153-d28f0bde5980/go.mod h1:z5CRVTTTmAJ677TzLLGU+0bjPO0LkuOLi4/5GtJWs/s=
+ golang.org/x/net v0.0.0-20190620200207-3b0461eec859/go.mod h1:z5CRVTTTmAJ677TzLLGU+0bjPO0LkuOLi4/5GtJWs/s=
+-golang.org/x/net v0.0.0-20190827160401-ba9fcec4b297/go.mod h1:z5CRVTTTmAJ677TzLLGU+0bjPO0LkuOLi4/5GtJWs/s=
+-golang.org/x/net v0.0.0-20191204025024-5ee1b9f4859a/go.mod h1:z5CRVTTTmAJ677TzLLGU+0bjPO0LkuOLi4/5GtJWs/s=
+-golang.org/x/net v0.0.0-20200226121028-0de0cce0169b/go.mod h1:z5CRVTTTmAJ677TzLLGU+0bjPO0LkuOLi4/5GtJWs/s=
+-golang.org/x/net v0.0.0-20200501053045-e0ff5e5a1de5 h1:WQ8q63x+f/zpC8Ac1s9wLElVoHhm32p6tudrU72n1QA=
+-golang.org/x/net v0.0.0-20200501053045-e0ff5e5a1de5/go.mod h1:qpuaurCH72eLCgpAm/N6yyVIVM9cpaDIP3A8BGJEC5A=
++golang.org/x/net v0.0.0-20210226172049-e18ecbb05110/go.mod h1:m0MpNAwzfU5UDzcl9v0D8zg8gWTRqZa9RBIspLL5mdg=
++golang.org/x/net v0.0.0-20210421230115-4e50805a0758/go.mod h1:72T/g9IO56b78aLF+1Kcs5dz7/ng1VjMUvfKvpfy+jM=
++golang.org/x/net v0.0.0-20220722155237-a158d28d115b/go.mod h1:XRhObCWvk6IyKnWLug+ECip1KBveYUHfp+8e9klMJ9c=
++golang.org/x/net v0.7.0/go.mod h1:2Tu9+aMcznHK/AK1HMvgo6xiTLG5rD5rZLDS+rp2Bjs=
++golang.org/x/net v0.57.0 h1:K5+3DljvIuDG9/Jv9rvyMywYNFCQ9RSUY6OOTTkT+tE=
++golang.org/x/net v0.57.0/go.mod h1:KpXc8iv+r3XplLAG/f7Jsf9RPszJzdR0f58q9vGOuEU=
+ golang.org/x/oauth2 v0.0.0-20180821212333-d2e6202438be/go.mod h1:N/0e6XlmueqKjAGxoOufVs8QHGRruUQn6yWY3a++T0U=
+ golang.org/x/oauth2 v0.0.0-20190226205417-e64efc72b421/go.mod h1:gOpvHmFTYa4IltrdGE7lF6nIHvwfUNPOp7c8zoXwtLw=
+ golang.org/x/sync v0.0.0-20180314180146-1d60e4601c6f/go.mod h1:RxMgew5VJxzue5/jJTE5uejpjVlOe/izrB70Jof72aM=
+@@ -236,46 +238,45 @@ golang.org/x/sync v0.0.0-20181108010431-42b317875d0f/go.mod h1:RxMgew5VJxzue5/jJ
+ golang.org/x/sync v0.0.0-20181221193216-37e7f081c4d4/go.mod h1:RxMgew5VJxzue5/jJTE5uejpjVlOe/izrB70Jof72aM=
+ golang.org/x/sync v0.0.0-20190227155943-e225da77a7e6/go.mod h1:RxMgew5VJxzue5/jJTE5uejpjVlOe/izrB70Jof72aM=
+ golang.org/x/sync v0.0.0-20190423024810-112230192c58/go.mod h1:RxMgew5VJxzue5/jJTE5uejpjVlOe/izrB70Jof72aM=
+-golang.org/x/sync v0.0.0-20190911185100-cd5d95a43a6e/go.mod h1:RxMgew5VJxzue5/jJTE5uejpjVlOe/izrB70Jof72aM=
++golang.org/x/sync v0.0.0-20220722155255-886fb9371eb4/go.mod h1:RxMgew5VJxzue5/jJTE5uejpjVlOe/izrB70Jof72aM=
++golang.org/x/sync v0.22.0 h1:SZjpbeLmrCk4xhRSZFNZW5gFUeCeFgjekvI/+gfScek=
++golang.org/x/sync v0.22.0/go.mod h1:9xrNwdLfx4jkKbNva9FpL6vEN7evnE43NNNJQ2LF3+0=
+ golang.org/x/sys v0.0.0-20180830151530-49385e6e1522/go.mod h1:STP8DvDyc/dI5b8T5hshtkjS+E42TnysNCUPdjciGhY=
+ golang.org/x/sys v0.0.0-20180905080454-ebe1bf3edb33/go.mod h1:STP8DvDyc/dI5b8T5hshtkjS+E42TnysNCUPdjciGhY=
+ golang.org/x/sys v0.0.0-20180909124046-d0be0721c37e/go.mod h1:STP8DvDyc/dI5b8T5hshtkjS+E42TnysNCUPdjciGhY=
+ golang.org/x/sys v0.0.0-20181116152217-5ac8a444bdc5/go.mod h1:STP8DvDyc/dI5b8T5hshtkjS+E42TnysNCUPdjciGhY=
+ golang.org/x/sys v0.0.0-20181122145206-62eef0e2fa9b/go.mod h1:STP8DvDyc/dI5b8T5hshtkjS+E42TnysNCUPdjciGhY=
+-golang.org/x/sys v0.0.0-20181228144115-9a3f9b0469bb/go.mod h1:STP8DvDyc/dI5b8T5hshtkjS+E42TnysNCUPdjciGhY=
+-golang.org/x/sys v0.0.0-20190129075346-302c3dd5f1cc/go.mod h1:STP8DvDyc/dI5b8T5hshtkjS+E42TnysNCUPdjciGhY=
+ golang.org/x/sys v0.0.0-20190215142949-d0b11bdaac8a/go.mod h1:STP8DvDyc/dI5b8T5hshtkjS+E42TnysNCUPdjciGhY=
+-golang.org/x/sys v0.0.0-20190222072716-a9d3bda3a223/go.mod h1:STP8DvDyc/dI5b8T5hshtkjS+E42TnysNCUPdjciGhY=
+-golang.org/x/sys v0.0.0-20190412213103-97732733099d/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+-golang.org/x/sys v0.0.0-20190610200419-93c9922d18ae/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+-golang.org/x/sys v0.0.0-20190616124812-15dcb6c0061f/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+-golang.org/x/sys v0.0.0-20190813064441-fde4db37ae7a/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+-golang.org/x/sys v0.0.0-20200116001909-b77594299b42/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+-golang.org/x/sys v0.0.0-20200223170610-d5e6a3e2c0ae/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+-golang.org/x/sys v0.0.0-20200323222414-85ca7c5b95cd/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+-golang.org/x/sys v0.0.0-20210630005230-0f9fa26af87c h1:F1jZWGFhYfh0Ci55sIpILtKKK8p3i2/krTr0H1rg74I=
+-golang.org/x/sys v0.0.0-20210630005230-0f9fa26af87c/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
++golang.org/x/sys v0.0.0-20201119102817-f84b799fce68/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
++golang.org/x/sys v0.0.0-20210420072515-93ed5bcd2bfe/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
++golang.org/x/sys v0.0.0-20210615035016-665e8c7367d1/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
++golang.org/x/sys v0.0.0-20220520151302-bc2c85ada10a/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
++golang.org/x/sys v0.0.0-20220722155257-8c9f86f7a55f/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
++golang.org/x/sys v0.5.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
++golang.org/x/sys v0.47.0 h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=
++golang.org/x/sys v0.47.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=
++golang.org/x/term v0.0.0-20201126162022-7de9c90e9dd1/go.mod h1:bj7SfCRtBDWHUb9snDiAeCFNEtKQo2Wmx5Cou7ajbmo=
++golang.org/x/term v0.0.0-20210927222741-03fcf44c2211/go.mod h1:jbD1KX2456YbFQfuXm/mYQcufACuNUgVhRMnK/tPxf8=
++golang.org/x/term v0.5.0/go.mod h1:jMB1sMXY+tzblOD4FWmEbocvup2/aLOaQEp7JmGp78k=
+ golang.org/x/text v0.3.0/go.mod h1:NqM8EUOU14njkJ3fqMW+pc6Ldnwhi/IjpwHt7yyuwOQ=
+ golang.org/x/text v0.3.1-0.20180807135948-17ff2d5776d2/go.mod h1:NqM8EUOU14njkJ3fqMW+pc6Ldnwhi/IjpwHt7yyuwOQ=
+-golang.org/x/text v0.3.2 h1:tW2bmiBqwgJj/UpqtC8EpXEZVYOwU0yG4iWbprSVAcs=
+-golang.org/x/text v0.3.2/go.mod h1:bEr9sfX3Q8Zfm5fL9x+3itogRgK3+ptLWKqgva+5dAk=
++golang.org/x/text v0.3.3/go.mod h1:5Zoc/QRtKVWzQhOtBMvqHzDpF6irO9z98xDceosuGiQ=
++golang.org/x/text v0.3.6/go.mod h1:5Zoc/QRtKVWzQhOtBMvqHzDpF6irO9z98xDceosuGiQ=
++golang.org/x/text v0.3.7/go.mod h1:u+2+/6zg+i71rQMx5EYifcz6MCKuco9NR6JIITiCfzQ=
++golang.org/x/text v0.7.0/go.mod h1:mrYo+phRRbMaCq/xk9113O4dZlRixOauAjOtrjsXDZ8=
++golang.org/x/text v0.41.0 h1:vz/seA0lnX87Othu2f/0L24RcgrXD9/YFTSuGjj3rH8=
++golang.org/x/text v0.41.0/go.mod h1:jvf1O8ajNzZqhSrQBPbutR/EB83Cc0CFrezNQIwbb5M=
+ golang.org/x/time v0.0.0-20181108054448-85acf8d2951c/go.mod h1:tRJNPiyCQ0inRvYxbN9jk5I+vvW/OXSQhTDSoE431IQ=
+ golang.org/x/tools v0.0.0-20180828015842-6cd1fcedba52/go.mod h1:n7NCudcB/nEzxVGmLbDWY5pfWTLqBcC2KZ6jyYvM4mQ=
+ golang.org/x/tools v0.0.0-20180917221912-90fa682c2a6e/go.mod h1:n7NCudcB/nEzxVGmLbDWY5pfWTLqBcC2KZ6jyYvM4mQ=
+ golang.org/x/tools v0.0.0-20190114222345-bf090417da8b/go.mod h1:n7NCudcB/nEzxVGmLbDWY5pfWTLqBcC2KZ6jyYvM4mQ=
+ golang.org/x/tools v0.0.0-20190226205152-f727befe758c/go.mod h1:9Yl7xja0Znq3iFh3HoIrodX9oNMXvdceNzlUR8zjMvY=
+ golang.org/x/tools v0.0.0-20190312170243-e65039ee4138/go.mod h1:LCzVGOaR6xXOjkQ3onu1FJEFr0SW1gC7cKk1uF8kGRs=
+-golang.org/x/tools v0.0.0-20190606050223-4d9ae51c2468/go.mod h1:/rFqwRUd4F7ZHNgwSSTFct+R/Kf4OFW1sUzUTQQTgfc=
+-golang.org/x/tools v0.0.0-20190611222205-d73e1c7e250b/go.mod h1:/rFqwRUd4F7ZHNgwSSTFct+R/Kf4OFW1sUzUTQQTgfc=
+-golang.org/x/tools v0.0.0-20190614205625-5aca471b1d59/go.mod h1:/rFqwRUd4F7ZHNgwSSTFct+R/Kf4OFW1sUzUTQQTgfc=
+ golang.org/x/tools v0.0.0-20191119224855-298f0cb1881e/go.mod h1:b+2E5dAYhXwXZwtnZ6UAqBI28+e2cm9otk0dWdXHAEo=
+-golang.org/x/tools v0.0.0-20191205060818-73c7173a9f7d/go.mod h1:b+2E5dAYhXwXZwtnZ6UAqBI28+e2cm9otk0dWdXHAEo=
+-golang.org/x/tools v0.0.0-20200502202811-ed308ab3e770 h1:M9Fif0OxNji8w+HvmhVQ8KJtiZOsjU9RgslJGhn95XE=
+-golang.org/x/tools v0.0.0-20200502202811-ed308ab3e770/go.mod h1:EkVYQZoAsY45+roYkvgYkIh4xh/qjgUK9TdY2XT94GE=
++golang.org/x/tools v0.1.12/go.mod h1:hNGJHUnrk76NpqgfD5Aqm5Crs+Hm0VOH/i9J2+nxYbc=
++golang.org/x/tools v0.48.0 h1:3+hClM1aLL5mjMKm5ovokw9epgRXPuu2tILgismM6RE=
++golang.org/x/tools v0.48.0/go.mod h1:08xX0orndb/F7jJxGDicx061tyd5pcMto75YMAXr6lk=
+ golang.org/x/xerrors v0.0.0-20190717185122-a985d3407aa7/go.mod h1:I/5z698sn9Ka8TeJc9MKroUUfqBBauWjQqLJ2OPfmY0=
+-golang.org/x/xerrors v0.0.0-20191011141410-1b5146add898/go.mod h1:I/5z698sn9Ka8TeJc9MKroUUfqBBauWjQqLJ2OPfmY0=
+-golang.org/x/xerrors v0.0.0-20191204190536-9bdfabe68543 h1:E7g+9GITq07hpfrRu66IVDexMakfv52eLZ2CXBWiKr4=
+-golang.org/x/xerrors v0.0.0-20191204190536-9bdfabe68543/go.mod h1:I/5z698sn9Ka8TeJc9MKroUUfqBBauWjQqLJ2OPfmY0=
+ google.golang.org/api v0.3.1/go.mod h1:6wY9I6uQWHQ8EM57III9mq/AjF+i8G65rmVagqKMtkk=
+ google.golang.org/appengine v1.1.0/go.mod h1:EbEs0AVv82hx2wNQdGPgUI5lhzA/G0D9YwlJXL52JkM=
+ google.golang.org/appengine v1.4.0 h1:/wp5JvzpHIxhs/dumFmF7BXTf3Z+dd4uXta4kVyO508=
+@@ -285,23 +286,28 @@ google.golang.org/genproto v0.0.0-20190307195333-5fe7a883aa19/go.mod h1:VzzqZJRn
+ google.golang.org/genproto v0.0.0-20190404172233-64821d5d2107/go.mod h1:VzzqZJRnGkLBvHegQrXjBqPurQTc5/KpmUdxsrq26oE=
+ google.golang.org/grpc v1.17.0/go.mod h1:6QZJwpn2B+Zp71q/5VxRsJ6NXXVCE5NRUHRo+f3cWCs=
+ google.golang.org/grpc v1.19.0/go.mod h1:mqu4LbDTu4XGKhr4mRzUsmM4RtVoemTSY81AxZiDr8c=
++google.golang.org/protobuf v1.36.11 h1:fV6ZwhNocDyBLK0dj+fg8ektcVegBBuEolpbTQyBNVE=
++google.golang.org/protobuf v1.36.11/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
+ gopkg.in/alecthomas/kingpin.v2 v2.2.6/go.mod h1:FMv+mEhP44yOT+4EoQTLFTRgOQ1FBLkstjWtayDeSgw=
+ gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405/go.mod h1:Co6ibVJAznAaIkqp8huTwlJQCZ016jof/cbN4VW5Yz0=
+-gopkg.in/check.v1 v1.0.0-20180628173108-788fd7840127 h1:qIbj1fsPNlZgppZ+VLlY7N33q108Sa+fhmuc+sWQYwY=
+ gopkg.in/check.v1 v1.0.0-20180628173108-788fd7840127/go.mod h1:Co6ibVJAznAaIkqp8huTwlJQCZ016jof/cbN4VW5Yz0=
++gopkg.in/check.v1 v1.0.0-20200227125254-8fa46927fb4f/go.mod h1:Co6ibVJAznAaIkqp8huTwlJQCZ016jof/cbN4VW5Yz0=
++gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c h1:Hei/4ADfdWqJk1ZMxUNpqntNwaWcugrBjAiHlqqRiVk=
++gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c/go.mod h1:JHkPIbrfpd72SG/EVd6muEfDQjcINNoR0C8j2r3qZ4Q=
+ gopkg.in/fsnotify.v1 v1.4.7/go.mod h1:Tz8NjZHkW78fSQdbUxIjBTcgA1z1m8ZHf0WmKUhAMys=
+ gopkg.in/go-playground/assert.v1 v1.2.1 h1:xoYuJVE7KT85PYWrN730RguIQO0ePzVRfFMXadIrXTM=
+ gopkg.in/go-playground/assert.v1 v1.2.1/go.mod h1:9RXL0bg/zibRAgZUYszZSwO/z8Y/a8bDuhia5mkpMnE=
+-gopkg.in/go-playground/validator.v8 v8.18.2/go.mod h1:RX2a/7Ha8BgOhfk7j780h4/u/RRjR0eouCJSH80/M2Y=
+ gopkg.in/go-playground/validator.v9 v9.28.0 h1:6pzvnzx1RWaaQiAmv6e1DvCFULRaz5cKoP5j1VcrLsc=
+ gopkg.in/go-playground/validator.v9 v9.28.0/go.mod h1:+c9/zcJMFNgbLvly1L1V+PpxWdVbfP1avr/N00E2vyQ=
+ gopkg.in/tomb.v1 v1.0.0-20141024135613-dd632973f1e7/go.mod h1:dt/ZhP58zS4L8KSrWDmTeBkI65Dw0HsyUHuEVlX15mw=
+ gopkg.in/yaml.v2 v2.2.1/go.mod h1:hI93XBmqTisBFMUTm0b8Fm+jr3Dg1NNxqwp+5A1VGuI=
+ gopkg.in/yaml.v2 v2.2.2/go.mod h1:hI93XBmqTisBFMUTm0b8Fm+jr3Dg1NNxqwp+5A1VGuI=
+-gopkg.in/yaml.v2 v2.2.4/go.mod h1:hI93XBmqTisBFMUTm0b8Fm+jr3Dg1NNxqwp+5A1VGuI=
+-gopkg.in/yaml.v2 v2.2.7/go.mod h1:hI93XBmqTisBFMUTm0b8Fm+jr3Dg1NNxqwp+5A1VGuI=
+-gopkg.in/yaml.v2 v2.2.8 h1:obN1ZagJSUGI0Ek/LBmuj4SNLPfIny3KsKFopxRdj10=
+-gopkg.in/yaml.v2 v2.2.8/go.mod h1:hI93XBmqTisBFMUTm0b8Fm+jr3Dg1NNxqwp+5A1VGuI=
++gopkg.in/yaml.v2 v2.4.0 h1:D8xgwECY7CYvx+Y2n4sBz93Jn9JRvxdiyyo8CTfuKaY=
++gopkg.in/yaml.v2 v2.4.0/go.mod h1:RDklbk79AGWmwhnvt/jBztapEOGDOx6ZbXqjP6csGnQ=
++gopkg.in/yaml.v3 v3.0.0-20200313102051-9f266ea9e77c/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
++gopkg.in/yaml.v3 v3.0.0-20200615113413-eeeca48fe776/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
++gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
++gopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
+ honnef.co/go/tools v0.0.0-20180728063816-88497007e858/go.mod h1:rf3lG4BRIbNafJWhAfAdb/ePZxsR/4RtNHQocxwk9r4=
+ honnef.co/go/tools v0.0.0-20190102054323-c2f93a96b099/go.mod h1:rf3lG4BRIbNafJWhAfAdb/ePZxsR/4RtNHQocxwk9r4=
+ honnef.co/go/tools v0.0.0-20190106161140-3f1c8253044a/go.mod h1:rf3lG4BRIbNafJWhAfAdb/ePZxsR/4RtNHQocxwk9r4=
+diff --git a/handler/article.go b/handler/article.go
+index 9601578..6e6b205 100644
+--- a/handler/article.go
++++ b/handler/article.go
+@@ -5,9 +5,9 @@ import (
+ 	"net/http"
+ 	"strconv"
+ 
+-	"github.com/labstack/echo/v4"
+-	"github.com/xesina/golang-echo-realworld-example-app/model"
+-	"github.com/xesina/golang-echo-realworld-example-app/utils"
++	"github.com/gin-gonic/gin"
++	"github.com/xesina/golang-gin-realworld-example-app/model"
++	"github.com/xesina/golang-gin-realworld-example-app/utils"
+ )
+ 
+ // GetArticle godoc
+@@ -22,19 +22,22 @@ import (
+ // @Failure 400 {object} utils.Error
+ // @Failure 500 {object} utils.Error
+ // @Router /articles/{slug} [get]
+-func (h *Handler) GetArticle(c echo.Context) error {
++func (h *Handler) GetArticle(c *gin.Context) {
+ 	slug := c.Param("slug")
+ 	a, err := h.articleStore.GetBySlug(slug)
+ 
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 
+ 	if a == nil {
+-		return c.JSON(http.StatusNotFound, utils.NotFound())
++		utils.JSON(c, http.StatusNotFound, utils.NotFound())
++		return
+ 	}
+ 
+-	return c.JSON(http.StatusOK, newArticleResponse(c, a))
++	utils.JSON(c, http.StatusOK, newArticleResponse(c, a))
++	return
+ }
+ 
+ // Articles godoc
+@@ -52,22 +55,22 @@ func (h *Handler) GetArticle(c echo.Context) error {
+ // @Success 200 {object} articleListResponse
+ // @Failure 500 {object} utils.Error
+ // @Router /articles [get]
+-func (h *Handler) Articles(c echo.Context) error {
++func (h *Handler) Articles(c *gin.Context) {
+ 	var (
+ 		articles []model.Article
+ 		count    int
+ 	)
+ 
+-	tag := c.QueryParam("tag")
+-	author := c.QueryParam("author")
+-	favoritedBy := c.QueryParam("favorited")
++	tag := c.Query("tag")
++	author := c.Query("author")
++	favoritedBy := c.Query("favorited")
+ 
+-	offset, err := strconv.Atoi(c.QueryParam("offset"))
++	offset, err := strconv.Atoi(c.Query("offset"))
+ 	if err != nil {
+ 		offset = 0
+ 	}
+ 
+-	limit, err := strconv.Atoi(c.QueryParam("limit"))
++	limit, err := strconv.Atoi(c.Query("limit"))
+ 	if err != nil {
+ 		limit = 20
+ 	}
+@@ -75,26 +78,31 @@ func (h *Handler) Articles(c echo.Context) error {
+ 	if tag != "" {
+ 		articles, count, err = h.articleStore.ListByTag(tag, offset, limit)
+ 		if err != nil {
+-			return c.JSON(http.StatusInternalServerError, nil)
++			utils.JSON(c, http.StatusInternalServerError, nil)
++			return
+ 		}
+ 	} else if author != "" {
+ 		articles, count, err = h.articleStore.ListByAuthor(author, offset, limit)
+ 		if err != nil {
+-			return c.JSON(http.StatusInternalServerError, nil)
++			utils.JSON(c, http.StatusInternalServerError, nil)
++			return
+ 		}
+ 	} else if favoritedBy != "" {
+ 		articles, count, err = h.articleStore.ListByWhoFavorited(favoritedBy, offset, limit)
+ 		if err != nil {
+-			return c.JSON(http.StatusInternalServerError, nil)
++			utils.JSON(c, http.StatusInternalServerError, nil)
++			return
+ 		}
+ 	} else {
+ 		articles, count, err = h.articleStore.List(offset, limit)
+ 		if err != nil {
+-			return c.JSON(http.StatusInternalServerError, nil)
++			utils.JSON(c, http.StatusInternalServerError, nil)
++			return
+ 		}
+ 	}
+ 
+-	return c.JSON(http.StatusOK, newArticleListResponse(h.userStore, userIDFromToken(c), articles, count))
++	utils.JSON(c, http.StatusOK, newArticleListResponse(h.userStore, userIDFromToken(c), articles, count))
++	return
+ }
+ 
+ // Feed godoc
+@@ -111,28 +119,30 @@ func (h *Handler) Articles(c echo.Context) error {
+ // @Failure 500 {object} utils.Error
+ // @Security ApiKeyAuth
+ // @Router /articles/feed [get]
+-func (h *Handler) Feed(c echo.Context) error {
++func (h *Handler) Feed(c *gin.Context) {
+ 	var (
+ 		articles []model.Article
+ 		count    int
+ 	)
+ 
+-	offset, err := strconv.Atoi(c.QueryParam("offset"))
++	offset, err := strconv.Atoi(c.Query("offset"))
+ 	if err != nil {
+ 		offset = 0
+ 	}
+ 
+-	limit, err := strconv.Atoi(c.QueryParam("limit"))
++	limit, err := strconv.Atoi(c.Query("limit"))
+ 	if err != nil {
+ 		limit = 20
+ 	}
+ 
+ 	articles, count, err = h.articleStore.ListFeed(userIDFromToken(c), offset, limit)
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, nil)
++		utils.JSON(c, http.StatusInternalServerError, nil)
++		return
+ 	}
+ 
+-	return c.JSON(http.StatusOK, newArticleListResponse(h.userStore, userIDFromToken(c), articles, count))
++	utils.JSON(c, http.StatusOK, newArticleListResponse(h.userStore, userIDFromToken(c), articles, count))
++	return
+ }
+ 
+ // CreateArticle godoc
+@@ -149,22 +159,25 @@ func (h *Handler) Feed(c echo.Context) error {
+ // @Failure 500 {object} utils.Error
+ // @Security ApiKeyAuth
+ // @Router /articles [post]
+-func (h *Handler) CreateArticle(c echo.Context) error {
++func (h *Handler) CreateArticle(c *gin.Context) {
+ 	var a model.Article
+ 
+ 	req := &articleCreateRequest{}
+ 	if err := req.bind(c, &a); err != nil {
+-		return c.JSON(http.StatusUnprocessableEntity, utils.NewError(err))
++		utils.JSON(c, http.StatusUnprocessableEntity, utils.NewError(err))
++		return
+ 	}
+ 
+ 	a.AuthorID = userIDFromToken(c)
+ 
+ 	err := h.articleStore.CreateArticle(&a)
+ 	if err != nil {
+-		return c.JSON(http.StatusUnprocessableEntity, utils.NewError(err))
++		utils.JSON(c, http.StatusUnprocessableEntity, utils.NewError(err))
++		return
+ 	}
+ 
+-	return c.JSON(http.StatusCreated, newArticleResponse(c, &a))
++	utils.JSON(c, http.StatusCreated, newArticleResponse(c, &a))
++	return
+ }
+ 
+ // UpdateArticle godoc
+@@ -184,30 +197,35 @@ func (h *Handler) CreateArticle(c echo.Context) error {
+ // @Failure 500 {object} utils.Error
+ // @Security ApiKeyAuth
+ // @Router /articles/{slug} [put]
+-func (h *Handler) UpdateArticle(c echo.Context) error {
++func (h *Handler) UpdateArticle(c *gin.Context) {
+ 	slug := c.Param("slug")
+ 
+ 	a, err := h.articleStore.GetUserArticleBySlug(userIDFromToken(c), slug)
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 
+ 	if a == nil {
+-		return c.JSON(http.StatusNotFound, utils.NotFound())
++		utils.JSON(c, http.StatusNotFound, utils.NotFound())
++		return
+ 	}
+ 
+ 	req := &articleUpdateRequest{}
+ 	req.populate(a)
+ 
+ 	if err := req.bind(c, a); err != nil {
+-		return c.JSON(http.StatusUnprocessableEntity, utils.NewError(err))
++		utils.JSON(c, http.StatusUnprocessableEntity, utils.NewError(err))
++		return
+ 	}
+ 
+ 	if err = h.articleStore.UpdateArticle(a, req.Article.Tags); err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 
+-	return c.JSON(http.StatusOK, newArticleResponse(c, a))
++	utils.JSON(c, http.StatusOK, newArticleResponse(c, a))
++	return
+ }
+ 
+ // DeleteArticle godoc
+@@ -224,24 +242,28 @@ func (h *Handler) UpdateArticle(c echo.Context) error {
+ // @Failure 500 {object} utils.Error
+ // @Security ApiKeyAuth
+ // @Router /articles/{slug} [delete]
+-func (h *Handler) DeleteArticle(c echo.Context) error {
++func (h *Handler) DeleteArticle(c *gin.Context) {
+ 	slug := c.Param("slug")
+ 
+ 	a, err := h.articleStore.GetUserArticleBySlug(userIDFromToken(c), slug)
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 
+ 	if a == nil {
+-		return c.JSON(http.StatusNotFound, utils.NotFound())
++		utils.JSON(c, http.StatusNotFound, utils.NotFound())
++		return
+ 	}
+ 
+ 	err = h.articleStore.DeleteArticle(a)
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 
+-	return c.JSON(http.StatusOK, map[string]interface{}{"result": "ok"})
++	utils.JSON(c, http.StatusOK, map[string]interface{}{"result": "ok"})
++	return
+ }
+ 
+ // AddComment godoc
+@@ -261,30 +283,35 @@ func (h *Handler) DeleteArticle(c echo.Context) error {
+ // @Failure 500 {object} utils.Error
+ // @Security ApiKeyAuth
+ // @Router /articles/{slug}/comments [post]
+-func (h *Handler) AddComment(c echo.Context) error {
++func (h *Handler) AddComment(c *gin.Context) {
+ 	slug := c.Param("slug")
+ 
+ 	a, err := h.articleStore.GetBySlug(slug)
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 
+ 	if a == nil {
+-		return c.JSON(http.StatusNotFound, utils.NotFound())
++		utils.JSON(c, http.StatusNotFound, utils.NotFound())
++		return
+ 	}
+ 
+ 	var cm model.Comment
+ 
+ 	req := &createCommentRequest{}
+ 	if err := req.bind(c, &cm); err != nil {
+-		return c.JSON(http.StatusUnprocessableEntity, utils.NewError(err))
++		utils.JSON(c, http.StatusUnprocessableEntity, utils.NewError(err))
++		return
+ 	}
+ 
+ 	if err = h.articleStore.AddComment(a, &cm); err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 
+-	return c.JSON(http.StatusCreated, newCommentResponse(c, &cm))
++	utils.JSON(c, http.StatusCreated, newCommentResponse(c, &cm))
++	return
+ }
+ 
+ // GetComments godoc
+@@ -299,15 +326,17 @@ func (h *Handler) AddComment(c echo.Context) error {
+ // @Failure 422 {object} utils.Error
+ // @Failure 500 {object} utils.Error
+ // @Router /articles/{slug}/comments [get]
+-func (h *Handler) GetComments(c echo.Context) error {
++func (h *Handler) GetComments(c *gin.Context) {
+ 	slug := c.Param("slug")
+ 
+ 	cm, err := h.articleStore.GetCommentsBySlug(slug)
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 
+-	return c.JSON(http.StatusOK, newCommentListResponse(c, cm))
++	utils.JSON(c, http.StatusOK, newCommentListResponse(c, cm))
++	return
+ }
+ 
+ // DeleteComment godoc
+@@ -327,32 +356,38 @@ func (h *Handler) GetComments(c echo.Context) error {
+ // @Failure 500 {object} utils.Error
+ // @Security ApiKeyAuth
+ // @Router /articles/{slug}/comments/{id} [delete]
+-func (h *Handler) DeleteComment(c echo.Context) error {
++func (h *Handler) DeleteComment(c *gin.Context) {
+ 	id64, err := strconv.ParseUint(c.Param("id"), 10, 32)
+ 	id := uint(id64)
+ 
+ 	if err != nil {
+-		return c.JSON(http.StatusBadRequest, utils.NewError(err))
++		utils.JSON(c, http.StatusBadRequest, utils.NewError(err))
++		return
+ 	}
+ 
+ 	cm, err := h.articleStore.GetCommentByID(id)
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 
+ 	if cm == nil {
+-		return c.JSON(http.StatusNotFound, utils.NotFound())
++		utils.JSON(c, http.StatusNotFound, utils.NotFound())
++		return
+ 	}
+ 
+ 	if cm.UserID != userIDFromToken(c) {
+-		return c.JSON(http.StatusUnauthorized, utils.NewError(errors.New("unauthorized action")))
++		utils.JSON(c, http.StatusUnauthorized, utils.NewError(errors.New("unauthorized action")))
++		return
+ 	}
+ 
+ 	if err := h.articleStore.DeleteComment(cm); err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 
+-	return c.JSON(http.StatusOK, map[string]interface{}{"result": "ok"})
++	utils.JSON(c, http.StatusOK, map[string]interface{}{"result": "ok"})
++	return
+ }
+ 
+ // Favorite godoc
+@@ -371,23 +406,27 @@ func (h *Handler) DeleteComment(c echo.Context) error {
+ // @Failure 500 {object} utils.Error
+ // @Security ApiKeyAuth
+ // @Router /articles/{slug}/favorite [post]
+-func (h *Handler) Favorite(c echo.Context) error {
++func (h *Handler) Favorite(c *gin.Context) {
+ 	slug := c.Param("slug")
+ 	a, err := h.articleStore.GetBySlug(slug)
+ 
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 
+ 	if a == nil {
+-		return c.JSON(http.StatusNotFound, utils.NotFound())
++		utils.JSON(c, http.StatusNotFound, utils.NotFound())
++		return
+ 	}
+ 
+ 	if err := h.articleStore.AddFavorite(a, userIDFromToken(c)); err != nil {
+-		return c.JSON(http.StatusUnprocessableEntity, utils.NewError(err))
++		utils.JSON(c, http.StatusUnprocessableEntity, utils.NewError(err))
++		return
+ 	}
+ 
+-	return c.JSON(http.StatusOK, newArticleResponse(c, a))
++	utils.JSON(c, http.StatusOK, newArticleResponse(c, a))
++	return
+ }
+ 
+ // Unfavorite godoc
+@@ -406,23 +445,27 @@ func (h *Handler) Favorite(c echo.Context) error {
+ // @Failure 500 {object} utils.Error
+ // @Security ApiKeyAuth
+ // @Router /articles/{slug}/favorite [delete]
+-func (h *Handler) Unfavorite(c echo.Context) error {
++func (h *Handler) Unfavorite(c *gin.Context) {
+ 	slug := c.Param("slug")
+ 
+ 	a, err := h.articleStore.GetBySlug(slug)
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 
+ 	if a == nil {
+-		return c.JSON(http.StatusNotFound, utils.NotFound())
++		utils.JSON(c, http.StatusNotFound, utils.NotFound())
++		return
+ 	}
+ 
+ 	if err := h.articleStore.RemoveFavorite(a, userIDFromToken(c)); err != nil {
+-		return c.JSON(http.StatusUnprocessableEntity, utils.NewError(err))
++		utils.JSON(c, http.StatusUnprocessableEntity, utils.NewError(err))
++		return
+ 	}
+ 
+-	return c.JSON(http.StatusOK, newArticleResponse(c, a))
++	utils.JSON(c, http.StatusOK, newArticleResponse(c, a))
++	return
+ }
+ 
+ // Tags godoc
+@@ -439,11 +482,13 @@ func (h *Handler) Unfavorite(c echo.Context) error {
+ // @Failure 500 {object} utils.Error
+ // @Security ApiKeyAuth
+ // @Router /tags [get]
+-func (h *Handler) Tags(c echo.Context) error {
++func (h *Handler) Tags(c *gin.Context) {
+ 	tags, err := h.articleStore.ListTags()
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, err)
++		utils.JSON(c, http.StatusInternalServerError, err)
++		return
+ 	}
+ 
+-	return c.JSON(http.StatusOK, newTagListResponse(tags))
++	utils.JSON(c, http.StatusOK, newTagListResponse(tags))
++	return
+ }
+diff --git a/handler/article_test.go b/handler/article_test.go
+index 1f296f5..50ad2ea 100644
+--- a/handler/article_test.go
++++ b/handler/article_test.go
+@@ -7,22 +7,20 @@ import (
+ 	"strings"
+ 	"testing"
+ 
+-	"github.com/labstack/echo/v4"
+ 	"github.com/stretchr/testify/assert"
+-	"github.com/xesina/golang-echo-realworld-example-app/router"
+-	"github.com/xesina/golang-echo-realworld-example-app/router/middleware"
+-	"github.com/xesina/golang-echo-realworld-example-app/utils"
++	"github.com/xesina/golang-gin-realworld-example-app/model"
++	"github.com/xesina/golang-gin-realworld-example-app/router/middleware"
++	"github.com/xesina/golang-gin-realworld-example-app/utils"
+ )
+ 
+ func TestListArticlesCaseSuccess(t *testing.T) {
+ 	tearDown()
+ 	setup()
+-	e := router.New()
+-	req := httptest.NewRequest(echo.GET, "/api/articles", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
++	req := httptest.NewRequest(http.MethodGet, "/api/articles", nil)
++	req.Header.Set("Content-Type", "application/json")
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	assert.NoError(t, h.Articles(c))
++	c := newContext(rec, req)
++	h.Articles(c)
+ 	if assert.Equal(t, http.StatusOK, rec.Code) {
+ 		var aa articleListResponse
+ 		err := json.Unmarshal(rec.Body.Bytes(), &aa)
+@@ -34,14 +32,11 @@ func TestListArticlesCaseSuccess(t *testing.T) {
+ func TestGetArticlesCaseSuccess(t *testing.T) {
+ 	tearDown()
+ 	setup()
+-	req := httptest.NewRequest(echo.GET, "/api/articles/:slug", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
++	req := httptest.NewRequest(http.MethodGet, "/api/articles/:slug", nil)
++	req.Header.Set("Content-Type", "application/json")
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	c.SetPath("/api/articles/:slug")
+-	c.SetParamNames("slug")
+-	c.SetParamValues("article1-slug")
+-	assert.NoError(t, h.GetArticle(c))
++	c := newContext(rec, req, "slug", "article1-slug")
++	h.GetArticle(c)
+ 	if assert.Equal(t, http.StatusOK, rec.Code) {
+ 		var a singleArticleResponse
+ 		err := json.Unmarshal(rec.Body.Bytes(), &a)
+@@ -58,15 +53,12 @@ func TestCreateArticlesCaseSuccess(t *testing.T) {
+ 		reqJSON = `{"article":{"title":"article2", "description":"article2", "body":"article2", "tagList":["tag1","tag2"]}}`
+ 	)
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.POST, "/api/articles", strings.NewReader(reqJSON))
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(1)))
++	req := httptest.NewRequest(http.MethodPost, "/api/articles", strings.NewReader(reqJSON))
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(1)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.CreateArticle(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req)
++	runWithJWT(c, jwtMiddleware, h.CreateArticle)
+ 	if assert.Equal(t, http.StatusCreated, rec.Code) {
+ 		var a singleArticleResponse
+ 		err := json.Unmarshal(rec.Body.Bytes(), &a)
+@@ -86,18 +78,12 @@ func TestUpdateArticlesCaseSuccess(t *testing.T) {
+ 		reqJSON = `{"article":{"title":"article1 part 2", "tagList":["tag3"]}}`
+ 	)
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.PUT, "/api/articles/:slug", strings.NewReader(reqJSON))
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(1)))
++	req := httptest.NewRequest(http.MethodPut, "/api/articles/:slug", strings.NewReader(reqJSON))
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(1)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	c.SetPath("/api/articles/:slug")
+-	c.SetParamNames("slug")
+-	c.SetParamValues("article1-slug")
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.UpdateArticle(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req, "slug", "article1-slug")
++	runWithJWT(c, jwtMiddleware, h.UpdateArticle)
+ 	if assert.Equal(t, http.StatusOK, rec.Code) {
+ 		var a singleArticleResponse
+ 		err := json.Unmarshal(rec.Body.Bytes(), &a)
+@@ -113,15 +99,12 @@ func TestFeedCaseSuccess(t *testing.T) {
+ 	tearDown()
+ 	setup()
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.GET, "/api/articles/feed", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(1)))
++	req := httptest.NewRequest(http.MethodGet, "/api/articles/feed", nil)
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(1)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.Feed(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req)
++	runWithJWT(c, jwtMiddleware, h.Feed)
+ 	if assert.Equal(t, http.StatusOK, rec.Code) {
+ 		var a articleListResponse
+ 		err := json.Unmarshal(rec.Body.Bytes(), &a)
+@@ -137,18 +120,12 @@ func TestDeleteArticleCaseSuccess(t *testing.T) {
+ 	tearDown()
+ 	setup()
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.DELETE, "/api/articles/:slug", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(1)))
++	req := httptest.NewRequest(http.MethodDelete, "/api/articles/:slug", nil)
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(1)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	c.SetPath("/api/articles/:slug")
+-	c.SetParamNames("slug")
+-	c.SetParamValues("article1-slug")
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.DeleteArticle(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req, "slug", "article1-slug")
++	runWithJWT(c, jwtMiddleware, h.DeleteArticle)
+ 	assert.Equal(t, http.StatusOK, rec.Code)
+ }
+ 
+@@ -156,18 +133,12 @@ func TestGetCommentsCaseSuccess(t *testing.T) {
+ 	tearDown()
+ 	setup()
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.GET, "/api/articles/:slug/comments", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(2)))
++	req := httptest.NewRequest(http.MethodGet, "/api/articles/:slug/comments", nil)
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(2)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	c.SetPath("/api/articles/:slug/comments")
+-	c.SetParamNames("slug")
+-	c.SetParamValues("article1-slug")
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.GetComments(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req, "slug", "article1-slug")
++	runWithJWT(c, jwtMiddleware, h.GetComments)
+ 	if assert.Equal(t, http.StatusOK, rec.Code) {
+ 		var cc commentListResponse
+ 		err := json.Unmarshal(rec.Body.Bytes(), &cc)
+@@ -183,18 +154,12 @@ func TestAddCommentCaseSuccess(t *testing.T) {
+ 		reqJSON = `{"comment":{"body":"article1 comment2 by user2"}}`
+ 	)
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.POST, "/api/articles/:slug/comments", strings.NewReader(reqJSON))
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(2)))
++	req := httptest.NewRequest(http.MethodPost, "/api/articles/:slug/comments", strings.NewReader(reqJSON))
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(2)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	c.SetPath("/api/articles/:slug/comments")
+-	c.SetParamNames("slug")
+-	c.SetParamValues("article1-slug")
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.AddComment(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req, "slug", "article1-slug")
++	runWithJWT(c, jwtMiddleware, h.AddComment)
+ 	if assert.Equal(t, http.StatusCreated, rec.Code) {
+ 		var c singleCommentResponse
+ 		err := json.Unmarshal(rec.Body.Bytes(), &c)
+@@ -208,20 +173,12 @@ func TestDeleteCommentCaseSuccess(t *testing.T) {
+ 	tearDown()
+ 	setup()
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.DELETE, "/api/articles/:slug/comments/:id", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(1)))
++	req := httptest.NewRequest(http.MethodDelete, "/api/articles/:slug/comments/:id", nil)
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(1)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	c.SetPath("/api/articles/:slug/comments/:id")
+-	c.SetParamNames("slug")
+-	c.SetParamValues("article1-slug")
+-	c.SetParamNames("id")
+-	c.SetParamValues("1")
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.DeleteComment(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req, "slug", "article1-slug", "id", "1")
++	runWithJWT(c, jwtMiddleware, h.DeleteComment)
+ 	assert.Equal(t, http.StatusOK, rec.Code)
+ }
+ 
+@@ -229,18 +186,12 @@ func TestFavoriteCaseSuccess(t *testing.T) {
+ 	tearDown()
+ 	setup()
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.POST, "/api/articles/:slug/favorite", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(2)))
++	req := httptest.NewRequest(http.MethodPost, "/api/articles/:slug/favorite", nil)
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(2)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	c.SetPath("/api/articles/:slug/comments")
+-	c.SetParamNames("slug")
+-	c.SetParamValues("article1-slug")
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.Favorite(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req, "slug", "article1-slug")
++	runWithJWT(c, jwtMiddleware, h.Favorite)
+ 	if assert.Equal(t, http.StatusOK, rec.Code) {
+ 		var a singleArticleResponse
+ 		err := json.Unmarshal(rec.Body.Bytes(), &a)
+@@ -255,18 +206,12 @@ func TestUnfavoriteCaseSuccess(t *testing.T) {
+ 	tearDown()
+ 	setup()
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.DELETE, "/api/articles/:slug/favorite", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(1)))
++	req := httptest.NewRequest(http.MethodDelete, "/api/articles/:slug/favorite", nil)
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(1)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	c.SetPath("/api/articles/:slug/favorite")
+-	c.SetParamNames("slug")
+-	c.SetParamValues("article2-slug")
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.Unfavorite(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req, "slug", "article2-slug")
++	runWithJWT(c, jwtMiddleware, h.Unfavorite)
+ 	if assert.Equal(t, http.StatusOK, rec.Code) {
+ 		var a singleArticleResponse
+ 		err := json.Unmarshal(rec.Body.Bytes(), &a)
+@@ -280,11 +225,11 @@ func TestUnfavoriteCaseSuccess(t *testing.T) {
+ func TestGetTagsCaseSuccess(t *testing.T) {
+ 	tearDown()
+ 	setup()
+-	req := httptest.NewRequest(echo.GET, "/api/tags", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
++	req := httptest.NewRequest(http.MethodGet, "/api/tags", nil)
++	req.Header.Set("Content-Type", "application/json")
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	assert.NoError(t, h.Tags(c))
++	c := newContext(rec, req)
++	h.Tags(c)
+ 	if assert.Equal(t, http.StatusOK, rec.Code) {
+ 		var tt tagListResponse
+ 		err := json.Unmarshal(rec.Body.Bytes(), &tt)
+@@ -294,3 +239,34 @@ func TestGetTagsCaseSuccess(t *testing.T) {
+ 		assert.Contains(t, tt.Tags, "tag2")
+ 	}
+ }
++
++// The fixtures give user1 one article of their own and one article from the
++// user they follow, so the original feed count - which counted the caller's own
++// articles - was indistinguishable from the correct one. Adding a second
++// article by the caller separates them.
++func TestFeedCountCountsFollowedAuthorsNotCaller(t *testing.T) {
++	tearDown()
++	setup()
++	own := model.Article{
++		Slug:        "user1-second-slug",
++		Title:       "user1 second title",
++		Description: "d",
++		Body:        "b",
++		AuthorID:    1,
++	}
++	assert.NoError(t, as.CreateArticle(&own))
++
++	req := httptest.NewRequest(http.MethodGet, "/api/articles/feed", nil)
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(1)))
++	rec := httptest.NewRecorder()
++	c := newContext(rec, req)
++	runWithJWT(c, middleware.JWT(utils.JWTSecret), h.Feed)
++
++	if assert.Equal(t, http.StatusOK, rec.Code) {
++		var a articleListResponse
++		assert.NoError(t, json.Unmarshal(rec.Body.Bytes(), &a))
++		assert.Equal(t, 1, len(a.Articles), "feed holds only the followed author's article")
++		assert.Equal(t, 1, a.ArticlesCount, "count must match the feed, not the caller's own article count")
++	}
++}
+diff --git a/handler/handler.go b/handler/handler.go
+index ba081b0..c526c76 100644
+--- a/handler/handler.go
++++ b/handler/handler.go
+@@ -1,8 +1,8 @@
+ package handler
+ 
+ import (
+-	"github.com/xesina/golang-echo-realworld-example-app/article"
+-	"github.com/xesina/golang-echo-realworld-example-app/user"
++	"github.com/xesina/golang-gin-realworld-example-app/article"
++	"github.com/xesina/golang-gin-realworld-example-app/user"
+ )
+ 
+ type Handler struct {
+diff --git a/handler/handler_test.go b/handler/handler_test.go
+index 4703e9b..3cb641b 100644
+--- a/handler/handler_test.go
++++ b/handler/handler_test.go
+@@ -2,20 +2,23 @@ package handler
+ 
+ import (
+ 	"log"
++	"net/http"
++	"net/http/httptest"
+ 	"os"
+ 	"testing"
+ 
+ 	"encoding/json"
+ 
++	"github.com/gin-gonic/gin"
+ 	"github.com/jinzhu/gorm"
+ 	_ "github.com/jinzhu/gorm/dialects/sqlite"
+-	"github.com/labstack/echo/v4"
+-	"github.com/xesina/golang-echo-realworld-example-app/article"
+-	"github.com/xesina/golang-echo-realworld-example-app/db"
+-	"github.com/xesina/golang-echo-realworld-example-app/model"
+-	"github.com/xesina/golang-echo-realworld-example-app/router"
+-	"github.com/xesina/golang-echo-realworld-example-app/store"
+-	"github.com/xesina/golang-echo-realworld-example-app/user"
++	"github.com/stretchr/testify/assert"
++	"github.com/xesina/golang-gin-realworld-example-app/article"
++	"github.com/xesina/golang-gin-realworld-example-app/db"
++	"github.com/xesina/golang-gin-realworld-example-app/model"
++	"github.com/xesina/golang-gin-realworld-example-app/router"
++	"github.com/xesina/golang-gin-realworld-example-app/store"
++	"github.com/xesina/golang-gin-realworld-example-app/user"
+ )
+ 
+ var (
+@@ -23,10 +26,11 @@ var (
+ 	us user.Store
+ 	as article.Store
+ 	h  *Handler
+-	e  *echo.Echo
++	e  *gin.Engine
+ )
+ 
+ func TestMain(m *testing.M) {
++	gin.SetMode(gin.TestMode)
+ 	setup()
+ 	code := m.Run()
+ 	tearDown()
+@@ -37,6 +41,27 @@ func authHeader(token string) string {
+ 	return "Token " + token
+ }
+ 
++// newContext builds a gin context bound to req/rec, standing in for echo's
++// e.NewContext together with SetParamNames/SetParamValues. Route parameters
++// are passed as alternating key/value arguments.
++func newContext(rec *httptest.ResponseRecorder, req *http.Request, params ...string) *gin.Context {
++	c := gin.CreateTestContextOnly(rec, e)
++	c.Request = req
++	for i := 0; i+1 < len(params); i += 2 {
++		c.Params = append(c.Params, gin.Param{Key: params[i], Value: params[i+1]})
++	}
++	return c
++}
++
++// runWithJWT stands in for echo's middleware(handler)(c) composition: the
++// middleware runs first, and the handler runs only if it did not abort.
++func runWithJWT(c *gin.Context, mw gin.HandlerFunc, h gin.HandlerFunc) {
++	mw(c)
++	if !c.IsAborted() {
++		h(c)
++	}
++}
++
+ func setup() {
+ 	d = db.TestDB()
+ 	db.AutoMigrate(d)
+@@ -135,3 +160,49 @@ func loadFixtures() error {
+ 
+ 	return nil
+ }
++
++// Every test in this package rebuilds the fixtures and then asserts against
++// them, so a fixture that silently fails to load turns into a confusing
++// failure somewhere else. This asserts the seeded state directly.
++func TestFixturesLoaded(t *testing.T) {
++	tearDown()
++	setup()
++
++	u1, err := us.GetByUsername("user1")
++	assert.NoError(t, err)
++	assert.NotNil(t, u1)
++	assert.Equal(t, "user1@realworld.io", u1.Email)
++	assert.Equal(t, "user1 bio", *u1.Bio)
++
++	u2, err := us.GetByUsername("user2")
++	assert.NoError(t, err)
++	assert.NotNil(t, u2)
++
++	following, err := us.IsFollower(u2.ID, u1.ID)
++	assert.NoError(t, err)
++	assert.True(t, following, "user1 must follow user2")
++
++	notFollowing, err := us.IsFollower(u1.ID, u2.ID)
++	assert.NoError(t, err)
++	assert.False(t, notFollowing, "the follow must not be mutual")
++
++	a1, err := as.GetBySlug("article1-slug")
++	assert.NoError(t, err)
++	assert.NotNil(t, a1)
++	assert.Equal(t, u1.ID, a1.AuthorID)
++	assert.Len(t, a1.Tags, 2)
++
++	a2, err := as.GetBySlug("article2-slug")
++	assert.NoError(t, err)
++	assert.NotNil(t, a2)
++	assert.Equal(t, u2.ID, a2.AuthorID)
++	assert.Len(t, a2.Favorites, 1, "article2 is favorited by user1")
++
++	comments, err := as.GetCommentsBySlug("article1-slug")
++	assert.NoError(t, err)
++	assert.Len(t, comments, 1)
++
++	tags, err := as.ListTags()
++	assert.NoError(t, err)
++	assert.Len(t, tags, 2)
++}
+diff --git a/handler/request.go b/handler/request.go
+index aa47fa5..eb2bda7 100644
+--- a/handler/request.go
++++ b/handler/request.go
+@@ -1,11 +1,25 @@
+ package handler
+ 
+ import (
++	"github.com/gin-gonic/gin"
++	"github.com/gin-gonic/gin/binding"
+ 	"github.com/gosimple/slug"
+-	"github.com/labstack/echo/v4"
+-	"github.com/xesina/golang-echo-realworld-example-app/model"
++	"github.com/xesina/golang-gin-realworld-example-app/model"
++	"github.com/xesina/golang-gin-realworld-example-app/router"
+ )
+ 
++// bindJSON decodes the JSON request body into obj. echo's binder left obj
++// untouched and reported no error when the body was empty, leaving the
++// validator to decide; gin's ShouldBindJSON reports EOF instead, so the empty
++// body is short-circuited here to keep the original behaviour.
++func bindJSON(c *gin.Context, obj interface{}) error {
++	req := c.Request
++	if req == nil || req.ContentLength == 0 {
++		return nil
++	}
++	return c.ShouldBindWith(obj, binding.JSON)
++}
++
+ type userUpdateRequest struct {
+ 	User struct {
+ 		Username string `json:"username"`
+@@ -32,11 +46,11 @@ func (r *userUpdateRequest) populate(u *model.User) {
+ 	}
+ }
+ 
+-func (r *userUpdateRequest) bind(c echo.Context, u *model.User) error {
+-	if err := c.Bind(r); err != nil {
++func (r *userUpdateRequest) bind(c *gin.Context, u *model.User) error {
++	if err := bindJSON(c, r); err != nil {
+ 		return err
+ 	}
+-	if err := c.Validate(r); err != nil {
++	if err := router.Validate(r); err != nil {
+ 		return err
+ 	}
+ 	u.Username = r.User.Username
+@@ -61,11 +75,11 @@ type userRegisterRequest struct {
+ 	} `json:"user"`
+ }
+ 
+-func (r *userRegisterRequest) bind(c echo.Context, u *model.User) error {
+-	if err := c.Bind(r); err != nil {
++func (r *userRegisterRequest) bind(c *gin.Context, u *model.User) error {
++	if err := bindJSON(c, r); err != nil {
+ 		return err
+ 	}
+-	if err := c.Validate(r); err != nil {
++	if err := router.Validate(r); err != nil {
+ 		return err
+ 	}
+ 	u.Username = r.User.Username
+@@ -85,11 +99,11 @@ type userLoginRequest struct {
+ 	} `json:"user"`
+ }
+ 
+-func (r *userLoginRequest) bind(c echo.Context) error {
+-	if err := c.Bind(r); err != nil {
++func (r *userLoginRequest) bind(c *gin.Context) error {
++	if err := bindJSON(c, r); err != nil {
+ 		return err
+ 	}
+-	if err := c.Validate(r); err != nil {
++	if err := router.Validate(r); err != nil {
+ 		return err
+ 	}
+ 	return nil
+@@ -100,15 +114,15 @@ type articleCreateRequest struct {
+ 		Title       string   `json:"title" validate:"required"`
+ 		Description string   `json:"description" validate:"required"`
+ 		Body        string   `json:"body" validate:"required"`
+-		Tags        []string `json:"tagList, omitempty"`
++		Tags        []string `json:"tagList,omitempty"`
+ 	} `json:"article"`
+ }
+ 
+-func (r *articleCreateRequest) bind(c echo.Context, a *model.Article) error {
+-	if err := c.Bind(r); err != nil {
++func (r *articleCreateRequest) bind(c *gin.Context, a *model.Article) error {
++	if err := bindJSON(c, r); err != nil {
+ 		return err
+ 	}
+-	if err := c.Validate(r); err != nil {
++	if err := router.Validate(r); err != nil {
+ 		return err
+ 	}
+ 	a.Title = r.Article.Title
+@@ -138,11 +152,11 @@ func (r *articleUpdateRequest) populate(a *model.Article) {
+ 	r.Article.Body = a.Body
+ }
+ 
+-func (r *articleUpdateRequest) bind(c echo.Context, a *model.Article) error {
+-	if err := c.Bind(r); err != nil {
++func (r *articleUpdateRequest) bind(c *gin.Context, a *model.Article) error {
++	if err := bindJSON(c, r); err != nil {
+ 		return err
+ 	}
+-	if err := c.Validate(r); err != nil {
++	if err := router.Validate(r); err != nil {
+ 		return err
+ 	}
+ 	a.Title = r.Article.Title
+@@ -158,11 +172,11 @@ type createCommentRequest struct {
+ 	} `json:"comment"`
+ }
+ 
+-func (r *createCommentRequest) bind(c echo.Context, cm *model.Comment) error {
+-	if err := c.Bind(r); err != nil {
++func (r *createCommentRequest) bind(c *gin.Context, cm *model.Comment) error {
++	if err := bindJSON(c, r); err != nil {
+ 		return err
+ 	}
+-	if err := c.Validate(r); err != nil {
++	if err := router.Validate(r); err != nil {
+ 		return err
+ 	}
+ 	cm.Body = r.Comment.Body
+diff --git a/handler/response.go b/handler/response.go
+index 32373c6..9f7a9ec 100644
+--- a/handler/response.go
++++ b/handler/response.go
+@@ -3,10 +3,10 @@ package handler
+ import (
+ 	"time"
+ 
+-	"github.com/xesina/golang-echo-realworld-example-app/model"
+-	"github.com/xesina/golang-echo-realworld-example-app/user"
+-	"github.com/xesina/golang-echo-realworld-example-app/utils"
+-	"github.com/labstack/echo/v4"
++	"github.com/gin-gonic/gin"
++	"github.com/xesina/golang-gin-realworld-example-app/model"
++	"github.com/xesina/golang-gin-realworld-example-app/user"
++	"github.com/xesina/golang-gin-realworld-example-app/utils"
+ )
+ 
+ type userResponse struct {
+@@ -74,7 +74,7 @@ type articleListResponse struct {
+ 	ArticlesCount int                `json:"articlesCount"`
+ }
+ 
+-func newArticleResponse(c echo.Context, a *model.Article) *singleArticleResponse {
++func newArticleResponse(c *gin.Context, a *model.Article) *singleArticleResponse {
+ 	ar := new(articleResponse)
+ 	ar.TagList = make([]string, 0)
+ 	ar.Slug = a.Slug
+@@ -151,7 +151,7 @@ type commentListResponse struct {
+ 	Comments []commentResponse `json:"comments"`
+ }
+ 
+-func newCommentResponse(c echo.Context, cm *model.Comment) *singleCommentResponse {
++func newCommentResponse(c *gin.Context, cm *model.Comment) *singleCommentResponse {
+ 	comment := new(commentResponse)
+ 	comment.ID = cm.ID
+ 	comment.Body = cm.Body
+@@ -164,7 +164,7 @@ func newCommentResponse(c echo.Context, cm *model.Comment) *singleCommentRespons
+ 	return &singleCommentResponse{comment}
+ }
+ 
+-func newCommentListResponse(c echo.Context, comments []model.Comment) *commentListResponse {
++func newCommentListResponse(c *gin.Context, comments []model.Comment) *commentListResponse {
+ 	r := new(commentListResponse)
+ 	cr := commentResponse{}
+ 	r.Comments = make([]commentResponse, 0)
+diff --git a/handler/routes.go b/handler/routes.go
+index e18c78b..9553aec 100644
+--- a/handler/routes.go
++++ b/handler/routes.go
+@@ -1,12 +1,14 @@
+ package handler
+ 
+ import (
+-	"github.com/labstack/echo/v4"
+-	"github.com/xesina/golang-echo-realworld-example-app/router/middleware"
+-	"github.com/xesina/golang-echo-realworld-example-app/utils"
++	"net/http"
++
++	"github.com/gin-gonic/gin"
++	"github.com/xesina/golang-gin-realworld-example-app/router/middleware"
++	"github.com/xesina/golang-gin-realworld-example-app/utils"
+ )
+ 
+-func (h *Handler) Register(v1 *echo.Group) {
++func (h *Handler) Register(v1 *gin.RouterGroup) {
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+ 	guestUsers := v1.Group("/users")
+ 	guestUsers.POST("", h.SignUp)
+@@ -16,15 +18,24 @@ func (h *Handler) Register(v1 *echo.Group) {
+ 	user.GET("", h.CurrentUser)
+ 	user.PUT("", h.UpdateUser)
+ 
+-	profiles := v1.Group("/profiles", jwtMiddleware)
++	// reading a profile is optional-auth per the RealWorld spec; following and
++	// unfollowing still require a token.
++	profiles := v1.Group("/profiles", middleware.JWTWithConfig(
++		middleware.JWTConfig{
++			Skipper: func(c *gin.Context) bool {
++				return c.Request.Method == http.MethodGet
++			},
++			SigningKey: utils.JWTSecret,
++		},
++	))
+ 	profiles.GET("/:username", h.GetProfile)
+ 	profiles.POST("/:username/follow", h.Follow)
+ 	profiles.DELETE("/:username/follow", h.Unfollow)
+ 
+ 	articles := v1.Group("/articles", middleware.JWTWithConfig(
+ 		middleware.JWTConfig{
+-			Skipper: func(c echo.Context) bool {
+-				if c.Request().Method == "GET" && c.Path() != "/api/articles/feed" {
++			Skipper: func(c *gin.Context) bool {
++				if c.Request.Method == http.MethodGet && c.FullPath() != "/api/articles/feed" {
+ 					return true
+ 				}
+ 				return false
+diff --git a/handler/user.go b/handler/user.go
+index 7b22478..3e90f42 100644
+--- a/handler/user.go
++++ b/handler/user.go
+@@ -3,9 +3,9 @@ package handler
+ import (
+ 	"net/http"
+ 
+-	"github.com/labstack/echo/v4"
+-	"github.com/xesina/golang-echo-realworld-example-app/model"
+-	"github.com/xesina/golang-echo-realworld-example-app/utils"
++	"github.com/gin-gonic/gin"
++	"github.com/xesina/golang-gin-realworld-example-app/model"
++	"github.com/xesina/golang-gin-realworld-example-app/utils"
+ )
+ 
+ // SignUp godoc
+@@ -21,16 +21,19 @@ import (
+ // @Failure 404 {object} utils.Error
+ // @Failure 500 {object} utils.Error
+ // @Router /users [post]
+-func (h *Handler) SignUp(c echo.Context) error {
++func (h *Handler) SignUp(c *gin.Context) {
+ 	var u model.User
+ 	req := &userRegisterRequest{}
+ 	if err := req.bind(c, &u); err != nil {
+-		return c.JSON(http.StatusUnprocessableEntity, utils.NewError(err))
++		utils.JSON(c, http.StatusUnprocessableEntity, utils.NewError(err))
++		return
+ 	}
+ 	if err := h.userStore.Create(&u); err != nil {
+-		return c.JSON(http.StatusUnprocessableEntity, utils.NewError(err))
++		utils.JSON(c, http.StatusUnprocessableEntity, utils.NewError(err))
++		return
+ 	}
+-	return c.JSON(http.StatusCreated, newUserResponse(&u))
++	utils.JSON(c, http.StatusCreated, newUserResponse(&u))
++	return
+ }
+ 
+ // Login godoc
+@@ -48,22 +51,27 @@ func (h *Handler) SignUp(c echo.Context) error {
+ // @Failure 404 {object} utils.Error
+ // @Failure 500 {object} utils.Error
+ // @Router /users/login [post]
+-func (h *Handler) Login(c echo.Context) error {
++func (h *Handler) Login(c *gin.Context) {
+ 	req := &userLoginRequest{}
+ 	if err := req.bind(c); err != nil {
+-		return c.JSON(http.StatusUnprocessableEntity, utils.NewError(err))
++		utils.JSON(c, http.StatusUnprocessableEntity, utils.NewError(err))
++		return
+ 	}
+ 	u, err := h.userStore.GetByEmail(req.User.Email)
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 	if u == nil {
+-		return c.JSON(http.StatusForbidden, utils.AccessForbidden())
++		utils.JSON(c, http.StatusForbidden, utils.AccessForbidden())
++		return
+ 	}
+ 	if !u.CheckPassword(req.User.Password) {
+-		return c.JSON(http.StatusForbidden, utils.AccessForbidden())
++		utils.JSON(c, http.StatusForbidden, utils.AccessForbidden())
++		return
+ 	}
+-	return c.JSON(http.StatusOK, newUserResponse(u))
++	utils.JSON(c, http.StatusOK, newUserResponse(u))
++	return
+ }
+ 
+ // CurrentUser godoc
+@@ -81,15 +89,18 @@ func (h *Handler) Login(c echo.Context) error {
+ // @Failure 500 {object} utils.Error
+ // @Security ApiKeyAuth
+ // @Router /user [get]
+-func (h *Handler) CurrentUser(c echo.Context) error {
++func (h *Handler) CurrentUser(c *gin.Context) {
+ 	u, err := h.userStore.GetByID(userIDFromToken(c))
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 	if u == nil {
+-		return c.JSON(http.StatusNotFound, utils.NotFound())
++		utils.JSON(c, http.StatusNotFound, utils.NotFound())
++		return
+ 	}
+-	return c.JSON(http.StatusOK, newUserResponse(u))
++	utils.JSON(c, http.StatusOK, newUserResponse(u))
++	return
+ }
+ 
+ // UpdateUser godoc
+@@ -108,23 +119,28 @@ func (h *Handler) CurrentUser(c echo.Context) error {
+ // @Failure 500 {object} utils.Error
+ // @Security ApiKeyAuth
+ // @Router /user [put]
+-func (h *Handler) UpdateUser(c echo.Context) error {
++func (h *Handler) UpdateUser(c *gin.Context) {
+ 	u, err := h.userStore.GetByID(userIDFromToken(c))
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 	if u == nil {
+-		return c.JSON(http.StatusNotFound, utils.NotFound())
++		utils.JSON(c, http.StatusNotFound, utils.NotFound())
++		return
+ 	}
+ 	req := newUserUpdateRequest()
+ 	req.populate(u)
+ 	if err := req.bind(c, u); err != nil {
+-		return c.JSON(http.StatusUnprocessableEntity, utils.NewError(err))
++		utils.JSON(c, http.StatusUnprocessableEntity, utils.NewError(err))
++		return
+ 	}
+ 	if err := h.userStore.Update(u); err != nil {
+-		return c.JSON(http.StatusUnprocessableEntity, utils.NewError(err))
++		utils.JSON(c, http.StatusUnprocessableEntity, utils.NewError(err))
++		return
+ 	}
+-	return c.JSON(http.StatusOK, newUserResponse(u))
++	utils.JSON(c, http.StatusOK, newUserResponse(u))
++	return
+ }
+ 
+ // GetProfile godoc
+@@ -143,16 +159,19 @@ func (h *Handler) UpdateUser(c echo.Context) error {
+ // @Failure 500 {object} utils.Error
+ // @Security ApiKeyAuth
+ // @Router /profiles/{username} [get]
+-func (h *Handler) GetProfile(c echo.Context) error {
++func (h *Handler) GetProfile(c *gin.Context) {
+ 	username := c.Param("username")
+ 	u, err := h.userStore.GetByUsername(username)
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 	if u == nil {
+-		return c.JSON(http.StatusNotFound, utils.NotFound())
++		utils.JSON(c, http.StatusNotFound, utils.NotFound())
++		return
+ 	}
+-	return c.JSON(http.StatusOK, newProfileResponse(h.userStore, userIDFromToken(c), u))
++	utils.JSON(c, http.StatusOK, newProfileResponse(h.userStore, userIDFromToken(c), u))
++	return
+ }
+ 
+ // Follow godoc
+@@ -171,20 +190,24 @@ func (h *Handler) GetProfile(c echo.Context) error {
+ // @Failure 500 {object} utils.Error
+ // @Security ApiKeyAuth
+ // @Router /profiles/{username}/follow [post]
+-func (h *Handler) Follow(c echo.Context) error {
++func (h *Handler) Follow(c *gin.Context) {
+ 	followerID := userIDFromToken(c)
+ 	username := c.Param("username")
+ 	u, err := h.userStore.GetByUsername(username)
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 	if u == nil {
+-		return c.JSON(http.StatusNotFound, utils.NotFound())
++		utils.JSON(c, http.StatusNotFound, utils.NotFound())
++		return
+ 	}
+ 	if err := h.userStore.AddFollower(u, followerID); err != nil {
+-		return c.JSON(http.StatusUnprocessableEntity, utils.NewError(err))
++		utils.JSON(c, http.StatusUnprocessableEntity, utils.NewError(err))
++		return
+ 	}
+-	return c.JSON(http.StatusOK, newProfileResponse(h.userStore, userIDFromToken(c), u))
++	utils.JSON(c, http.StatusOK, newProfileResponse(h.userStore, userIDFromToken(c), u))
++	return
+ }
+ 
+ // Unfollow godoc
+@@ -203,24 +226,32 @@ func (h *Handler) Follow(c echo.Context) error {
+ // @Failure 500 {object} utils.Error
+ // @Security ApiKeyAuth
+ // @Router /profiles/{username}/follow [delete]
+-func (h *Handler) Unfollow(c echo.Context) error {
++func (h *Handler) Unfollow(c *gin.Context) {
+ 	followerID := userIDFromToken(c)
+ 	username := c.Param("username")
+ 	u, err := h.userStore.GetByUsername(username)
+ 	if err != nil {
+-		return c.JSON(http.StatusInternalServerError, utils.NewError(err))
++		utils.JSON(c, http.StatusInternalServerError, utils.NewError(err))
++		return
+ 	}
+ 	if u == nil {
+-		return c.JSON(http.StatusNotFound, utils.NotFound())
++		utils.JSON(c, http.StatusNotFound, utils.NotFound())
++		return
+ 	}
+ 	if err := h.userStore.RemoveFollower(u, followerID); err != nil {
+-		return c.JSON(http.StatusUnprocessableEntity, utils.NewError(err))
++		utils.JSON(c, http.StatusUnprocessableEntity, utils.NewError(err))
++		return
+ 	}
+-	return c.JSON(http.StatusOK, newProfileResponse(h.userStore, userIDFromToken(c), u))
++	utils.JSON(c, http.StatusOK, newProfileResponse(h.userStore, userIDFromToken(c), u))
++	return
+ }
+ 
+-func userIDFromToken(c echo.Context) uint {
+-	id, ok := c.Get("user").(uint)
++func userIDFromToken(c *gin.Context) uint {
++	v, ok := c.Get("user")
++	if !ok {
++		return 0
++	}
++	id, ok := v.(uint)
+ 	if !ok {
+ 		return 0
+ 	}
+diff --git a/handler/user_test.go b/handler/user_test.go
+index 61f419d..3f078c4 100644
+--- a/handler/user_test.go
++++ b/handler/user_test.go
+@@ -6,10 +6,10 @@ import (
+ 	"strings"
+ 	"testing"
+ 
+-	"github.com/labstack/echo/v4"
+ 	"github.com/stretchr/testify/assert"
+-	"github.com/xesina/golang-echo-realworld-example-app/router/middleware"
+-	"github.com/xesina/golang-echo-realworld-example-app/utils"
++	"github.com/xesina/golang-gin-realworld-example-app/router"
++	"github.com/xesina/golang-gin-realworld-example-app/router/middleware"
++	"github.com/xesina/golang-gin-realworld-example-app/utils"
+ )
+ 
+ func TestSignUpCaseSuccess(t *testing.T) {
+@@ -18,11 +18,11 @@ func TestSignUpCaseSuccess(t *testing.T) {
+ 	var (
+ 		reqJSON = `{"user":{"username":"alice","email":"alice@realworld.io","password":"secret"}}`
+ 	)
+-	req := httptest.NewRequest(echo.POST, "/api/users", strings.NewReader(reqJSON))
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
++	req := httptest.NewRequest(http.MethodPost, "/api/users", strings.NewReader(reqJSON))
++	req.Header.Set("Content-Type", "application/json")
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	assert.NoError(t, h.SignUp(c))
++	c := newContext(rec, req)
++	h.SignUp(c)
+ 	if assert.Equal(t, http.StatusCreated, rec.Code) {
+ 		m := responseMap(rec.Body.Bytes(), "user")
+ 		assert.Equal(t, "alice", m["username"])
+@@ -39,11 +39,11 @@ func TestLoginCaseSuccess(t *testing.T) {
+ 	var (
+ 		reqJSON = `{"user":{"email":"user1@realworld.io","password":"secret"}}`
+ 	)
+-	req := httptest.NewRequest(echo.POST, "/api/users/login", strings.NewReader(reqJSON))
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
++	req := httptest.NewRequest(http.MethodPost, "/api/users/login", strings.NewReader(reqJSON))
++	req.Header.Set("Content-Type", "application/json")
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	assert.NoError(t, h.Login(c))
++	c := newContext(rec, req)
++	h.Login(c)
+ 	if assert.Equal(t, http.StatusOK, rec.Code) {
+ 		m := responseMap(rec.Body.Bytes(), "user")
+ 		assert.Equal(t, "user1", m["username"])
+@@ -58,11 +58,11 @@ func TestLoginCaseFailed(t *testing.T) {
+ 	var (
+ 		reqJSON = `{"user":{"email":"userx@realworld.io","password":"secret"}}`
+ 	)
+-	req := httptest.NewRequest(echo.POST, "/api/users/login", strings.NewReader(reqJSON))
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
++	req := httptest.NewRequest(http.MethodPost, "/api/users/login", strings.NewReader(reqJSON))
++	req.Header.Set("Content-Type", "application/json")
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	assert.NoError(t, h.Login(c))
++	c := newContext(rec, req)
++	h.Login(c)
+ 	assert.Equal(t, http.StatusForbidden, rec.Code)
+ }
+ 
+@@ -70,15 +70,12 @@ func TestCurrentUserCaseSuccess(t *testing.T) {
+ 	tearDown()
+ 	setup()
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.GET, "/api/users/login", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(1)))
++	req := httptest.NewRequest(http.MethodGet, "/api/users/login", nil)
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(1)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.CurrentUser(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req)
++	runWithJWT(c, jwtMiddleware, h.CurrentUser)
+ 	if assert.Equal(t, http.StatusOK, rec.Code) {
+ 		m := responseMap(rec.Body.Bytes(), "user")
+ 		assert.Equal(t, "user1", m["username"])
+@@ -91,15 +88,12 @@ func TestCurrentUserCaseInvalid(t *testing.T) {
+ 	tearDown()
+ 	setup()
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.GET, "/api/users/login", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(100)))
++	req := httptest.NewRequest(http.MethodGet, "/api/users/login", nil)
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(100)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.CurrentUser(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req)
++	runWithJWT(c, jwtMiddleware, h.CurrentUser)
+ 	assert.Equal(t, http.StatusNotFound, rec.Code)
+ }
+ 
+@@ -110,15 +104,12 @@ func TestUpdateUserEmail(t *testing.T) {
+ 		user1UpdateReq = `{"user":{"email":"user1@user1.me"}}`
+ 	)
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.PUT, "/api/user", strings.NewReader(user1UpdateReq))
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(1)))
++	req := httptest.NewRequest(http.MethodPut, "/api/user", strings.NewReader(user1UpdateReq))
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(1)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.UpdateUser(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req)
++	runWithJWT(c, jwtMiddleware, h.UpdateUser)
+ 	if assert.Equal(t, http.StatusOK, rec.Code) {
+ 		m := responseMap(rec.Body.Bytes(), "user")
+ 		assert.Equal(t, "user1", m["username"])
+@@ -134,15 +125,12 @@ func TestUpdateUserMultipleFields(t *testing.T) {
+ 		user1UpdateReq = `{"user":{"username":"user11","email":"user11@user11.me","bio":"user11 bio"}}`
+ 	)
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.PUT, "/api/user", strings.NewReader(user1UpdateReq))
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(1)))
++	req := httptest.NewRequest(http.MethodPut, "/api/user", strings.NewReader(user1UpdateReq))
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(1)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.UpdateUser(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req)
++	runWithJWT(c, jwtMiddleware, h.UpdateUser)
+ 	if assert.Equal(t, http.StatusOK, rec.Code) {
+ 		m := responseMap(rec.Body.Bytes(), "user")
+ 		assert.Equal(t, "user11", m["username"])
+@@ -156,18 +144,12 @@ func TestGetProfileCaseSuccess(t *testing.T) {
+ 	tearDown()
+ 	setup()
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.GET, "/api/profiles/:username", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(1)))
++	req := httptest.NewRequest(http.MethodGet, "/api/profiles/:username", nil)
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(1)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	c.SetPath("/api/profiles/:username")
+-	c.SetParamNames("username")
+-	c.SetParamValues("user1")
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.GetProfile(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req, "username", "user1")
++	runWithJWT(c, jwtMiddleware, h.GetProfile)
+ 	if assert.Equal(t, http.StatusOK, rec.Code) {
+ 		m := responseMap(rec.Body.Bytes(), "profile")
+ 		assert.Equal(t, "user1", m["username"])
+@@ -181,18 +163,12 @@ func TestGetProfileCaseNotFound(t *testing.T) {
+ 	tearDown()
+ 	setup()
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.GET, "/api/profiles/:username", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(1)))
++	req := httptest.NewRequest(http.MethodGet, "/api/profiles/:username", nil)
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(1)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	c.SetPath("/api/profiles/:username")
+-	c.SetParamNames("username")
+-	c.SetParamValues("userx")
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.GetProfile(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req, "username", "userx")
++	runWithJWT(c, jwtMiddleware, h.GetProfile)
+ 	assert.Equal(t, http.StatusNotFound, rec.Code)
+ }
+ 
+@@ -200,18 +176,12 @@ func TestFollowCaseSuccess(t *testing.T) {
+ 	tearDown()
+ 	setup()
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.POST, "/", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(1)))
++	req := httptest.NewRequest(http.MethodPost, "/", nil)
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(1)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	c.SetPath("/api/profiles/:username/follow")
+-	c.SetParamNames("username")
+-	c.SetParamValues("user2")
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.Follow(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req, "username", "user2")
++	runWithJWT(c, jwtMiddleware, h.Follow)
+ 	if assert.Equal(t, http.StatusOK, rec.Code) {
+ 		m := responseMap(rec.Body.Bytes(), "profile")
+ 		assert.Equal(t, "user2", m["username"])
+@@ -225,18 +195,12 @@ func TestFollowCaseInvalidUser(t *testing.T) {
+ 	tearDown()
+ 	setup()
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.POST, "/", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(1)))
++	req := httptest.NewRequest(http.MethodPost, "/", nil)
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(1)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	c.SetPath("/api/profiles/:username/follow")
+-	c.SetParamNames("username")
+-	c.SetParamValues("userx")
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.Follow(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req, "username", "userx")
++	runWithJWT(c, jwtMiddleware, h.Follow)
+ 	assert.Equal(t, http.StatusNotFound, rec.Code)
+ }
+ 
+@@ -244,18 +208,12 @@ func TestUnfollow(t *testing.T) {
+ 	tearDown()
+ 	setup()
+ 	jwtMiddleware := middleware.JWT(utils.JWTSecret)
+-	req := httptest.NewRequest(echo.DELETE, "/api/profiles/:username/follow", nil)
+-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+-	req.Header.Set(echo.HeaderAuthorization, authHeader(utils.GenerateJWT(1)))
++	req := httptest.NewRequest(http.MethodDelete, "/api/profiles/:username/follow", nil)
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", authHeader(utils.GenerateJWT(1)))
+ 	rec := httptest.NewRecorder()
+-	c := e.NewContext(req, rec)
+-	c.SetPath("/api/profiles/:username/follow")
+-	c.SetParamNames("username")
+-	c.SetParamValues("user2")
+-	err := jwtMiddleware(func(context echo.Context) error {
+-		return h.Unfollow(c)
+-	})(c)
+-	assert.NoError(t, err)
++	c := newContext(rec, req, "username", "user2")
++	runWithJWT(c, jwtMiddleware, h.Unfollow)
+ 	if assert.Equal(t, http.StatusOK, rec.Code) {
+ 		m := responseMap(rec.Body.Bytes(), "profile")
+ 		assert.Equal(t, "user2", m["username"])
+@@ -264,3 +222,33 @@ func TestUnfollow(t *testing.T) {
+ 		assert.Equal(t, false, m["following"])
+ 	}
+ }
++
++// Reading a profile is optional-auth per the RealWorld spec. This drives the
++// real route registration so the group's middleware wiring is what is tested.
++func TestGetProfileWithoutAuth(t *testing.T) {
++	tearDown()
++	setup()
++	r := router.New()
++	h.Register(r.Group("/api"))
++
++	rec := httptest.NewRecorder()
++	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/profiles/user1", nil))
++
++	if assert.Equal(t, http.StatusOK, rec.Code) {
++		m := responseMap(rec.Body.Bytes(), "profile")
++		assert.Equal(t, "user1", m["username"])
++		assert.Equal(t, false, m["following"], "an anonymous caller follows nobody")
++	}
++}
++
++// ...while following still requires a token.
++func TestFollowWithoutAuthIsRejected(t *testing.T) {
++	tearDown()
++	setup()
++	r := router.New()
++	h.Register(r.Group("/api"))
++
++	rec := httptest.NewRecorder()
++	r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/profiles/user2/follow", nil))
++	assert.Equal(t, http.StatusUnauthorized, rec.Code)
++}
+diff --git a/main.go b/main.go
+index dbd2a55..0bc848d 100644
+--- a/main.go
++++ b/main.go
+@@ -1,13 +1,18 @@
+ package main
+ 
+ import (
+-	"github.com/xesina/golang-echo-realworld-example-app/db"
+-	"github.com/xesina/golang-echo-realworld-example-app/handler"
+-	"github.com/xesina/golang-echo-realworld-example-app/router"
+-	"github.com/xesina/golang-echo-realworld-example-app/store"
+-
+-	echoSwagger "github.com/swaggo/echo-swagger"                 // echo-swagger middleware
+-	_ "github.com/xesina/golang-echo-realworld-example-app/docs" // docs is generated by Swag CLI, you have to import it.
++	"log"
++	"net/http"
++	"os"
++
++	"github.com/xesina/golang-gin-realworld-example-app/db"
++	"github.com/xesina/golang-gin-realworld-example-app/handler"
++	"github.com/xesina/golang-gin-realworld-example-app/router"
++	"github.com/xesina/golang-gin-realworld-example-app/store"
++
++	swaggerFiles "github.com/swaggo/files"                      // swagger embedded files
++	ginSwagger "github.com/swaggo/gin-swagger"                  // gin-swagger middleware
++	_ "github.com/xesina/golang-gin-realworld-example-app/docs" // docs is generated by Swag CLI, you have to import it.
+ )
+ 
+ // @title Swagger Example API
+@@ -26,10 +31,20 @@ import (
+ // @in header
+ // @name Authorization
+ 
++// listenAddr is the address the server binds: the ADDR environment variable when it is set,
++// otherwise all interfaces on port 8585. The original bound the loopback address only, which
++// nothing outside the machine or container can reach.
++func listenAddr() string {
++	if addr := os.Getenv("ADDR"); addr != "" {
++		return addr
++	}
++	return "0.0.0.0:8585"
++}
++
+ func main() {
+ 	r := router.New()
+ 
+-	r.GET("/swagger/*", echoSwagger.WrapHandler)
++	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+ 
+ 	v1 := r.Group("/api")
+ 
+@@ -40,5 +55,5 @@ func main() {
+ 	as := store.NewArticleStore(d)
+ 	h := handler.NewHandler(us, as)
+ 	h.Register(v1)
+-	r.Logger.Fatal(r.Start("127.0.0.1:8585"))
++	log.Fatal(http.ListenAndServe(listenAddr(), router.RemoveTrailingSlash(r)))
+ }
+diff --git a/main_test.go b/main_test.go
+new file mode 100644
+index 0000000..25c1a03
+--- /dev/null
++++ b/main_test.go
+@@ -0,0 +1,27 @@
++package main
++
++import (
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++)
++
++// The listen address comes from ADDR when it is set and is 0.0.0.0:8585 otherwise.
++func TestListenAddr(t *testing.T) {
++	cases := []struct {
++		name string
++		env  map[string]string
++		want string
++	}{
++		{"binds all interfaces by default", nil, "0.0.0.0:8585"},
++		{"uses ADDR when it is set", map[string]string{"ADDR": "10.0.0.1:1234"}, "10.0.0.1:1234"},
++	}
++	for _, tc := range cases {
++		t.Run(tc.name, func(t *testing.T) {
++			for k, v := range tc.env {
++				t.Setenv(k, v)
++			}
++			assert.Equal(t, tc.want, listenAddr())
++		})
++	}
++}
+diff --git a/readme.md b/readme.md
+index bb85570..b655f07 100644
+--- a/readme.md
++++ b/readme.md
+@@ -1,19 +1,19 @@
+ # ![RealWorld Example App](logo.png)
+ 
+-> ### Golang/Echo codebase containing real world examples (CRUD, auth, advanced patterns, etc) that adheres to the [RealWorld](https://github.com/gothinkster/realworld) spec and API.
++> ### Golang/Gin codebase containing real world examples (CRUD, auth, advanced patterns, etc) that adheres to the [RealWorld](https://github.com/gothinkster/realworld) spec and API.
+ 
+ ### [Demo](https://github.com/gothinkster/realworld)&nbsp;&nbsp;&nbsp;&nbsp;[RealWorld](https://github.com/gothinkster/realworld)
+ 
+-[![Build Status](https://travis-ci.org/xesina/golang-echo-realworld-example-app.svg?branch=master)](https://travis-ci.org/xesina/golang-echo-realworld-example-app)
++[![Build Status](https://github.com/xesina/golang-gin-realworld-example-app/actions/workflows/go.yml/badge.svg)](https://github.com/xesina/golang-gin-realworld-example-app/actions/workflows/go.yml)
+ 
+-This codebase was created to demonstrate a fully fledged fullstack application built with **Golang/Echo** including CRUD operations, authentication, routing, pagination, and more.
++This codebase was created to demonstrate a fully fledged fullstack application built with **Golang/Gin** including CRUD operations, authentication, routing, pagination, and more.
+ 
+ ## Getting started
+ 
+-### Install Golang (go1.11+)
++### Install Golang (go1.25+)
+ 
+ Please check the official golang installation guide before you start. [Official Documentation](https://golang.org/doc/install)
+-Also make sure you have installed a go1.11+ version.
++Also make sure you have installed a go1.25+ version.
+ 
+ ### Environment Config
+ 
+@@ -35,19 +35,19 @@ For more info and detailed instructions please check this guide: [Setting GOPATH
+ Clone this repository:
+ 
+ ```bash
+-➜ git clone https://github.com/xesina/golang-echo-realworld-example-app.git
++➜ git clone https://github.com/xesina/golang-gin-realworld-example-app.git
+ ```
+ 
+ Or simply use the following command which will handle cloning the repo:
+ 
+ ```bash
+-➜ go get -u -v github.com/xesina/golang-echo-realworld-example-app
++➜ go get -u -v github.com/xesina/golang-gin-realworld-example-app
+ ```
+ 
+ Switch to the repo folder
+ 
+ ```bash
+-➜ cd $GOPATH/src/github.com/xesina/golang-echo-realworld-example-app
++➜ cd golang-gin-realworld-example-app
+ ```
+ 
+ ### Install dependencies
+diff --git a/router/middleware/jwt.go b/router/middleware/jwt.go
+index ea5325c..54dbdf2 100644
+--- a/router/middleware/jwt.go
++++ b/router/middleware/jwt.go
+@@ -1,12 +1,13 @@
+ package middleware
+ 
+ import (
++	"errors"
+ 	"fmt"
+ 	"net/http"
+ 
+ 	"github.com/dgrijalva/jwt-go"
+-	"github.com/labstack/echo/v4"
+-	"github.com/xesina/golang-echo-realworld-example-app/utils"
++	"github.com/gin-gonic/gin"
++	"github.com/xesina/golang-gin-realworld-example-app/utils"
+ )
+ 
+ type (
+@@ -14,57 +15,59 @@ type (
+ 		Skipper    Skipper
+ 		SigningKey interface{}
+ 	}
+-	Skipper      func(c echo.Context) bool
+-	jwtExtractor func(echo.Context) (string, error)
++	Skipper      func(c *gin.Context) bool
++	jwtExtractor func(*gin.Context) (string, error)
+ )
+ 
+ var (
+-	ErrJWTMissing = echo.NewHTTPError(http.StatusUnauthorized, "missing or malformed jwt")
+-	ErrJWTInvalid = echo.NewHTTPError(http.StatusForbidden, "invalid or expired jwt")
++	ErrJWTMissing = errors.New("missing or malformed jwt")
++	ErrJWTInvalid = errors.New("invalid or expired jwt")
+ )
+ 
+-func JWT(key interface{}) echo.MiddlewareFunc {
++func JWT(key interface{}) gin.HandlerFunc {
+ 	c := JWTConfig{}
+ 	c.SigningKey = key
+ 	return JWTWithConfig(c)
+ }
+ 
+-func JWTWithConfig(config JWTConfig) echo.MiddlewareFunc {
++func JWTWithConfig(config JWTConfig) gin.HandlerFunc {
+ 	extractor := jwtFromHeader("Authorization", "Token")
+-	return func(next echo.HandlerFunc) echo.HandlerFunc {
+-		return func(c echo.Context) error {
+-			auth, err := extractor(c)
+-			if err != nil {
+-				if config.Skipper != nil {
+-					if config.Skipper(c) {
+-						return next(c)
+-					}
++	return func(c *gin.Context) {
++		auth, err := extractor(c)
++		if err != nil {
++			if config.Skipper != nil {
++				if config.Skipper(c) {
++					c.Next()
++					return
+ 				}
+-				return c.JSON(http.StatusUnauthorized, utils.NewError(err))
+ 			}
+-			token, err := jwt.Parse(auth, func(token *jwt.Token) (interface{}, error) {
+-				if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+-					return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+-				}
+-				return config.SigningKey, nil
+-			})
+-			if err != nil {
+-				return c.JSON(http.StatusForbidden, utils.NewError(ErrJWTInvalid))
+-			}
+-			if claims, ok := token.Claims.(jwt.MapClaims); ok && token.Valid {
+-				userID := uint(claims["id"].(float64))
+-				c.Set("user", userID)
+-				return next(c)
++			utils.AbortJSON(c, http.StatusUnauthorized, utils.NewError(err))
++			return
++		}
++		token, err := jwt.Parse(auth, func(token *jwt.Token) (interface{}, error) {
++			if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
++				return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+ 			}
+-			return c.JSON(http.StatusForbidden, utils.NewError(ErrJWTInvalid))
++			return config.SigningKey, nil
++		})
++		if err != nil {
++			utils.AbortJSON(c, http.StatusForbidden, utils.NewError(ErrJWTInvalid))
++			return
++		}
++		if claims, ok := token.Claims.(jwt.MapClaims); ok && token.Valid {
++			userID := uint(claims["id"].(float64))
++			c.Set("user", userID)
++			c.Next()
++			return
+ 		}
++		utils.AbortJSON(c, http.StatusForbidden, utils.NewError(ErrJWTInvalid))
+ 	}
+ }
+ 
+ // jwtFromHeader returns a `jwtExtractor` that extracts token from the request header.
+ func jwtFromHeader(header string, authScheme string) jwtExtractor {
+-	return func(c echo.Context) (string, error) {
+-		auth := c.Request().Header.Get(header)
++	return func(c *gin.Context) (string, error) {
++		auth := c.Request.Header.Get(header)
+ 		l := len(authScheme)
+ 		if len(auth) > l+1 && auth[:l] == authScheme {
+ 			return auth[l+1:], nil
+diff --git a/router/middleware/jwt_test.go b/router/middleware/jwt_test.go
+new file mode 100644
+index 0000000..791011f
+--- /dev/null
++++ b/router/middleware/jwt_test.go
+@@ -0,0 +1,113 @@
++package middleware
++
++import (
++	"encoding/json"
++	"net/http"
++	"net/http/httptest"
++	"testing"
++
++	"github.com/gin-gonic/gin"
++	"github.com/stretchr/testify/assert"
++	"github.com/xesina/golang-gin-realworld-example-app/utils"
++)
++
++func TestMain(m *testing.M) {
++	gin.SetMode(gin.TestMode)
++	m.Run()
++}
++
++// run drives mw with the given Authorization header and method, reporting
++// whether the chain was allowed to continue and what the user id ended up as.
++func run(t *testing.T, mw gin.HandlerFunc, method, authHeader string) (*httptest.ResponseRecorder, bool, uint) {
++	t.Helper()
++	rec := httptest.NewRecorder()
++	c, _ := gin.CreateTestContext(rec)
++	c.Request = httptest.NewRequest(method, "/api/user", nil)
++	if authHeader != "" {
++		c.Request.Header.Set("Authorization", authHeader)
++	}
++	mw(c)
++	var id uint
++	if v, ok := c.Get("user"); ok {
++		id, _ = v.(uint)
++	}
++	return rec, !c.IsAborted(), id
++}
++
++func errorBody(t *testing.T, rec *httptest.ResponseRecorder) string {
++	t.Helper()
++	var e struct {
++		Errors struct {
++			Body string `json:"body"`
++		} `json:"errors"`
++	}
++	assert.NoError(t, json.Unmarshal(rec.Body.Bytes(), &e))
++	return e.Errors.Body
++}
++
++func TestJWTMissingToken(t *testing.T) {
++	rec, proceeded, _ := run(t, JWT(utils.JWTSecret), http.MethodGet, "")
++	assert.False(t, proceeded, "chain must be aborted when no token is present")
++	assert.Equal(t, http.StatusUnauthorized, rec.Code)
++	assert.Equal(t, "missing or malformed jwt", errorBody(t, rec))
++}
++
++func TestJWTMalformedScheme(t *testing.T) {
++	// the extractor only accepts the "Token" scheme
++	rec, proceeded, _ := run(t, JWT(utils.JWTSecret), http.MethodGet, "Bearer "+utils.GenerateJWT(1))
++	assert.False(t, proceeded)
++	assert.Equal(t, http.StatusUnauthorized, rec.Code)
++}
++
++func TestJWTInvalidToken(t *testing.T) {
++	rec, proceeded, _ := run(t, JWT(utils.JWTSecret), http.MethodGet, "Token not-a-jwt-at-all")
++	assert.False(t, proceeded, "chain must be aborted for an unparseable token")
++	assert.Equal(t, http.StatusForbidden, rec.Code)
++	assert.Equal(t, "invalid or expired jwt", errorBody(t, rec))
++}
++
++func TestJWTWrongSigningKey(t *testing.T) {
++	// a well formed token signed by somebody else must not be accepted
++	rec, proceeded, _ := run(t, JWTWithConfig(JWTConfig{SigningKey: []byte("not-the-secret")}),
++		http.MethodGet, "Token "+utils.GenerateJWT(1))
++	assert.False(t, proceeded)
++	assert.Equal(t, http.StatusForbidden, rec.Code)
++}
++
++func TestJWTValidTokenSetsUser(t *testing.T) {
++	rec, proceeded, id := run(t, JWT(utils.JWTSecret), http.MethodGet, "Token "+utils.GenerateJWT(42))
++	assert.True(t, proceeded, "chain must continue for a valid token")
++	assert.Equal(t, uint(42), id, "the claim's user id must reach the handler")
++	assert.Equal(t, http.StatusOK, rec.Code)
++}
++
++func TestJWTSkipperAllowsAnonymous(t *testing.T) {
++	mw := JWTWithConfig(JWTConfig{
++		Skipper:    func(c *gin.Context) bool { return c.Request.Method == http.MethodGet },
++		SigningKey: utils.JWTSecret,
++	})
++	_, proceeded, id := run(t, mw, http.MethodGet, "")
++	assert.True(t, proceeded, "skipper must let an anonymous GET through")
++	assert.Equal(t, uint(0), id, "an anonymous request carries no user id")
++}
++
++func TestJWTSkipperStillRejectsOtherMethods(t *testing.T) {
++	mw := JWTWithConfig(JWTConfig{
++		Skipper:    func(c *gin.Context) bool { return c.Request.Method == http.MethodGet },
++		SigningKey: utils.JWTSecret,
++	})
++	rec, proceeded, _ := run(t, mw, http.MethodPost, "")
++	assert.False(t, proceeded, "a skipper for GET must not exempt POST")
++	assert.Equal(t, http.StatusUnauthorized, rec.Code)
++}
++
++func TestJWTSkipperNotConsultedWhenTokenPresent(t *testing.T) {
++	// the skipper only governs the missing-token case; a bad token is still bad
++	mw := JWTWithConfig(JWTConfig{
++		Skipper:    func(c *gin.Context) bool { return true },
++		SigningKey: utils.JWTSecret,
++	})
++	rec, proceeded, _ := run(t, mw, http.MethodGet, "Token garbage")
++	assert.False(t, proceeded)
++	assert.Equal(t, http.StatusForbidden, rec.Code)
++}
+diff --git a/router/router.go b/router/router.go
+index 2d4c565..08a16a5 100644
+--- a/router/router.go
++++ b/router/router.go
+@@ -1,21 +1,67 @@
+ package router
+ 
+ import (
+-	"github.com/labstack/echo/v4"
+-	"github.com/labstack/echo/v4/middleware"
+-	"github.com/labstack/gommon/log"
++	"net/http"
++	"strings"
++
++	"github.com/gin-contrib/cors"
++	"github.com/gin-gonic/gin"
++	"github.com/xesina/golang-gin-realworld-example-app/utils"
+ )
+ 
+-func New() *echo.Echo {
+-	e := echo.New()
+-	e.Logger.SetLevel(log.DEBUG)
+-	e.Pre(middleware.RemoveTrailingSlash())
+-	e.Use(middleware.Logger())
+-	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
+-		AllowOrigins: []string{"*"},
+-		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization},
+-		AllowMethods: []string{echo.GET, echo.HEAD, echo.PUT, echo.PATCH, echo.POST, echo.DELETE},
++func New() *gin.Engine {
++	r := gin.New()
++	// Echo rewrote the path before routing, so a trailing slash never produced
++	// a redirect. RemoveTrailingSlash below reproduces that, which means gin's
++	// own redirecting behaviour has to be switched off.
++	r.RedirectTrailingSlash = false
++	r.Use(gin.Logger())
++	r.Use(gin.Recovery())
++	// echo's CORS middleware set Vary: Origin on every response; gin-contrib
++	// omits it when all origins are allowed, and adds its own Vary list on a
++	// preflight, so it is set here for everything except preflights.
++	r.Use(func(c *gin.Context) {
++		if c.Request.Method != http.MethodOptions {
++			c.Writer.Header().Set("Vary", "Origin")
++		}
++		c.Next()
++	})
++	r.Use(cors.New(cors.Config{
++		AllowAllOrigins: true,
++		AllowHeaders:    []string{"Origin", "Content-Type", "Accept", "Authorization"},
++		AllowMethods: []string{
++			http.MethodGet,
++			http.MethodHead,
++			http.MethodPut,
++			http.MethodPatch,
++			http.MethodPost,
++			http.MethodDelete,
++		},
+ 	}))
+-	e.Validator = NewValidator()
+-	return e
++	// echo answered an unmatched route with JSON, and every other response this
++	// API produces is JSON; gin's defaults are plain text.
++	r.HandleMethodNotAllowed = true
++	r.NoRoute(func(c *gin.Context) {
++		utils.JSON(c, http.StatusNotFound, gin.H{"message": "Not Found"})
++	})
++	r.NoMethod(func(c *gin.Context) {
++		utils.JSON(c, http.StatusMethodNotAllowed, gin.H{"message": "Method Not Allowed"})
++	})
++
++	return r
++}
++
++// RemoveTrailingSlash strips a trailing slash from the request path before the
++// engine routes it, the way echo's RemoveTrailingSlash pre-middleware did.
++func RemoveTrailingSlash(h http.Handler) http.Handler {
++	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		if p := r.URL.Path; len(p) > 1 && strings.HasSuffix(p, "/") {
++			trimmed := strings.TrimRight(p, "/")
++			if trimmed == "" {
++				trimmed = "/"
++			}
++			r.URL.Path = trimmed
++		}
++		h.ServeHTTP(w, r)
++	})
+ }
+diff --git a/router/router_test.go b/router/router_test.go
+new file mode 100644
+index 0000000..dddf9cd
+--- /dev/null
++++ b/router/router_test.go
+@@ -0,0 +1,87 @@
++package router
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"testing"
++
++	"github.com/gin-gonic/gin"
++	"github.com/stretchr/testify/assert"
++)
++
++func TestMain(m *testing.M) {
++	gin.SetMode(gin.TestMode)
++	m.Run()
++}
++
++// RemoveTrailingSlash stands in for echo's pre-routing middleware, which
++// rewrote the path rather than redirecting. These assert the rewrite, and that
++// no redirect is produced.
++func TestRemoveTrailingSlashRewritesPath(t *testing.T) {
++	cases := []struct {
++		name string
++		in   string
++		want string
++	}{
++		{"strips one trailing slash", "/api/tags/", "/api/tags"},
++		{"strips repeated trailing slashes", "/api/tags///", "/api/tags"},
++		{"leaves a path without one alone", "/api/tags", "/api/tags"},
++		{"preserves root", "/", "/"},
++		{"collapses an all-slash path back to root", "//", "/"},
++		{"collapses a longer all-slash path back to root", "////", "/"},
++		{"only touches the tail", "/api/articles/some-slug/", "/api/articles/some-slug"},
++	}
++	for _, tc := range cases {
++		t.Run(tc.name, func(t *testing.T) {
++			var seen string
++			h := RemoveTrailingSlash(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++				seen = r.URL.Path
++				w.WriteHeader(http.StatusOK)
++			}))
++			rec := httptest.NewRecorder()
++			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.in, nil))
++			assert.Equal(t, tc.want, seen, "path handed to the router")
++			assert.Equal(t, http.StatusOK, rec.Code, "must rewrite, never redirect")
++		})
++	}
++}
++
++// A route registered without a trailing slash must be reachable with one, and
++// answer directly rather than with gin's 301.
++func TestRemoveTrailingSlashReachesTheRoute(t *testing.T) {
++	r := New()
++	r.GET("/api/tags", func(c *gin.Context) { c.String(http.StatusOK, "tags") })
++
++	rec := httptest.NewRecorder()
++	RemoveTrailingSlash(r).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/tags/", nil))
++
++	assert.Equal(t, http.StatusOK, rec.Code)
++	assert.Equal(t, "tags", rec.Body.String())
++}
++
++func TestValidatorRejectsAndAccepts(t *testing.T) {
++	type payload struct {
++		Email string `validate:"required,email"`
++	}
++	assert.Error(t, Validate(&payload{Email: "not-an-email"}))
++	assert.NoError(t, Validate(&payload{Email: "user@example.com"}))
++}
++
++// echo answered unmatched routes and wrong methods with JSON; gin's defaults
++// are plain text, which would have been the only non-JSON response the API
++// produced.
++func TestNoRouteAndNoMethodAnswerJSON(t *testing.T) {
++	r := New()
++	r.GET("/api/tags", func(c *gin.Context) { c.String(http.StatusOK, "tags") })
++
++	rec := httptest.NewRecorder()
++	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/nope", nil))
++	assert.Equal(t, http.StatusNotFound, rec.Code)
++	assert.JSONEq(t, `{"message":"Not Found"}`, rec.Body.String())
++	assert.Contains(t, rec.Header().Get("Content-Type"), "application/json")
++
++	rec = httptest.NewRecorder()
++	r.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/tags", nil))
++	assert.Equal(t, http.StatusMethodNotAllowed, rec.Code)
++	assert.JSONEq(t, `{"message":"Method Not Allowed"}`, rec.Body.String())
++}
+diff --git a/router/validator.go b/router/validator.go
+index 2a1c36e..941e13a 100644
+--- a/router/validator.go
++++ b/router/validator.go
+@@ -15,3 +15,11 @@ type Validator struct {
+ func (v *Validator) Validate(i interface{}) error {
+ 	return v.validator.Struct(i)
+ }
++
++// gin has no per-engine validator hook to hang this off, the way echo's
++// Echo.Validator did, so request binding calls Validate directly.
++var defaultValidator = NewValidator()
++
++func Validate(i interface{}) error {
++	return defaultValidator.Validate(i)
++}
+diff --git a/store/article.go b/store/article.go
+index d3eeab0..560806d 100644
+--- a/store/article.go
++++ b/store/article.go
+@@ -2,7 +2,7 @@ package store
+ 
+ import (
+ 	"github.com/jinzhu/gorm"
+-	"github.com/xesina/golang-echo-realworld-example-app/model"
++	"github.com/xesina/golang-gin-realworld-example-app/model"
+ )
+ 
+ type ArticleStore struct {
+@@ -244,7 +244,7 @@ func (as *ArticleStore) ListFeed(userID uint, offset, limit int) ([]model.Articl
+ 		Limit(limit).
+ 		Order("created_at desc").
+ 		Find(&articles)
+-	as.db.Where(&model.Article{AuthorID: u.ID}).Model(&model.Article{}).Count(&count)
++	as.db.Where("author_id in (?)", ids).Model(&model.Article{}).Count(&count)
+ 
+ 	return articles, count, nil
+ }
+diff --git a/store/user.go b/store/user.go
+index 16a14bf..b0cebef 100644
+--- a/store/user.go
++++ b/store/user.go
+@@ -2,7 +2,7 @@ package store
+ 
+ import (
+ 	"github.com/jinzhu/gorm"
+-	"github.com/xesina/golang-echo-realworld-example-app/model"
++	"github.com/xesina/golang-gin-realworld-example-app/model"
+ )
+ 
+ type UserStore struct {
+diff --git a/user/user.go b/user/user.go
+index 219b5aa..cbab5f9 100644
+--- a/user/user.go
++++ b/user/user.go
+@@ -1,7 +1,7 @@
+ package user
+ 
+ import (
+-	"github.com/xesina/golang-echo-realworld-example-app/model"
++	"github.com/xesina/golang-gin-realworld-example-app/model"
+ )
+ 
+ type Store interface {
+diff --git a/utils/errors.go b/utils/errors.go
+index e36f8c4..a286267 100644
+--- a/utils/errors.go
++++ b/utils/errors.go
+@@ -3,7 +3,6 @@ package utils
+ import (
+ 	"fmt"
+ 
+-	"github.com/labstack/echo/v4"
+ 	"gopkg.in/go-playground/validator.v9"
+ )
+ 
+@@ -14,12 +13,7 @@ type Error struct {
+ func NewError(err error) Error {
+ 	e := Error{}
+ 	e.Errors = make(map[string]interface{})
+-	switch v := err.(type) {
+-	case *echo.HTTPError:
+-		e.Errors["body"] = v.Message
+-	default:
+-		e.Errors["body"] = v.Error()
+-	}
++	e.Errors["body"] = err.Error()
+ 	return e
+ }
+ 
+diff --git a/utils/render.go b/utils/render.go
+new file mode 100644
+index 0000000..ffcbb0b
+--- /dev/null
++++ b/utils/render.go
+@@ -0,0 +1,47 @@
++package utils
++
++import (
++	"encoding/json"
++	"net/http"
++
++	"github.com/gin-gonic/gin"
++)
++
++// echo encoded responses with a streaming json encoder, which terminates each
++// document with a newline, and labelled them with an upper case charset. gin
++// marshals without the newline and lower cases the charset, so responses are
++// rendered through this type instead of gin's own to keep both bytes identical
++// to the pre-migration server.
++type jsonRender struct {
++	data interface{}
++}
++
++var jsonContentType = []string{"application/json; charset=UTF-8"}
++
++func (r jsonRender) Render(w http.ResponseWriter) error {
++	r.WriteContentType(w)
++	b, err := json.Marshal(r.data)
++	if err != nil {
++		return err
++	}
++	_, err = w.Write(append(b, '\n'))
++	return err
++}
++
++func (r jsonRender) WriteContentType(w http.ResponseWriter) {
++	header := w.Header()
++	if len(header["Content-Type"]) == 0 {
++		header["Content-Type"] = jsonContentType
++	}
++}
++
++// JSON writes obj as the response body with the given status code.
++func JSON(c *gin.Context, code int, obj interface{}) {
++	c.Render(code, jsonRender{data: obj})
++}
++
++// AbortJSON is JSON, for a middleware that is refusing the request.
++func AbortJSON(c *gin.Context, code int, obj interface{}) {
++	c.Abort()
++	JSON(c, code, obj)
++}

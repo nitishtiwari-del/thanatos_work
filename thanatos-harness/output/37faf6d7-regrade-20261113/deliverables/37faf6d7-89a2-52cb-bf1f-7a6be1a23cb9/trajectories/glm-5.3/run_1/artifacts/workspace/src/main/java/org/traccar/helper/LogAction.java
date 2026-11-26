@@ -1,0 +1,198 @@
+/*
+ * Copyright 2026 Anton Tananaev (anton@traccar.org)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.traccar.helper;
+
+import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.traccar.model.Action;
+import org.traccar.model.BaseModel;
+import org.traccar.model.Device;
+import org.traccar.model.Group;
+import org.traccar.storage.Storage;
+import org.traccar.storage.StorageException;
+import org.traccar.storage.query.Columns;
+import org.traccar.storage.query.Request;
+
+import jakarta.inject.Inject;
+import java.beans.Introspector;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Date;
+import java.util.List;
+
+public final class LogAction {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(LogAction.class);
+
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter
+            .ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
+
+    private final Storage storage;
+
+    @Inject
+    public LogAction(Storage storage) {
+        this.storage = storage;
+    }
+
+    private static final String ACTION_CREATE = "create";
+    private static final String ACTION_EDIT = "edit";
+    private static final String ACTION_REMOVE = "remove";
+
+    private static final String ACTION_LINK = "link";
+    private static final String ACTION_UNLINK = "unlink";
+
+    private static final String ACTION_LOGIN = "login";
+    private static final String ACTION_LOGOUT = "logout";
+    private static final String ACTION_DENIED = "denied";
+
+    private static final String ACTION_ACCUMULATORS = "accumulators";
+    private static final String ACTION_COMMAND = "command";
+    private static final String ACTION_REPORT = "report";
+
+    public void create(String address, long userId, BaseModel object) {
+        logObjectAction(address, ACTION_CREATE, userId, object.getClass(), object.getId());
+    }
+
+    public void edit(String address, long userId, BaseModel object) {
+        logObjectAction(address, ACTION_EDIT, userId, object.getClass(), object.getId());
+    }
+
+    public void remove(String address, long userId, Class<?> clazz, long objectId) {
+        logObjectAction(address, ACTION_REMOVE, userId, clazz, objectId);
+    }
+
+    public void link(
+            String address, long userId, Class<?> owner, long ownerId, Class<?> property, long propertyId) {
+        logLinkAction(address, ACTION_LINK, userId, owner, ownerId, property, propertyId);
+    }
+
+    public void unlink(
+            String address, long userId, Class<?> owner, long ownerId, Class<?> property, long propertyId) {
+        logLinkAction(address, ACTION_UNLINK, userId, owner, ownerId, property, propertyId);
+    }
+
+    public void login(String address, long userId) {
+        logLoginAction(address, ACTION_LOGIN, userId);
+    }
+
+    public void logout(String address, long userId) {
+        logLoginAction(address, ACTION_LOGOUT, userId);
+    }
+
+    public void token(String address, long userId, long tokenId) {
+        Action action = new Action();
+        action.setAddress(address);
+        action.setUserId(userId);
+        action.setActionType(ACTION_CREATE);
+        action.setObjectType("token");
+        action.setObjectId(tokenId);
+        storeAction(action);
+    }
+
+    public void failedLogin(String address) {
+        Action action = new Action();
+        action.setAddress(address);
+        action.setActionType(ACTION_DENIED);
+        storeAction(action);
+
+        LOGGER.info(String.format(
+                "login failed from: %s",
+                StringUtils.isEmpty(action.getAddress()) ? "unknown" : action.getAddress()));
+    }
+
+    public void resetAccumulators(String address, long userId, long deviceId) {
+        Action action = new Action();
+        action.setAddress(address);
+        action.setUserId(userId);
+        action.setActionType(ACTION_ACCUMULATORS);
+        action.setObjectType(Introspector.decapitalize(Device.class.getSimpleName()));
+        action.setObjectId(deviceId);
+        storeAction(action);
+    }
+
+    public void command(String address, long userId, long groupId, long deviceId, String type) {
+        Action action = new Action();
+        action.setAddress(address);
+        action.setUserId(userId);
+        action.setActionType(ACTION_COMMAND);
+        if (groupId > 0) {
+            action.setObjectType(Introspector.decapitalize(Group.class.getSimpleName()));
+            action.setObjectId(groupId);
+        } else {
+            action.setObjectType(Introspector.decapitalize(Device.class.getSimpleName()));
+            action.setObjectId(deviceId);
+        }
+        storeAction(action);
+    }
+
+    public void report(
+            String address, long userId, boolean scheduled, String report,
+            Date from, Date to, List<Long> deviceIds, List<Long> groupIds) {
+        Action action = new Action();
+        action.setAddress(address);
+        action.setUserId(userId);
+        action.setActionType(ACTION_REPORT);
+        action.set("scheduled", scheduled ? true : null);
+        action.set("type", report);
+        action.set("from", DATE_FORMAT.format(from.toInstant()));
+        action.set("to", DATE_FORMAT.format(to.toInstant()));
+        action.set("devices", deviceIds.toString());
+        action.set("groups", groupIds.toString());
+        storeAction(action);
+    }
+
+    private void logObjectAction(String address, String actionType, long userId, Class<?> clazz, long objectId) {
+        Action action = new Action();
+        action.setAddress(address);
+        action.setUserId(userId);
+        action.setActionType(actionType);
+        action.setObjectType(Introspector.decapitalize(clazz.getSimpleName()));
+        action.setObjectId(objectId);
+        storeAction(action);
+    }
+
+    private void logLinkAction(
+            String address, String actionType, long userId, Class<?> owner, long ownerId,
+            Class<?> property, long propertyId) {
+        Action action = new Action();
+        action.setAddress(address);
+        action.setUserId(userId);
+        action.setActionType(actionType);
+        action.setObjectType(Introspector.decapitalize(owner.getSimpleName()));
+        action.setObjectId(ownerId);
+        action.set("property", Introspector.decapitalize(property.getSimpleName()));
+        action.set("propertyId", propertyId);
+        storeAction(action);
+    }
+
+    private void logLoginAction(String address, String actionType, long userId) {
+        Action action = new Action();
+        action.setAddress(address);
+        action.setUserId(userId);
+        action.setActionType(actionType);
+        storeAction(action);
+    }
+
+    private void storeAction(Action action) {
+        try {
+            storage.addObject(action, new Request(new Columns.Exclude("id")));
+        } catch (StorageException e) {
+            LOGGER.warn("Log action error", e);
+        }
+    }
+
+}

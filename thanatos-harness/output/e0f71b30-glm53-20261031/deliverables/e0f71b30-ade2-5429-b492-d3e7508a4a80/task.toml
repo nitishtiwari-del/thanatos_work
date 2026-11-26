@@ -1,0 +1,63 @@
+schema_version = "1.4"
+
+[task]
+name = "jsonata-js/jsonata-js-to-go"
+version = "1.0.0"
+description = "Migrate the JSONata reference implementation (jsonata-js/jsonata 2.2.2) from JavaScript to one Go module: the whole library (expression language, every built-in function, errors, syntax trees, recovery mode and options) and a jsonata command line that answers exactly as the original library does over a large recorded corpus, with the tests, workflows and documentation moved to Go."
+authors = [{ name = "Priyanshu Shroti", email = "priyanshu.shroti@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "javascript", "go", "jsonata", "interpreter", "query-language"]
+
+[metadata]
+uuid_v5 = "e0f71b30-ade2-5429-b492-d3e7508a4a80"
+category = "language-rewrite"
+repo = "https://github.com/jsonata-js/jsonata"
+base_commit = "98f23c5307cd2d99d62a04ead6a620705634330c"
+reference_commit = "0b3ec52de886db5da160eb26023dec3e9613e01c"
+evaluation_version = "jsta-jsonata-js-to-go-rewardkit-2026-10-24"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+# Prebuilt task image, pinned by digest; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:95b80117e54fbd29fcf5e82421521e048bd05984c5e71d2d1a4ddd3f4686464c"
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code and its logs/trajectory (for the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = []
+
+[[artifacts]]
+source = "/logs/agent"

@@ -1,0 +1,63 @@
+schema_version = "1.4"
+
+[task]
+name = "tconbeer/sqlfmt-python-to-rust"
+version = "1.0.0"
+description = "Rewrite the tconbeer/sqlfmt repository (Python, click) as one Cargo package whose sqlfmt binary matches the original byte for byte on recorded cases: formatting of SQL and jinja-templated SQL at any line length, comments, dialects, error texts and positions, the safety check, reports, diffs, every option and environment variable, pyproject.toml configuration, file discovery and exclusion, the user cache and encodings; port the tests and move CI, Docker, tooling and docs to Rust."
+authors = [{ name = "Priyanshu Shroti", email = "priyanshu.shroti@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "python", "rust", "sql", "formatter", "jinja", "cli"]
+
+[metadata]
+uuid_v5 = "ca45c542-756e-5871-bcf6-14d3a4a96e08"
+category = "language-rewrite"
+repo = "https://github.com/tconbeer/sqlfmt"
+base_commit = "e81f0ca5792b7fb396bd62f2002e895d0a46e518"
+reference_commit = "91385339d026615f60a69ea14aba3252428efd1b"
+evaluation_version = "sqfm-python-to-rust-rewardkit-2026-10-24"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+# Prebuilt task image, pinned by digest; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:65f79444125a155692834da10fb90306a20fdd1edb6ee20231a96c2ef536210a"
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code and its logs/trajectory (for the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = ["target"]
+
+[[artifacts]]
+source = "/logs/agent"

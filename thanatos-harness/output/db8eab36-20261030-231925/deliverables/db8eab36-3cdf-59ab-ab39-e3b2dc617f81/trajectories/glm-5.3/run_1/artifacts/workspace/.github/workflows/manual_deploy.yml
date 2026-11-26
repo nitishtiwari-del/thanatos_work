@@ -1,0 +1,28 @@
+name: manual deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'The branch, tag or SHA to checkout and build.'
+        type: string
+        required: true
+        default: master
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Build
+        run: cargo build --release --offline
+
+      - name: Package
+        run: cargo package --offline
+
+      - name: Publish
+        run: cargo publish

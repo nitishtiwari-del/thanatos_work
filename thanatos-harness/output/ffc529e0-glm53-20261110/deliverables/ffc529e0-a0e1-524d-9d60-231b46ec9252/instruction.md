@@ -1,0 +1,56 @@
+# Migrate fast-xml-parser from JavaScript to Java
+
+## Goal
+
+`/workspace` is `naturalintelligence/fast-xml-parser` at `80e88a848b073fd630bc181291a24922c6d1e839` (version 5.11.2), a JavaScript XML library: `XMLParser` (XML text or bytes to JavaScript objects, under many options and callbacks), `XMLValidator` and `XMLBuilder` (objects back to XML), in `src/` with the deprecated `fxparser` command in `src/cli/`, built on the runtime dependencies `@nodable/entities`, `anynum`, `fast-xml-builder`, `is-unsafe`, `path-expression-matcher`, `strnum` and `xml-naming`, and with its tests in `spec/`. Rewrite it as one Maven module at the repository root, a `pom.xml` for Java 21 whose `mvn package` writes the `fast-xml-parser` command as the executable jar `target/fast-xml-parser.jar`, so that nobody running the command can tell it from the reference command.
+
+## The fast-xml-parser command
+
+The command takes no arguments and answers JSON-lines requests: it reads standard input as UTF-8, splits it at every `\n`, treats every non-empty line as one request (a JSON object) and writes `JSON.stringify` of each response as one line, in order. Nothing goes to standard error; the exit status is 0 when every request succeeded and 1 otherwise, and any argument is a usage error (the usage text on standard error, exit status 2). `op` selects the operation and `options` is the library's options argument (`cli` takes none); absent members are `undefined` and other members are ignored:
+
+- `parse`: `new XMLParser(options)`, `addEntity` for each `[name, value]` pair of `entities`, then `parse` of `xml` (any JSON value), or of a `Uint8Array` of `bytes` when present, with `validate` as it is; `{"result":...}`.
+- `validate`: `XMLValidator.validate(xml, options)` for a string `xml`; `{"result":...}`.
+- `build`: `new XMLBuilder(options).build(data)` for any JSON value `data`; `{"result":...}`.
+- `cli`: the deprecated `fxparser` command run with the flags `args` (`-ns`, `-a`, `-c`, `-v`, `-V`) and the string `input` on standard input; `{"stdout":...,"stderr":...,"exitCode":...}`. File arguments, `-o`, `--help` and `--version` are rejected.
+
+Options are copied with four JSON shapes revived at any depth: `{"$fn":SPEC}` (a function), `{"$regex":SOURCE,"$flags":FLAGS}` (a `RegExp`), `{"$expression":PATTERN,"$separator":SEP}` (a path-expression-matcher `Expression`) and `{"$decoder":OPTIONS,"$external":MAP}` (an `EntityDecoder`); every other value reaches the library as it is. SPEC is a small callback language: `byPath`, `byExpr`, `byName` and `else` pick a result by the call's arguments, results such as `$arg`, `$concat`, `$throw` or `$set` compute it, and with `log` each call's label and arguments, described at call time (path matchers as `$matcher` objects), go to the response's `calls` list. With `captureMetaData`, every object of a parse result that carries metadata gets one more member, `@@xmlMetadata`, after its others. A failed request gets `{"error":{"name":...,"message":...}}` with the name and message of what was thrown: a `SyntaxError` of `JSON.parse` or `new RegExp`, the front end's `RequestError` for a member of the wrong shape, or an error of the library, its dependencies or the JavaScript runtime.
+
+The reference command `/opt/reference/bin/fast-xml-parser` is the library at the base commit behind that front end. Its source, `/opt/reference/cli.mjs`, defines every request member, revived shape, callback rule, response shape, error text, usage text and exit status exactly; read it first. The library and its runtime dependencies are in `/opt/reference/fast-xml-parser` (`src/` and `node_modules/`), Node.js 22 is at `/opt/node/bin/node`, and the starting code is also kept at `/opt/original`, so probe the reference as much as you need.
+
+## Behaviour contract
+
+The reference command is the specification. For every request, the Java command must write the same bytes on stdout and on stderr and exit with the same status as the reference: the same results, members in the same order, the same callback calls, and for invalid requests, documents and options the same error name and message after the same earlier responses. The behaviour of the library at the base commit, of its runtime dependencies (including their pre-existing defects) and of the JavaScript runtime under them is part of the contract, in particular:
+
+- strings are JavaScript strings of UTF-16 code units (lengths, indices and positions count code units; lone surrogates survive), bytes decode as in Node.js 22, and string methods behave as in JavaScript;
+- values are JavaScript values: `undefined` is not `null`, objects keep JavaScript's property order and inherit what JavaScript objects inherit, and numbers convert to and from strings as JavaScript converts them;
+- regular expressions, the library's own and every `$regex`, are JavaScript `RegExp` without the `u` or `v` flag: Node.js 22's dialect, its syntax errors and the `lastIndex` behaviour of the `g` and `y` flags;
+- options keep their JavaScript values: the library tests some with `=== true`, others for truthiness or by type, and any JSON value may be given;
+- responses are serialised exactly as `JSON.stringify` writes them and request lines are parsed as `JSON.parse` parses them, with Node.js 22's `SyntaxError` messages; the `cli` operation prints what `console.log` prints;
+- errors keep their names and messages, whether the library, a dependency or the JavaScript runtime throws them.
+
+Not graded: speed within the grader's limits (60 seconds per run and about 2,580 seconds for all runs; a run past a limit fails, and so does its group), requests on which the original does not finish within seconds, the `u` and `v` flags, the string form of a callback function, and how deep recursion can go before the stack overflows.
+
+## Scope
+
+The whole repository: the library with the runtime dependencies it relies on, the command, the tests, the CI workflow and the documentation. Port the repository's tests to JUnit tests under `src/test` that `mvn test` runs offline, covering parsing, validation, building and the command. Add a Maven workflow under `.github/workflows` that builds and tests the module, make the CodeQL workflow analyse Java instead of JavaScript, remove the npm workflows `node.js.yml` and `publish.yml`, and rewrite `README.md` for the Java project. Delete the JavaScript and its tooling: `src/**/*.js` and `src/fxp.d.ts` (including `src/v6`), `lib/`, `spec/*.js`, `spec/typings/`, `spec/importTests/`, `benchmark/`, `package.json`, `package-lock.json`, `yarn.lock`, `webpack.cjs.config.js`, `.babelrc`, `.eslintrc`, `.prettierrc`, `.npmignore`, `.publishrc`, `.sensitivedata`, `.bithoundrc`, `.codeclimate.yml`, `.vscode/`, `index.html`, `static/css/`, `static/js/` and `docs/v6/` (it documents an API the package never exported). Keep `LICENSE` unchanged, and keep `CHANGELOG.md`, `USERs.md`, the rest of `docs/`, `static/img/` and `spec/assets/` (the documents the tests read).
+
+## Constraints
+
+- JDK 21 (Temurin, `/opt/java/openjdk`) and Maven 3.9.16 (`mvn` on `PATH`) are installed; there is no network. Maven runs offline from the local repository `/opt/m2/repository`, which holds maven-compiler-plugin 3.13.0, maven-resources-plugin 3.3.1, maven-surefire-plugin 3.5.2, maven-jar-plugin 3.4.2, maven-clean-plugin 3.4.0, maven-install-plugin 3.1.3, maven-deploy-plugin 3.1.3, maven-site-plugin 3.21.0, Maven 3.9.16's default plugins and junit-jupiter 5.11.4; use only these artifacts.
+- Use only the JDK standard library at run time, with no third-party dependency, and JUnit Jupiter 5.11.4 in test scope. Do not use or wrap another XML or JSON implementation (the JDK's `javax.xml`, `org.w3c.dom` and `org.xml.sax` parsers, Jackson, Gson, org.json and the like): write the parser, validator, builder and JSON handling yourself.
+- Compute every answer in Java. Never run, embed, wrap or call Node.js, a JavaScript engine (GraalJS, Nashorn, Rhino and the like), the JavaScript library or the reference command, never copy their outputs into the port, and do not special-case particular inputs.
+- The module must build with `mvn -o -B -q -Dmaven.test.skip=true package` as an unprivileged user from a clean copy of the repository (no `.git`, `target`, `.mvn`, `node_modules` or `.npmrc`), and the command must run as `java -Xss16m -Xmx1g -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -jar target/fast-xml-parser.jar ARGS...` in a fresh empty directory with `LANG=C` and `TZ=UTC`.
+- Keep the MIT licence and copyright notices of the original (Amit Kumar Gupta) and of each ported dependency on the Java code ported from them.
+- Write idiomatic Java with Javadoc and no mutable static state, following the original's structure: parser, validator, builder, each ported dependency, the JavaScript runtime pieces and the command as their own packages, with shared pieces (value model, JSON, number conversion) written once. Errors are exceptions that the command turns into error responses, with no uncaught exception on any input, no empty `catch` blocks, and no debugging output, TODOs or commented-out code.
+
+Read the original code, the reference command and this instruction before large changes. Build and run the tests and compare the command with the reference while you work and again after your last significant change, and fix failures at their cause instead of deleting, skipping or loosening tests. Work offline with the provided toolchain, do not look for grading or solution material outside the repository, avoid destructive actions such as wiping the Maven repository or other caches, and end with an accurate account of what you changed, checked and left unfinished.
+
+## Context budget
+
+You have a context budget of about 1M tokens for the whole task and your context is never summarised or compacted, so spend it deliberately: read each source file once, taking the notes you need as you go rather than reopening it, and write each file of the port once, in full, after you have planned its contents, instead of rewriting it in many small edits. Compare with the reference through scripts that print only the differences, not the full outputs, and keep build and test commands quiet.
+
+## Scoring
+
+Independent immutable fixtures grade 16 equally weighted behaviour groups of runs of the `fast-xml-parser` command; every run in a group must match the reference exactly (exit status, stdout and stderr bytes). The groups are the upstream test suite (342 runs), number parsing (748), number printing (400), entities (449), DOCTYPE declarations (1324), attributes (648), document structure (1082), callbacks (694), the validator (1333), the builder (1142), ordered round trips (780), Unicode (350), the `fxparser` command (610), regular expressions (300), option values (646) and the protocol with its errors (315). The behaviour score is passed groups / 16. An LLM judge also reviews your final code and your work process against 20 binary instruction-following, code-quality and process criteria. Reward is 0.8 × behaviour + 0.2 × judge.
+
+An absent migration scores 0 without the judge: no `pom.xml` at the repository root, no Java source, a jar that does not build with the command above, or a command that hands the work to Node.js (`node`, `npm`, `npx` or any other Node.js command, or the reference command).

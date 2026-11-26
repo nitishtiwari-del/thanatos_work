@@ -1,0 +1,3018 @@
+diff --git a/.github/workflows/continuous-integration-build.yml b/.github/workflows/continuous-integration-build.yml
+index 5d3e68eb73ab8a255a405dfd3496e1391f45a3ab..1d09dc985f6231c19cc1fdb28d5cd36fe6c69cf6 100644
+--- a/.github/workflows/continuous-integration-build.yml
++++ b/.github/workflows/continuous-integration-build.yml
+@@ -10,4 +10,27 @@ on:
+ 
+ jobs:
+   build:
+-    uses: spring-guides/getting-started-macros/.github/workflows/build_initial_complete_maven_gradle.yml@main
+\ No newline at end of file
++    runs-on: ubuntu-latest
++    strategy:
++      fail-fast: false
++      matrix:
++        folder:
++          - initial
++          - complete
++    steps:
++      - uses: actions/checkout@v4
++
++      - name: Set up JDK 17
++        uses: actions/setup-java@v4
++        with:
++          java-version: '17'
++          distribution: temurin
++          cache: maven
++
++      - name: Build and test with Maven
++        working-directory: ${{ matrix.folder }}
++        run: ./mvnw -B verify
++
++      - name: Build and test with Gradle
++        working-directory: ${{ matrix.folder }}
++        run: ./gradlew build
+diff --git a/complete/build.gradle b/complete/build.gradle
+index bb07ff11c6c6b97696776bc895bd974d2f7312aa..47804aed02d36c239fe521b039838dbd94fd2c40 100644
+--- a/complete/build.gradle
++++ b/complete/build.gradle
+@@ -1,25 +1,32 @@
+ plugins {
+-	id 'org.springframework.boot' version '3.5.8'
+ 	id 'java'
++	id 'io.quarkus' version '3.15.7'
+ }
+ 
+-apply plugin: 'io.spring.dependency-management'
+-
+ group = 'com.example'
+ version = '0.0.1-SNAPSHOT'
+-sourceCompatibility = '17'
++
++java {
++	toolchain {
++		languageVersion = JavaLanguageVersion.of(17)
++	}
++}
+ 
+ repositories {
+ 	mavenCentral()
+ }
+ 
+ dependencies {
+-	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+-	implementation 'org.springframework.boot:spring-boot-starter-data-rest'
+-	runtimeOnly 'com.h2database:h2'
+-	testImplementation 'org.springframework.boot:spring-boot-starter-test'
++	implementation enforcedPlatform('io.quarkus.platform:quarkus-bom:3.15.7')
++	implementation 'io.quarkus:quarkus-rest'
++	implementation 'io.quarkus:quarkus-rest-jackson'
++	implementation 'io.quarkus:quarkus-hibernate-orm-panache'
++	implementation 'io.quarkus:quarkus-jdbc-h2'
++	testImplementation 'io.quarkus:quarkus-junit5'
++	testImplementation 'io.rest-assured:rest-assured'
+ }
+ 
+ test {
+ 	useJUnitPlatform()
++	systemProperty 'java.util.logging.manager', 'org.jboss.logmanager.LogManager'
+ }
+diff --git a/complete/pom.xml b/complete/pom.xml
+index 31008437882218d100ccfc460d96b6f588b47ea2..8b83f55d90a8097972946436c55241c6debbb95a 100644
+--- a/complete/pom.xml
++++ b/complete/pom.xml
+@@ -2,38 +2,60 @@
+ <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+ 	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+ 	<modelVersion>4.0.0</modelVersion>
+-	<parent>
+-		<groupId>org.springframework.boot</groupId>
+-		<artifactId>spring-boot-starter-parent</artifactId>
+-		<version>3.5.8</version>
+-		<relativePath/> <!-- lookup parent from repository -->
+-	</parent>
+ 	<groupId>com.example</groupId>
+ 	<artifactId>accessing-data-rest-complete</artifactId>
+ 	<version>0.0.1-SNAPSHOT</version>
+ 	<name>accessing-data-rest-complete</name>
+-	<description>Demo project for Spring Boot</description>
++	<description>Demo project for Quarkus</description>
+ 	<properties>
+-		<java.version>17</java.version>
++		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
++		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
++		<maven.compiler.release>17</maven.compiler.release>
++		<quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
++		<quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
++		<quarkus.platform.version>3.15.7</quarkus.platform.version>
++		<compiler-plugin.version>3.13.0</compiler-plugin.version>
++		<surefire-plugin.version>3.5.2</surefire-plugin.version>
+ 	</properties>
++
++	<dependencyManagement>
++		<dependencies>
++			<dependency>
++				<groupId>${quarkus.platform.group-id}</groupId>
++				<artifactId>${quarkus.platform.artifact-id}</artifactId>
++				<version>${quarkus.platform.version}</version>
++				<type>pom</type>
++				<scope>import</scope>
++			</dependency>
++		</dependencies>
++	</dependencyManagement>
++
+ 	<dependencies>
+ 		<dependency>
+-			<groupId>org.springframework.boot</groupId>
+-			<artifactId>spring-boot-starter-data-jpa</artifactId>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-rest</artifactId>
++		</dependency>
++		<dependency>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-rest-jackson</artifactId>
+ 		</dependency>
+ 		<dependency>
+-			<groupId>org.springframework.boot</groupId>
+-			<artifactId>spring-boot-starter-data-rest</artifactId>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-hibernate-orm-panache</artifactId>
+ 		</dependency>
+ 
+ 		<dependency>
+-			<groupId>com.h2database</groupId>
+-			<artifactId>h2</artifactId>
+-			<scope>runtime</scope>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-jdbc-h2</artifactId>
+ 		</dependency>
+ 		<dependency>
+-			<groupId>org.springframework.boot</groupId>
+-			<artifactId>spring-boot-starter-test</artifactId>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-junit5</artifactId>
++			<scope>test</scope>
++		</dependency>
++		<dependency>
++			<groupId>io.rest-assured</groupId>
++			<artifactId>rest-assured</artifactId>
+ 			<scope>test</scope>
+ 		</dependency>
+ 	</dependencies>
+@@ -41,8 +63,38 @@
+ 	<build>
+ 		<plugins>
+ 			<plugin>
+-				<groupId>org.springframework.boot</groupId>
+-				<artifactId>spring-boot-maven-plugin</artifactId>
++				<groupId>${quarkus.platform.group-id}</groupId>
++				<artifactId>quarkus-maven-plugin</artifactId>
++				<version>${quarkus.platform.version}</version>
++				<extensions>true</extensions>
++				<executions>
++					<execution>
++						<goals>
++							<goal>build</goal>
++							<goal>generate-code</goal>
++							<goal>generate-code-tests</goal>
++						</goals>
++					</execution>
++				</executions>
++			</plugin>
++			<plugin>
++				<groupId>org.apache.maven.plugins</groupId>
++				<artifactId>maven-compiler-plugin</artifactId>
++				<version>${compiler-plugin.version}</version>
++				<configuration>
++					<parameters>true</parameters>
++				</configuration>
++			</plugin>
++			<plugin>
++				<groupId>org.apache.maven.plugins</groupId>
++				<artifactId>maven-surefire-plugin</artifactId>
++				<version>${surefire-plugin.version}</version>
++				<configuration>
++					<systemPropertyVariables>
++						<java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
++						<maven.home>${maven.home}</maven.home>
++					</systemPropertyVariables>
++				</configuration>
+ 			</plugin>
+ 		</plugins>
+ 	</build>
+diff --git a/complete/src/main/java/com/example/accessingdatarest/AccessingDataRestApplication.java b/complete/src/main/java/com/example/accessingdatarest/AccessingDataRestApplication.java
+deleted file mode 100644
+index 07de87371dd40967d088a7ed7738e5aef32a5196..0000000000000000000000000000000000000000
+--- a/complete/src/main/java/com/example/accessingdatarest/AccessingDataRestApplication.java
++++ /dev/null
+@@ -1,12 +0,0 @@
+-package com.example.accessingdatarest;
+-
+-import org.springframework.boot.SpringApplication;
+-import org.springframework.boot.autoconfigure.SpringBootApplication;
+-
+-@SpringBootApplication
+-public class AccessingDataRestApplication {
+-
+-	public static void main(String[] args) {
+-		SpringApplication.run(AccessingDataRestApplication.class, args);
+-	}
+-}
+diff --git a/complete/src/main/java/com/example/accessingdatarest/AddressGuard.java b/complete/src/main/java/com/example/accessingdatarest/AddressGuard.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..33d37a04110f5aa45ed81f24f4d08a64fcd77952
+--- /dev/null
++++ b/complete/src/main/java/com/example/accessingdatarest/AddressGuard.java
+@@ -0,0 +1,28 @@
++package com.example.accessingdatarest;
++
++import org.jboss.resteasy.reactive.server.ServerRequestFilter;
++
++import io.vertx.ext.web.RoutingContext;
++import jakarta.ws.rs.core.Response;
++
++/**
++ * Turns away addresses that are not written the way this service publishes
++ * them, before any resource is chosen for them.
++ *
++ * <p>Without this, an address that merely resembles a published one — a
++ * trailing separator, an empty or relative part, an escaped letter in a name —
++ * would be tidied into it and answered as though it were the same address.
++ */
++public class AddressGuard {
++
++	@ServerRequestFilter(preMatching = true)
++	public Response refuseUncanonical(RoutingContext context) {
++		String path = Addresses.requested(context);
++		if (Addresses.canonical(path)) {
++			return null;
++		}
++		return Problems.noSuchAddress(path, context.request().method().name(),
++				context.request().getHeader("Accept"));
++	}
++
++}
+diff --git a/complete/src/main/java/com/example/accessingdatarest/Addresses.java b/complete/src/main/java/com/example/accessingdatarest/Addresses.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..82be7e5ac2664b03b0793e86d00095fb8c14c229
+--- /dev/null
++++ b/complete/src/main/java/com/example/accessingdatarest/Addresses.java
+@@ -0,0 +1,82 @@
++package com.example.accessingdatarest;
++
++import io.vertx.ext.web.RoutingContext;
++
++/**
++ * Questions about the shape of a request address, asked before anything is
++ * known about what it names.
++ */
++final class Addresses {
++
++	private static final String COLLECTION = "people";
++
++	private static final String DESCRIPTION = "profile";
++
++	private Addresses() {
++	}
++
++	/**
++	 * The address as the client wrote it, before anything has been decoded or
++	 * tidied away. Literal names are matched as written, so the comparison has
++	 * to be made against the original spelling.
++	 */
++	static String requested(RoutingContext context) {
++		String uri = context.request().uri();
++		int query = uri.indexOf('?');
++		return (query == -1) ? uri : uri.substring(0, query);
++	}
++
++	/**
++	 * Whether an address is written the way this service publishes its
++	 * addresses: named segments, each spelled out, with no empty, relative or
++	 * trailing part. Only the segment naming an entry of a collection carries a
++	 * value, and so only that one may be escaped.
++	 */
++	static boolean canonical(String path) {
++		if (path.equals("/")) {
++			return true;
++		}
++		if (!path.startsWith("/") || path.endsWith("/")) {
++			return false;
++		}
++		String[] segments = path.split("/", -1);
++		for (int i = 1; i < segments.length; i++) {
++			String segment = segments[i];
++			if (segment.isEmpty() || segment.equals(".") || segment.equals("..")) {
++				return false;
++			}
++			if (segment.indexOf('%') >= 0 && !namesAnEntry(segments, i)) {
++				return false;
++			}
++		}
++		return true;
++	}
++
++	private static boolean namesAnEntry(String[] segments, int index) {
++		return index == 2 && segments.length == 3 && segments[1].equals(COLLECTION);
++	}
++
++	static boolean describesTheService(String path) {
++		return path.equals("/" + DESCRIPTION) || path.startsWith("/" + DESCRIPTION + "/");
++	}
++
++	/**
++	 * Whether an address reaches past an entry of an exported collection, as
++	 * {@code /people/1/pets} does. Such an address is inside the space the
++	 * collection owns even when nothing answers for it.
++	 */
++	static boolean belowAnEntry(String path) {
++		String[] segments = path.split("/");
++		if (segments.length < 4 || !segments[1].equals(COLLECTION)) {
++			return false;
++		}
++		for (int i = 1; i < segments.length; i++) {
++			if (segments[i].isEmpty()) {
++				// An empty segment is a malformed address rather than a deeper one.
++				return false;
++			}
++		}
++		return true;
++	}
++
++}
+diff --git a/complete/src/main/java/com/example/accessingdatarest/Conditions.java b/complete/src/main/java/com/example/accessingdatarest/Conditions.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..54c73bc5d07aaeb1d28bc68a04aea53e155a88ca
+--- /dev/null
++++ b/complete/src/main/java/com/example/accessingdatarest/Conditions.java
+@@ -0,0 +1,51 @@
++package com.example.accessingdatarest;
++
++import jakarta.ws.rs.core.Response;
++
++/**
++ * How this service answers a write that states a condition about the entry it
++ * is aimed at.
++ *
++ * <p>A condition on a write asks that the entry still be the one the caller
++ * last saw, named by the tag it was last seen under. An entry here carries no
++ * such tag: nothing about it is versioned, so there is no state a stated
++ * condition could be found true of, and every conditional write fails.
++ *
++ * <p>The refusal names the tag it was given back, written the one way a tag is
++ * written rather than the way it happened to arrive.
++ */
++final class Conditions {
++
++	private Conditions() {
++	}
++
++	/**
++	 * The refusal a stated condition earns, or {@code null} when the caller
++	 * stated none and the write may go ahead.
++	 */
++	static Response unmet(String tag) {
++		if (tag == null) {
++			return null;
++		}
++		return Response.status(Response.Status.PRECONDITION_FAILED)
++				.header("ETag", quoted(tag))
++				.build();
++	}
++
++	/**
++	 * A tag in the quoting tags are written in: whatever quoting it arrived
++	 * under taken off, and one pair put back on. Only the quoting is taken
++	 * off, so a tag marked as weak keeps that marking inside the quotes.
++	 */
++	private static String quoted(String tag) {
++		String bare = tag.trim();
++		while (bare.endsWith("\"")) {
++			bare = bare.substring(0, bare.length() - 1);
++		}
++		while (bare.startsWith("\"")) {
++			bare = bare.substring(1);
++		}
++		return '"' + bare + '"';
++	}
++
++}
+diff --git a/complete/src/main/java/com/example/accessingdatarest/Hal.java b/complete/src/main/java/com/example/accessingdatarest/Hal.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..861cc65258f927dd8f60dd9e3fd591c9fd0d62cc
+--- /dev/null
++++ b/complete/src/main/java/com/example/accessingdatarest/Hal.java
+@@ -0,0 +1,135 @@
++package com.example.accessingdatarest;
++
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++
++import com.fasterxml.jackson.core.JsonParser;
++import com.fasterxml.jackson.core.JsonProcessingException;
++import com.fasterxml.jackson.core.util.DefaultIndenter;
++import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
++import com.fasterxml.jackson.databind.DeserializationFeature;
++import com.fasterxml.jackson.databind.JsonNode;
++import com.fasterxml.jackson.databind.ObjectMapper;
++import com.fasterxml.jackson.databind.ObjectWriter;
++
++/**
++ * Builds the hypermedia representations served by this application and renders
++ * them as JSON.
++ *
++ * <p>Documents are assembled as {@link LinkedHashMap} instances so that member
++ * order is explicit, and are rendered through a pretty-printing writer.
++ */
++final class Hal {
++
++	/**
++	 * The body of a request is not echoed back in a report about it, so that a
++	 * failure never repeats what a client sent.
++	 */
++	private static final ObjectMapper MAPPER = new ObjectMapper()
++			.disable(JsonParser.Feature.INCLUDE_SOURCE_IN_LOCATION)
++			.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
++
++	private static final ObjectWriter PRETTY = MAPPER.writer(prettyPrinter());
++
++	private Hal() {
++	}
++
++	private static DefaultPrettyPrinter prettyPrinter() {
++		DefaultPrettyPrinter printer = new DefaultPrettyPrinter();
++		printer.indentObjectsWith(new DefaultIndenter("  ", "\n"));
++		return printer;
++	}
++
++	/**
++	 * Renders a document as indented JSON.
++	 */
++	static String write(Object document) {
++		try {
++			return PRETTY.writeValueAsString(document);
++		}
++		catch (JsonProcessingException ex) {
++			throw new IllegalStateException("Unable to render document", ex);
++		}
++	}
++
++	/**
++	 * Renders a document as single-line JSON.
++	 */
++	static String writeCompact(Object document) {
++		try {
++			return MAPPER.writeValueAsString(document);
++		}
++		catch (JsonProcessingException ex) {
++			throw new IllegalStateException("Unable to render document", ex);
++		}
++	}
++
++	/**
++	 * Parses a request body into a JSON tree, reporting why it could not be read
++	 * rather than returning nothing.
++	 */
++	static JsonNode read(String body) throws JsonProcessingException {
++		return MAPPER.readTree(body == null ? "" : body);
++	}
++
++	/**
++	 * Binds a request body to a person, reporting what about it could not be
++	 * understood.
++	 */
++	static Person readPerson(String body) throws JsonProcessingException {
++		return MAPPER.readValue(body == null ? "" : body, Person.class);
++	}
++
++	static Map<String, Object> link(String href) {
++		Map<String, Object> link = new LinkedHashMap<>();
++		link.put("href", href);
++		return link;
++	}
++
++	static Map<String, Object> templatedLink(String href) {
++		Map<String, Object> link = new LinkedHashMap<>();
++		link.put("href", href);
++		link.put("templated", true);
++		return link;
++	}
++
++	/**
++	 * The representation of a single person: its own state plus the links that
++	 * identify it. The identifier itself is not part of the representation.
++	 */
++	static Map<String, Object> person(Person person, String baseUri) {
++		String self = baseUri + "people/" + person.getId();
++		Map<String, Object> links = new LinkedHashMap<>();
++		links.put("self", link(self));
++		links.put("person", link(self));
++
++		Map<String, Object> document = new LinkedHashMap<>();
++		document.put("firstName", person.getFirstName());
++		document.put("lastName", person.getLastName());
++		document.put("_links", links);
++		return document;
++	}
++
++	/**
++	 * A collection of people under the relation they are published as.
++	 */
++	static Map<String, Object> embedded(String relation, List<Map<String, Object>> people) {
++		Map<String, Object> embedded = new LinkedHashMap<>();
++		embedded.put(relation, people);
++		return embedded;
++	}
++
++	/**
++	 * The counters that tell a client where in the collection it is looking.
++	 */
++	static Map<String, Object> pageMetadata(int size, long totalElements, int totalPages, int number) {
++		Map<String, Object> metadata = new LinkedHashMap<>();
++		metadata.put("size", size);
++		metadata.put("totalElements", totalElements);
++		metadata.put("totalPages", totalPages);
++		metadata.put("number", number);
++		return metadata;
++	}
++
++}
+diff --git a/complete/src/main/java/com/example/accessingdatarest/MediaTypes.java b/complete/src/main/java/com/example/accessingdatarest/MediaTypes.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..0404cb8ba8be9d07f9065a439ae958e3d73d64dd
+--- /dev/null
++++ b/complete/src/main/java/com/example/accessingdatarest/MediaTypes.java
+@@ -0,0 +1,307 @@
++package com.example.accessingdatarest;
++
++import java.util.ArrayList;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Locale;
++import java.util.Map;
++
++/**
++ * The representations this service can produce, and the rules by which a
++ * request's {@code Accept} header picks one of them.
++ */
++final class MediaTypes {
++
++	static final String HAL_JSON = "application/hal+json";
++
++	static final String VND_HAL_JSON = "application/vnd.hal+json";
++
++	static final String JSON = "application/json";
++
++	/**
++	 * Undifferentiated bytes: a caller naming this has said nothing about the
++	 * document it wants, so it is not treated as a preference.
++	 */
++	private static final String OCTET_STREAM = "application/octet-stream";
++
++	static final String ALPS_JSON = "application/alps+json";
++
++	static final String SCHEMA_JSON = "application/schema+json";
++
++	/**
++	 * What the collections and their entries can be rendered as, most preferred
++	 * first. A caller that asks for nothing in particular gets the first.
++	 */
++	static final List<String> REPOSITORY = List.of(HAL_JSON, JSON, VND_HAL_JSON);
++
++	/**
++	 * What the profile root can be rendered as. It additionally describes itself
++	 * in the vocabulary that documents profiles.
++	 */
++	/**
++	 * The types the description can be rendered as hypermedia under. Any other
++	 * member of the JSON family names a vocabulary instead.
++	 */
++	static final List<String> HYPERMEDIA = List.of(HAL_JSON, JSON, VND_HAL_JSON);
++
++	/**
++	 * What a report of a failure can be written as, most preferred first. A
++	 * caller that states no preference among them is answered in plain JSON,
++	 * which is why that one leads here where the representations lead with
++	 * hypermedia.
++	 */
++	static final List<String> REPORTS = List.of(JSON, HAL_JSON, VND_HAL_JSON);
++
++	/**
++	 * The catalogue a profile advertises when it cannot meet a request: every
++	 * type the service knows how to write, not only those this resource uses.
++	 */
++	static final String PROFILE_CATALOGUE = String.join(", ",
++			HAL_JSON,
++			"application/vnd.hal+json",
++			JSON,
++			SCHEMA_JSON,
++			"application/json-patch+json",
++			"application/merge-patch+json",
++			"application/prs.hal-forms+json",
++			"application/*+json");
++
++	private MediaTypes() {
++	}
++
++	/**
++	 * The type to answer with, or {@code null} when the caller will accept
++	 * nothing this resource can produce.
++	 */
++	static String choose(String acceptHeader, List<String> producible) {
++		List<Accepted> accepted = parse(acceptHeader);
++		if (accepted.isEmpty()) {
++			return producible.get(0);
++		}
++		for (Accepted candidate : accepted) {
++			for (String offer : producible) {
++				if (candidate.matches(offer)) {
++					return candidate.wildcard() ? offer : candidate.withoutQuality();
++				}
++			}
++		}
++		return null;
++	}
++
++	/**
++	 * The type a report of a failure is written in: whichever of the report
++	 * types the caller most prefers, and plain JSON when it named none of
++	 * them. Every refusal this service writes is rendered through here, so
++	 * that one decision is made in one place.
++	 */
++	static String chooseForReport(String acceptHeader) {
++		String chosen = choose(acceptHeader, REPORTS);
++		return (chosen == null) ? JSON : chosen;
++	}
++
++	/**
++	 * The type to describe the service in, or {@code null} when the caller
++	 * will accept nothing it can be described in.
++	 *
++	 * <p>A description is JSON whichever vocabulary it is written in, so any
++	 * member of the JSON family is answered, under the name the caller used.
++	 */
++	static String chooseForDescription(String acceptHeader) {
++		List<Accepted> accepted = parse(acceptHeader);
++		if (accepted.isEmpty()) {
++			return HAL_JSON;
++		}
++		for (Accepted candidate : accepted) {
++			if (candidate.wildcard()) {
++				return HAL_JSON;
++			}
++			String named = candidate.withoutQuality();
++			if (canReport(named)) {
++				return named;
++			}
++		}
++		return null;
++	}
++
++	/**
++	 * The type the caller most prefers, whatever it is. Resources that render
++	 * the same document under any label use this to echo the request back.
++	 */
++	static String preferred(String acceptHeader, String fallback) {
++		for (Accepted candidate : parse(acceptHeader)) {
++			if (!candidate.wildcard() && !candidate.names(OCTET_STREAM)) {
++				return candidate.withoutQuality();
++			}
++		}
++		return fallback;
++	}
++
++	/**
++	 * Whether a report of a failure can be written in this type. Only the JSON
++	 * family can carry one; a caller that insists on anything else is told what
++	 * went wrong by the status code alone.
++	 */
++	static boolean canReport(String mediaType) {
++		if (mediaType == null) {
++			return false;
++		}
++		String type = mediaType.split(";")[0].trim().toLowerCase(Locale.ROOT);
++		return type.equals(JSON) || type.endsWith("+json");
++	}
++
++	/**
++	 * Whether a type names a family of formats rather than one format. A
++	 * caller may ask for a family; a payload cannot be written in one, so a
++	 * body declared under one has no format at all.
++	 */
++	static boolean namesAFamily(String mediaType) {
++		String type = mediaType.split(";")[0].trim();
++		for (String part : type.split("/", -1)) {
++			if (part.trim().equals("*")) {
++				return true;
++			}
++		}
++		return false;
++	}
++
++	static boolean isHypermedia(String mediaType) {
++		return HYPERMEDIA.contains(mediaType.split(";")[0].trim().toLowerCase(Locale.ROOT));
++	}
++
++	static boolean readable(String acceptHeader) {
++		if (acceptHeader.isBlank()) {
++			return true;
++		}
++		for (String entry : acceptHeader.split(",")) {
++			if (!entry.isBlank() && Accepted.of(entry) == null) {
++				return false;
++			}
++		}
++		return true;
++	}
++
++	private static List<Accepted> parse(String acceptHeader) {
++		List<Accepted> accepted = new ArrayList<>();
++		if (acceptHeader == null || acceptHeader.isBlank()) {
++			return accepted;
++		}
++		for (String entry : acceptHeader.split(",")) {
++			Accepted parsed = Accepted.of(entry);
++			if (parsed != null) {
++				accepted.add(parsed);
++			}
++		}
++		accepted.sort((left, right) -> Double.compare(right.quality, left.quality));
++		return accepted;
++	}
++
++	/**
++	 * One entry of an {@code Accept} header: a type, how badly the caller wants
++	 * it, and whatever else it said about it.
++	 */
++	private record Accepted(String type, String subtype, double quality, Map<String, String> parameters) {
++
++		/**
++		 * The parameter naming how the document is written. It is rendered after
++		 * everything else said about the type, whatever order it arrived in.
++		 */
++		private static final String CHARSET = "charset";
++
++		static Accepted of(String entry) {
++			String[] parts = entry.trim().split(";");
++			String[] name = parts[0].trim().split("/");
++			if (name.length != 2 || name[0].isBlank() || name[1].isBlank()) {
++				return null;
++			}
++			String type = name[0].trim().toLowerCase(Locale.ROOT);
++			String subtype = name[1].trim().toLowerCase(Locale.ROOT);
++			if (type.equals("*") && !subtype.equals("*")) {
++				// A whole family of types, narrowed to one format within it, names
++				// nothing: there is no family the format belongs to that is not the
++				// family of its own type.
++				return null;
++			}
++			double quality = 1.0;
++			Map<String, String> parameters = new LinkedHashMap<>();
++			for (int i = 1; i < parts.length; i++) {
++				String parameter = parts[i].trim();
++				if (parameter.toLowerCase(Locale.ROOT).startsWith("q=")) {
++					Double stated = weight(parameter.substring(2));
++					if (stated == null) {
++						return null;
++					}
++					quality = stated;
++					continue;
++				}
++				int assigned = parameter.indexOf('=');
++				if (assigned < 0) {
++					// Said of the type without saying what it is: nothing is stated.
++					continue;
++				}
++				String stated = unquoted(parameter.substring(assigned + 1).trim());
++				if (stated.isEmpty()) {
++					return null;
++				}
++				parameters.put(parameter.substring(0, assigned).trim().toLowerCase(Locale.ROOT), stated);
++			}
++			return new Accepted(type, subtype, quality, parameters);
++		}
++
++		/**
++		 * A stated value with the quoting it was written under taken off, so that
++		 * what it says is compared and echoed rather than how it was written.
++		 */
++		private static String unquoted(String stated) {
++			if (stated.length() > 1 && stated.startsWith("\"") && stated.endsWith("\"")) {
++				return stated.substring(1, stated.length() - 1);
++			}
++			return stated;
++		}
++
++		/**
++		 * How badly the caller wants this type, or {@code null} when what it
++		 * wrote is not a weight at all. A weight is a number from zero to one
++		 * inclusive; anything else leaves the whole statement unreadable
++		 * rather than being rounded into one.
++		 */
++		private static Double weight(String stated) {
++			double quality;
++			try {
++				quality = Double.parseDouble(stated);
++			}
++			catch (NumberFormatException ex) {
++				return null;
++			}
++			return (quality >= 0.0 && quality <= 1.0) ? quality : null;
++		}
++
++		boolean wildcard() {
++			return type.equals("*") || subtype.equals("*");
++		}
++
++		boolean names(String mediaType) {
++			return (type + "/" + subtype).equals(mediaType);
++		}
++
++		boolean matches(String offer) {
++			String[] name = offer.split("/");
++			return (type.equals("*") || type.equals(name[0]))
++					&& (subtype.equals("*") || subtype.equals(name[1]));
++		}
++
++		String withoutQuality() {
++			StringBuilder rendered = new StringBuilder(type).append('/').append(subtype);
++			for (Map.Entry<String, String> parameter : parameters.entrySet()) {
++				if (!parameter.getKey().equals(CHARSET)) {
++					rendered.append(';').append(parameter.getKey()).append('=').append(parameter.getValue());
++				}
++			}
++			String charset = parameters.get(CHARSET);
++			if (charset != null) {
++				rendered.append(';').append(CHARSET).append('=').append(charset);
++			}
++			return rendered.toString();
++		}
++	}
++
++}
+diff --git a/complete/src/main/java/com/example/accessingdatarest/Person.java b/complete/src/main/java/com/example/accessingdatarest/Person.java
+index a3978e808f57f3a1b9ab1aff0d6ba0a7ac233ea6..f31a457df44425a321c9916a917613756c537834 100644
+--- a/complete/src/main/java/com/example/accessingdatarest/Person.java
++++ b/complete/src/main/java/com/example/accessingdatarest/Person.java
+@@ -1,9 +1,13 @@
+ package com.example.accessingdatarest;
+ 
++import java.lang.reflect.Field;
++import java.lang.reflect.Modifier;
++
+ import jakarta.persistence.Entity;
+ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
++import jakarta.persistence.Transient;
+ 
+ @Entity
+ public class Person {
+@@ -13,8 +17,49 @@ public class Person {
+ 	private long id;
+ 
+ 	private String firstName;
++
+ 	private String lastName;
+ 
++	/**
++	 * Whether a collection of people can be ordered by the named property.
++	 * Ordering is offered over the state a person publishes; the identifier is
++	 * how an entry is addressed rather than something it is made of, so it
++	 * cannot decide an order.
++	 */
++	static boolean sortable(String property) {
++		for (Field field : Person.class.getDeclaredFields()) {
++			if (field.getName().equals(property) && published(field)) {
++				return true;
++			}
++		}
++		return false;
++	}
++
++	static boolean published(Field field) {
++		return stored(field) && !field.isAnnotationPresent(Id.class);
++	}
++
++	/**
++	 * Whether a field holds part of a person's recorded state, as opposed to
++	 * bookkeeping added by the runtime or excluded from storage.
++	 */
++	static boolean stored(Field field) {
++		int modifiers = field.getModifiers();
++		return !field.isSynthetic()
++				&& !field.getName().startsWith("$$_")
++				&& !Modifier.isStatic(modifiers)
++				&& !Modifier.isTransient(modifiers)
++				&& !field.isAnnotationPresent(Transient.class);
++	}
++
++	public long getId() {
++		return id;
++	}
++
++	public void setId(long id) {
++		this.id = id;
++	}
++
+ 	public String getFirstName() {
+ 		return firstName;
+ 	}
+@@ -30,4 +75,5 @@ public class Person {
+ 	public void setLastName(String lastName) {
+ 		this.lastName = lastName;
+ 	}
++
+ }
+diff --git a/complete/src/main/java/com/example/accessingdatarest/PersonRepository.java b/complete/src/main/java/com/example/accessingdatarest/PersonRepository.java
+index 3c60a908a27f8c7df388468d825d4caa66b5d9dd..658619fc08300ef602adbed6678983110910e263 100644
+--- a/complete/src/main/java/com/example/accessingdatarest/PersonRepository.java
++++ b/complete/src/main/java/com/example/accessingdatarest/PersonRepository.java
+@@ -2,14 +2,22 @@ package com.example.accessingdatarest;
+ 
+ import java.util.List;
+ 
+-import org.springframework.data.repository.PagingAndSortingRepository;
+-import org.springframework.data.repository.CrudRepository;
+-import org.springframework.data.repository.query.Param;
+-import org.springframework.data.rest.core.annotation.RepositoryRestResource;
++import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
++import io.quarkus.panache.common.Sort;
++import jakarta.enterprise.context.ApplicationScoped;
+ 
+-@RepositoryRestResource(collectionResourceRel = "people", path = "people")
+-public interface PersonRepository extends PagingAndSortingRepository<Person, Long>, CrudRepository<Person,Long> {
++@ApplicationScoped
++public class PersonRepository implements PanacheRepositoryBase<Person, Long> {
+ 
+-	List<Person> findByLastName(@Param("name") String name);
++	/**
++	 * The people of a given family. Asking for no name at all asks for those
++	 * who have none recorded, rather than for nobody.
++	 */
++	public List<Person> findByLastName(String name) {
++		if (name == null) {
++			return list("lastName is null", Sort.by("id"));
++		}
++		return list("lastName", Sort.by("id"), name);
++	}
+ 
+ }
+diff --git a/complete/src/main/java/com/example/accessingdatarest/PersonResource.java b/complete/src/main/java/com/example/accessingdatarest/PersonResource.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..7d3f1f7328045a68ae58773b70c5d5adb6277dba
+--- /dev/null
++++ b/complete/src/main/java/com/example/accessingdatarest/PersonResource.java
+@@ -0,0 +1,826 @@
++package com.example.accessingdatarest;
++
++import java.net.URLDecoder;
++import java.nio.charset.StandardCharsets;
++import java.util.ArrayList;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++
++import com.fasterxml.jackson.core.JsonProcessingException;
++import com.fasterxml.jackson.databind.JsonNode;
++import com.fasterxml.jackson.databind.node.ObjectNode;
++
++import io.quarkus.hibernate.orm.panache.PanacheQuery;
++import io.quarkus.panache.common.Page;
++import io.quarkus.panache.common.Sort;
++import jakarta.inject.Inject;
++import jakarta.persistence.PersistenceException;
++import jakarta.transaction.Transactional;
++import jakarta.ws.rs.DELETE;
++import jakarta.ws.rs.GET;
++import jakarta.ws.rs.HEAD;
++import jakarta.ws.rs.HeaderParam;
++import jakarta.ws.rs.OPTIONS;
++import jakarta.ws.rs.PATCH;
++import jakarta.ws.rs.POST;
++import jakarta.ws.rs.PUT;
++import jakarta.ws.rs.Path;
++import jakarta.ws.rs.PathParam;
++import jakarta.ws.rs.core.Context;
++import jakarta.ws.rs.core.Response;
++import jakarta.ws.rs.core.UriInfo;
++
++import io.vertx.ext.web.RoutingContext;
++
++/**
++ * Exposes the people collection: browsing it a page at a time, creating,
++ * reading, replacing, amending and removing individual entries, and running the
++ * queries the repository declares.
++ */
++@Path("/people")
++@Transactional
++public class PersonResource {
++
++	private static final String COLLECTION_REL = "people";
++
++	private static final int DEFAULT_PAGE_SIZE = 20;
++
++	/**
++	 * The largest page a caller may ask for. Beyond this the collection decides
++	 * for itself, so that one request cannot ask for the whole table.
++	 */
++	private static final int MAX_PAGE_SIZE = 1000;
++
++	private static final List<String> PAGING = List.of("page", "size", "sort");
++
++	/**
++	 * The shapes a caller may send when amending an entry.
++	 */
++	private static final List<String> PATCH_FORMATS = List.of(
++			"application/merge-patch+json",
++			"application/json-patch+json",
++			MediaTypes.JSON);
++
++	@Inject
++	PersonRepository repository;
++
++	@Context
++	UriInfo uriInfo;
++
++	@Context
++	RoutingContext routing;
++
++	// -------------------------------------------------------------------------
++	// Collection
++	// -------------------------------------------------------------------------
++
++	@GET
++	public Response list(@HeaderParam("Accept") String accept) {
++		String type = MediaTypes.choose(accept, MediaTypes.REPOSITORY);
++		if (type == null) {
++			return Problems.notAcceptable(accept, List.of(MediaTypes.HAL_JSON), path());
++		}
++
++		List<String> sortCriteria = sortCriteria();
++		int pageSize = requestedSize();
++		int pageNumber = requestedPage();
++		String base = baseUri();
++
++		PanacheQuery<Person> query = repository.findAll(ordering(sortCriteria));
++		long totalElements = query.count();
++		int totalPages = (totalElements == 0) ? 0 : (int) ((totalElements + pageSize - 1) / pageSize);
++		List<Person> content = query.page(Page.of(pageNumber, pageSize)).list();
++
++		List<Map<String, Object>> people = new ArrayList<>();
++		for (Person person : content) {
++			people.add(Hal.person(person, base));
++		}
++
++		Map<String, Object> document = new LinkedHashMap<>();
++		document.put("_embedded", Hal.embedded(COLLECTION_REL, people));
++		document.put("_links", pageLinks(base, pageNumber, pageSize, totalPages, sortCriteria));
++		document.put("page", Hal.pageMetadata(pageSize, totalElements, totalPages, pageNumber));
++
++		return Response.ok(Hal.write(document)).type(type).build();
++	}
++
++	/**
++	 * Where a client may go from the collection. A page that is the only one of
++	 * its kind needs no navigation; as soon as there is somewhere to step, the
++	 * ends of the range are named too.
++	 */
++	private Map<String, Object> pageLinks(String base, int number, int size, int totalPages,
++			List<String> sortCriteria) {
++		boolean hasPrevious = number > 0;
++		boolean hasNext = number + 1 < totalPages;
++		boolean navigable = hasPrevious || hasNext;
++
++		Map<String, Object> links = new LinkedHashMap<>();
++		if (navigable) {
++			links.put("first", Hal.link(pageHref(0, size, sortCriteria)));
++		}
++		if (hasPrevious) {
++			links.put("prev", Hal.link(pageHref(number - 1, size, sortCriteria)));
++		}
++		links.put("self", Hal.link(pageHref(number, size, sortCriteria)));
++		if (hasNext) {
++			links.put("next", Hal.link(pageHref(number + 1, size, sortCriteria)));
++		}
++		if (navigable) {
++			links.put("last", Hal.link(pageHref(Math.max(totalPages - 1, 0), size, sortCriteria)));
++		}
++		links.put("profile", Hal.link(base + "profile/people"));
++		links.put("search", Hal.link(base + "people/search"));
++		return links;
++	}
++
++	/**
++	 * The collection answers HEAD with its link header only, and advertises the
++	 * verbs the collection itself accepts rather than those of its items.
++	 */
++	@HEAD
++	public Response describe() {
++		String base = baseUri();
++		String links = "<" + base + "people>;rel=\"self\","
++				+ "<" + base + "profile/people>;rel=\"profile\","
++				+ "<" + base + "people/search>;rel=\"search\"";
++		return Response.noContent().header("Link", links).build();
++	}
++
++	@OPTIONS
++	public Response options() {
++		return Response.ok().header("Allow", "HEAD,POST,GET,OPTIONS").build();
++	}
++
++	@POST
++	public Response create(String body, @HeaderParam("Accept") String accept,
++			@HeaderParam("Content-Type") String contentType) {
++		Response refusal = refuseUnreadable(contentType);
++		if (refusal != null) {
++			return refusal;
++		}
++
++		Person person = new Person();
++		try {
++			// The identifier of a new entry belongs to the collection, not to the
++			// client, so only the state a person is made of is taken from the body.
++			Person submitted = Hal.readPerson(body);
++			if (submitted == null) {
++				return unreadableObject(null);
++			}
++			person.setFirstName(submitted.getFirstName());
++			person.setLastName(submitted.getLastName());
++		}
++		catch (JsonProcessingException ex) {
++			return badPayload("JSON parse error: " + ex.getOriginalMessage(), ex);
++		}
++
++		repository.persist(person);
++		Response rejected = store();
++		if (rejected != null) {
++			return rejected;
++		}
++
++		String base = baseUri();
++		Response.ResponseBuilder answer = Response.status(Response.Status.CREATED)
++				.header("Location", base + "people/" + person.getId());
++		return representationOr(answer, answer, person, accept, base);
++	}
++
++	// -------------------------------------------------------------------------
++	// Item
++	// -------------------------------------------------------------------------
++
++	@GET
++	@Path("/{id}")
++	public Response retrieve(@PathParam("id") String id, @HeaderParam("Accept") String accept) {
++		// Whether an entry is there is settled before what it could be rendered as:
++		// an address naming nothing has no representation to negotiate over.
++		Person person = repository.findById(identifier(id));
++		if (person == null) {
++			return Problems.missing();
++		}
++		String type = MediaTypes.choose(accept, MediaTypes.REPOSITORY);
++		if (type == null) {
++			return Problems.notAcceptable(accept, List.of(MediaTypes.HAL_JSON), path());
++		}
++		return Response.ok(Hal.write(Hal.person(person, baseUri()))).type(type).build();
++	}
++
++	@HEAD
++	@Path("/{id}")
++	public Response describeItem(@PathParam("id") String id) {
++		Person person = repository.findById(identifier(id));
++		if (person == null) {
++			return Problems.missing();
++		}
++		String self = baseUri() + "people/" + person.getId();
++		return Response.noContent()
++				.header("Link", "<" + self + ">;rel=\"self\",<" + self + ">;rel=\"person\"")
++				.build();
++	}
++
++	/**
++	 * An entry advertises what may be done to it whether or not it exists: the
++	 * answer describes the kind of resource, not its current state.
++	 */
++	@OPTIONS
++	@Path("/{id}")
++	public Response itemOptions() {
++		Response.ResponseBuilder answer = Response.ok().header("Allow", "HEAD,DELETE,GET,OPTIONS,PUT,PATCH");
++		for (String format : PATCH_FORMATS) {
++			answer.header("Accept-Patch", format);
++		}
++		return answer.build();
++	}
++
++	@PUT
++	@Path("/{id}")
++	public Response replace(@PathParam("id") String id, String body, @HeaderParam("Accept") String accept,
++			@HeaderParam("Content-Type") String contentType,
++			@HeaderParam("If-Match") String condition) {
++		Response refusal = refuseUnreadable(contentType);
++		if (refusal != null) {
++			return refusal;
++		}
++
++		long identifier = identifier(id);
++		Person person = repository.findById(identifier);
++		boolean known = person != null;
++		Person target = known ? person : new Person();
++		try {
++			apply(target, requireObject(Hal.read(body)), true);
++		}
++		catch (JsonProcessingException | ClassCastException ex) {
++			return badPayload("Could not read an object of type class " + Person.class.getName()
++					+ " from the request", ex);
++		}
++
++		Response unmet = Conditions.unmet(condition);
++		if (unmet != null) {
++			return unmet;
++		}
++
++		if (!known) {
++			// The person built above has not been written, so it still carries the identifier
++			// every person has before the collection gives it one. An address naming any other
++			// identifier asked to replace an entry that should already be there; nothing matched
++			// it, which is a conflict about state rather than a missing address.
++			if (identifier != target.getId()) {
++				return conflict(identifier);
++			}
++			// The address names the identifier of an entry not yet written, so it names no entry
++			// the caller could have meant. What arrived is a new person, and the collection hands
++			// it an identifier of its own.
++			repository.persist(target);
++			Response rejected = store();
++			if (rejected != null) {
++				return rejected;
++			}
++			String created = baseUri();
++			Response.ResponseBuilder answer = Response.status(Response.Status.CREATED)
++					.header("Location", created + "people/" + target.getId());
++			return representationOr(answer, answer, target, accept, created);
++		}
++		repository.flush();
++
++		String base = baseUri();
++		String location = base + "people/" + person.getId();
++		return representationOr(Response.ok().header("Location", location),
++				Response.noContent().header("Location", location), person, accept, base);
++	}
++
++	@PATCH
++	@Path("/{id}")
++	public Response amend(@PathParam("id") String id, String body, @HeaderParam("Accept") String accept,
++			@HeaderParam("Content-Type") String contentType,
++			@HeaderParam("If-Match") String condition) {
++		Response refusal = refuseUnreadable(contentType);
++		if (refusal != null) {
++			return refusal;
++		}
++
++		Person person = repository.findById(identifier(id));
++		if (person == null) {
++			return Problems.missing();
++		}
++
++		Response unmet = Conditions.unmet(condition);
++		if (unmet != null) {
++			return unmet;
++		}
++
++		boolean operations = contentType != null && contentType.contains("json-patch+json");
++		try {
++			if (operations) {
++				applyOperations(person, Hal.read(body));
++			}
++			else {
++				apply(person, requireObject(Hal.read(body)), false);
++			}
++		}
++		catch (JsonProcessingException | ClassCastException | IllegalArgumentException ex) {
++			return badPayload(operations
++					? "Could not read PATCH operations; Expected application/json-patch+json"
++					: "Could not read payload", ex);
++		}
++		repository.flush();
++
++		return representationOr(Response.ok(), Response.noContent(), person, accept, baseUri());
++	}
++
++	@DELETE
++	@Path("/{id}")
++	public Response delete(@PathParam("id") String id, @HeaderParam("Accept") String accept,
++			@HeaderParam("If-Match") String condition) {
++		Person person = repository.findById(identifier(id));
++		if (person == null) {
++			return Problems.missing();
++		}
++
++		Response unmet = Conditions.unmet(condition);
++		if (unmet != null) {
++			return unmet;
++		}
++
++		String base = baseUri();
++		Map<String, Object> farewell = Hal.person(person, base);
++		repository.delete(person);
++		repository.flush();
++
++		if (!wantsRepresentation(accept)) {
++			return Response.noContent().build();
++		}
++		String type = MediaTypes.choose(accept, MediaTypes.REPOSITORY);
++		if (type == null) {
++			// The entry is gone either way: removing it is what was asked for, and
++			// showing the caller what went is a courtesy that a caller accepting
++			// nothing this collection writes has asked for in a form it cannot have.
++			return Problems.notAcceptable(accept, List.of(MediaTypes.HAL_JSON), path());
++		}
++		return Response.ok(Hal.write(farewell)).type(type).build();
++	}
++
++	// -------------------------------------------------------------------------
++	// Queries
++	// -------------------------------------------------------------------------
++
++	@GET
++	@Path("/search")
++	public Response searchIndex(@HeaderParam("Accept") String accept) {
++		String type = MediaTypes.choose(accept, MediaTypes.REPOSITORY);
++		if (type == null) {
++			return Problems.notAcceptable(accept, List.of(MediaTypes.HAL_JSON), path());
++		}
++		String base = baseUri();
++
++		Map<String, Object> links = new LinkedHashMap<>();
++		links.put("findByLastName", Hal.templatedLink(base + "people/search/findByLastName{?name}"));
++		links.put("self", Hal.link(base + "people/search"));
++
++		Map<String, Object> document = new LinkedHashMap<>();
++		document.put("_links", links);
++
++		return Response.ok(Hal.write(document)).type(type).build();
++	}
++
++	@HEAD
++	@Path("/search")
++	public Response describeSearch() {
++		return Response.noContent().build();
++	}
++
++	@OPTIONS
++	@Path("/search")
++	public Response searchOptions() {
++		return Response.ok().header("Allow", "GET").build();
++	}
++
++	@GET
++	@Path("/search/findByLastName")
++	public Response findByLastName(@HeaderParam("Accept") String accept) {
++		String type = MediaTypes.choose(accept, MediaTypes.REPOSITORY);
++		if (type == null) {
++			return Problems.notAcceptable(accept, List.of(MediaTypes.HAL_JSON), path());
++		}
++		String base = baseUri();
++
++		List<Map<String, Object>> people = new ArrayList<>();
++		for (Person person : repository.findByLastName(wholeValue("name"))) {
++			people.add(Hal.person(person, base));
++		}
++
++		Map<String, Object> links = new LinkedHashMap<>();
++		links.put("self", Hal.link(uriInfo.getRequestUri().toString()));
++
++		Map<String, Object> document = new LinkedHashMap<>();
++		document.put("_embedded", Hal.embedded(COLLECTION_REL, people));
++		document.put("_links", links);
++
++		return Response.ok(Hal.write(document)).type(type).build();
++	}
++
++	@HEAD
++	@Path("/search/findByLastName")
++	public Response describeQuery() {
++		return Response.noContent().build();
++	}
++
++	@OPTIONS
++	@Path("/search/findByLastName")
++	public Response queryOptions() {
++		return Response.ok().header("Allow", "GET").build();
++	}
++
++	// -------------------------------------------------------------------------
++	// Internals
++	// -------------------------------------------------------------------------
++
++	private String baseUri() {
++		return uriInfo.getBaseUri().toString();
++	}
++
++	private String path() {
++		return uriInfo.getRequestUri().getRawPath();
++	}
++
++	/**
++	 * The identifier an address names. Surrounding space is ignored, as it
++	 * cannot have been meant; anything else that is not a number is not an
++	 * address this collection can answer for.
++	 */
++	private static long identifier(String id) {
++		try {
++			return Long.parseLong(id.trim());
++		}
++		catch (NumberFormatException ex) {
++			throw new UnreadableIdentifierException(id, ex);
++		}
++	}
++
++	/**
++	 * What the caller asked for in the query, read the way a query is written:
++	 * one parameter from the next by an ampersand and by nothing else, each
++	 * name and value unescaped once, and a plus standing for a space.
++	 *
++	 * <p>A semicolon separates nothing here, so one falling inside a value
++	 * stays part of it rather than starting a parameter of its own.
++	 */
++	private Map<String, List<String>> asked() {
++		Map<String, List<String>> asked = new LinkedHashMap<>();
++		String query = routing.request().query();
++		if (query == null) {
++			return asked;
++		}
++		for (String parameter : query.split("&")) {
++			if (parameter.isEmpty()) {
++				continue;
++			}
++			String[] halves = parameter.split("=", 2);
++			asked.computeIfAbsent(unescaped(halves[0]), ignored -> new ArrayList<>())
++					.add(halves.length > 1 ? unescaped(halves[1]) : "");
++		}
++		return asked;
++	}
++
++	/**
++	 * One escaped piece of a query, as written. A piece that is not escaped the
++	 * way escaping is defined is left exactly as it arrived rather than being
++	 * guessed at.
++	 */
++	private static String unescaped(String piece) {
++		try {
++			return URLDecoder.decode(piece, StandardCharsets.UTF_8);
++		}
++		catch (IllegalArgumentException ex) {
++			return piece;
++		}
++	}
++
++	private List<String> sortCriteria() {
++		List<String> criteria = asked().get("sort");
++		return (criteria == null) ? List.of() : criteria;
++	}
++
++	private String firstValue(String name) {
++		List<String> stated = asked().get(name);
++		return (stated == null || stated.isEmpty()) ? null : stated.get(0);
++	}
++
++	/**
++	 * A parameter stated more than once states one value in several parts, so
++	 * the parts are read together rather than one of them being chosen.
++	 */
++	private String wholeValue(String name) {
++		List<String> stated = asked().get(name);
++		return (stated == null || stated.isEmpty()) ? null : String.join(",", stated);
++	}
++
++	private int requestedPage() {
++		return Math.max(number(firstValue("page"), 0), 0);
++	}
++
++	private int requestedSize() {
++		int size = number(firstValue("size"), DEFAULT_PAGE_SIZE);
++		if (size < 1) {
++			size = DEFAULT_PAGE_SIZE;
++		}
++		return Math.min(size, MAX_PAGE_SIZE);
++	}
++
++	/**
++	 * A number a caller stated, or the collection's own choice when what it
++	 * stated is not one. The value is read exactly as written: surrounding
++	 * space is part of what was asked for, and makes it no longer a number.
++	 */
++	private static int number(String value, int fallback) {
++		if (value == null || value.isBlank()) {
++			return fallback;
++		}
++		try {
++			return Integer.parseInt(value);
++		}
++		catch (NumberFormatException ex) {
++			return fallback;
++		}
++	}
++
++	/**
++	 * A link to one page of the collection, as the request that produced it
++	 * would have been written: the address the client used, whatever else it
++	 * asked for, and then the page it wants in canonical form.
++	 */
++	private String pageHref(int page, int size, List<String> sortCriteria) {
++		StringBuilder href = new StringBuilder(collectionHref());
++		char separator = '?';
++		for (String parameter : otherParameters()) {
++			href.append(separator).append(parameter);
++			separator = '&';
++		}
++		href.append(separator).append("page=").append(page).append("&size=").append(size);
++		for (String parameter : sortParameters(sortCriteria)) {
++			href.append("&sort=").append(parameter);
++		}
++		return href.toString();
++	}
++
++	private String collectionHref() {
++		String base = baseUri();
++		return base.substring(0, base.length() - 1) + Addresses.requested(routing);
++	}
++
++	/**
++	 * What the client asked for besides the page itself, left exactly as it was
++	 * written so that a link leads back to the same view of the collection.
++	 */
++	private List<String> otherParameters() {
++		List<String> others = new ArrayList<>();
++		String query = routing.request().query();
++		if (query == null) {
++			return others;
++		}
++		for (String parameter : query.split("&")) {
++			String name = parameter.split("=", 2)[0];
++			if (!parameter.isEmpty() && !PAGING.contains(name)) {
++				others.add(parameter);
++			}
++		}
++		return others;
++	}
++
++	/**
++	 * Ordering is only ever by something the representation exposes; a client
++	 * asking to order by anything else is answered in the natural order rather
++	 * than refused.
++	 */
++	private static Sort ordering(List<String> sortCriteria) {
++		Sort sort = null;
++		boolean anyIgnoringCase = false;
++		for (Order order : orders(sortCriteria)) {
++			Sort.Direction direction = order.descending()
++					? Sort.Direction.Descending : Sort.Direction.Ascending;
++			String column = order.ignoreCase() ? "lower(" + order.property() + ")" : order.property();
++			anyIgnoringCase |= order.ignoreCase();
++			sort = (sort == null) ? Sort.by(column, direction) : sort.and(column, direction);
++		}
++		if (sort == null) {
++			return Sort.by("id");
++		}
++		return anyIgnoringCase ? sort.disableEscaping() : sort;
++	}
++
++	/**
++	 * The ordering a client asked for. A criterion names one or more
++	 * properties and may end with a direction for them, and after that with
++	 * {@code ignorecase}, which orders those properties without regard to
++	 * letter case; only an exact last element counts as that word. Properties
++	 * the representation does not expose are left out.
++	 */
++	private static List<Order> orders(List<String> sortCriteria) {
++		List<Order> orders = new ArrayList<>();
++		for (String criterion : sortCriteria) {
++			if (criterion == null || criterion.isBlank()) {
++				continue;
++			}
++			String[] elements = criterion.split(",");
++			List<String> tokens = new ArrayList<>();
++			for (String token : elements) {
++				tokens.add(token.trim());
++			}
++			boolean ignoreCase = elements.length > 1
++					&& "ignorecase".equalsIgnoreCase(elements[elements.length - 1]);
++			if (ignoreCase) {
++				tokens.remove(tokens.size() - 1);
++			}
++			boolean descending = false;
++			String last = tokens.get(tokens.size() - 1);
++			if (tokens.size() > 1 && ("desc".equalsIgnoreCase(last) || "asc".equalsIgnoreCase(last))) {
++				descending = "desc".equalsIgnoreCase(last);
++				tokens.remove(tokens.size() - 1);
++			}
++			for (String property : tokens) {
++				if (Person.sortable(property)) {
++					orders.add(new Order(property, descending, ignoreCase));
++				}
++			}
++		}
++		return orders;
++	}
++
++	/**
++	 * Renders an ordering the way it would be asked for again: neighbouring
++	 * properties sharing a direction are named together, under that direction.
++	 */
++	private static List<String> sortParameters(List<String> sortCriteria) {
++		List<String> rendered = new ArrayList<>();
++		List<Order> orders = orders(sortCriteria);
++		int index = 0;
++		while (index < orders.size()) {
++			boolean descending = orders.get(index).descending();
++			StringBuilder parameter = new StringBuilder();
++			while (index < orders.size() && orders.get(index).descending() == descending) {
++				parameter.append(orders.get(index).property()).append(',');
++				index++;
++			}
++			rendered.add(parameter.append(descending ? "desc" : "asc").toString());
++		}
++		return rendered;
++	}
++
++	private record Order(String property, boolean descending, boolean ignoreCase) {
++	}
++
++	/**
++	 * What the caller stated it would accept. The methods that choose a
++	 * representation are handed it; the places that report a failure read it
++	 * here, so that no signature carries it only to pass it along.
++	 */
++	private String stated() {
++		return routing.request().getHeader("Accept");
++	}
++
++	/**
++	 * Only JSON payloads can be turned into a person; anything else the client
++	 * declares is refused rather than silently misread.
++	 *
++	 * <p>A type naming a family rather than one format does not describe any
++	 * payload, so it is not a statement this service can act on at all: that
++	 * is a failure rather than a refusal.
++	 */
++	private Response refuseUnreadable(String contentType) {
++		if (contentType == null || contentType.isBlank() || MediaTypes.canReport(contentType)) {
++			return null;
++		}
++		if (MediaTypes.namesAFamily(contentType)) {
++			return Problems.failed(Response.Status.INTERNAL_SERVER_ERROR,
++					"Content-Type cannot contain wildcard type '*'", null, stated());
++		}
++		String declared = contentType.contains("charset=") ? contentType : contentType + ";charset=UTF-8";
++		return Problems.failed(Response.Status.BAD_REQUEST,
++				"No suitable HttpMessageConverter found to read request body into"
++						+ " object of type class " + Person.class.getName()
++						+ " from request with content type of " + declared, null, stated());
++	}
++
++	/**
++	 * Commits what has been staged, answering with a conflict when the store
++	 * will not hold it. The caller sent a well-formed person the records
++	 * cannot accommodate, which is about the state of the data rather than
++	 * about the request.
++	 */
++	private Response store() {
++		try {
++			repository.flush();
++			return null;
++		}
++		catch (PersistenceException ex) {
++			return Problems.failed(Response.Status.CONFLICT, rootMessage(ex), ex.getMessage(), stated());
++		}
++	}
++
++	private static String rootMessage(Throwable failure) {
++		Throwable deepest = failure;
++		while (deepest.getCause() != null) {
++			deepest = deepest.getCause();
++		}
++		return deepest.getMessage();
++	}
++
++	private Response unreadableObject(Exception cause) {
++		return Problems.failed(Response.Status.BAD_REQUEST, "Could not read an object of type class "
++						+ Person.class.getName() + " from the request",
++				cause == null ? null : cause.getMessage(), stated());
++	}
++
++	private Response badPayload(String message, Exception cause) {
++		return Problems.failed(Response.Status.BAD_REQUEST, message, cause.getMessage(), stated());
++	}
++
++	private Response conflict(long id) {
++		String message = "Row was updated or deleted by another transaction"
++				+ " (or unsaved-value mapping was incorrect): [" + Person.class.getName() + "#" + id + "]";
++		return Problems.failed(Response.Status.CONFLICT, message, message, stated());
++	}
++
++	private static ObjectNode requireObject(JsonNode payload) {
++		return (ObjectNode) payload;
++	}
++
++	/**
++	 * Copies the state a client sent onto an entry. A replacement clears what
++	 * the client left out; an amendment leaves it alone.
++	 */
++	private static void apply(Person person, ObjectNode payload, boolean replace) {
++		if (replace || payload.has("firstName")) {
++			person.setFirstName(text(payload, "firstName"));
++		}
++		if (replace || payload.has("lastName")) {
++			person.setLastName(text(payload, "lastName"));
++		}
++	}
++
++	/**
++	 * Applies a sequence of described edits, each naming what to do and where.
++	 */
++	private static void applyOperations(Person person, JsonNode payload) {
++		if (!payload.isArray()) {
++			throw new IllegalArgumentException("Expected a sequence of operations");
++		}
++		for (JsonNode operation : payload) {
++			String name = textOf(operation, "op");
++			String pointer = textOf(operation, "path");
++			if (name == null || pointer == null) {
++				throw new IllegalArgumentException("Every operation names what to do and where");
++			}
++			String property = pointer.startsWith("/") ? pointer.substring(1) : pointer;
++			switch (name) {
++				case "replace", "add" -> write(person, property, textOf(operation, "value"));
++				case "remove" -> write(person, property, null);
++				default -> throw new IllegalArgumentException("Unsupported operation " + name);
++			}
++		}
++	}
++
++	private static void write(Person person, String property, String value) {
++		switch (property) {
++			case "firstName" -> person.setFirstName(value);
++			case "lastName" -> person.setLastName(value);
++			default -> throw new IllegalArgumentException("Unknown property " + property);
++		}
++	}
++
++	private static String textOf(JsonNode node, String field) {
++		JsonNode value = node.get(field);
++		return (value == null || value.isNull()) ? null : value.asText();
++	}
++
++	private static String text(JsonNode payload, String field) {
++		return textOf(payload, field);
++	}
++
++	/**
++	 * Whether the caller expressed any preference about the representation it
++	 * wants back. Callers that express none are sent no representation.
++	 */
++	private static boolean wantsRepresentation(String accept) {
++		return accept != null && !accept.isBlank();
++	}
++
++	/**
++	 * Answers with the state of an entry when the caller said what it would
++	 * accept, and with the bare outcome when it said nothing.
++	 */
++	private Response representationOr(Response.ResponseBuilder carrying, Response.ResponseBuilder bare,
++			Person person, String accept, String base) {
++		if (!wantsRepresentation(accept)) {
++			return bare.build();
++		}
++		String type = MediaTypes.choose(accept, MediaTypes.REPOSITORY);
++		if (type == null) {
++			return Problems.notAcceptable(accept, List.of(MediaTypes.HAL_JSON), path());
++		}
++		return carrying.entity(Hal.write(Hal.person(person, base))).type(type).build();
++	}
++
++}
+diff --git a/complete/src/main/java/com/example/accessingdatarest/Problems.java b/complete/src/main/java/com/example/accessingdatarest/Problems.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..470bd0aa0f8f69233c883a071f291e7d96b7b419
+--- /dev/null
++++ b/complete/src/main/java/com/example/accessingdatarest/Problems.java
+@@ -0,0 +1,117 @@
++package com.example.accessingdatarest;
++
++import java.time.LocalDateTime;
++import java.time.ZoneOffset;
++import java.time.format.DateTimeFormatter;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++
++import jakarta.ws.rs.core.Response;
++
++/**
++ * How this service reports that it cannot do what was asked.
++ *
++ * <p>Two reports exist. A request that never reached a resource is described by
++ * where it was aimed and what the answer means; a request that reached one and
++ * failed is described by what went wrong, with the underlying cause kept.
++ */
++final class Problems {
++
++	private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS");
++
++	private Problems() {
++	}
++
++	/**
++	 * A report about a request that did not reach a resource.
++	 */
++	static String aboutRequest(int status, String reason, String path) {
++		Map<String, Object> report = new LinkedHashMap<>();
++		report.put("timestamp", timestamp());
++		report.put("status", status);
++		report.put("error", reason);
++		if (path != null) {
++			report.put("path", path);
++		}
++		return Hal.writeCompact(report);
++	}
++
++	/**
++	 * A report about work that failed, naming the cause beneath it.
++	 */
++	static String aboutFailure(String message, String cause) {
++		Map<String, Object> report = new LinkedHashMap<>();
++		report.put("cause", cause == null ? null : nested(cause));
++		report.put("message", message);
++		return Hal.writeCompact(report);
++	}
++
++	private static Map<String, Object> nested(String message) {
++		Map<String, Object> cause = new LinkedHashMap<>();
++		cause.put("cause", null);
++		cause.put("message", message);
++		return cause;
++	}
++
++	private static String timestamp() {
++		return TIMESTAMP.format(LocalDateTime.now(ZoneOffset.UTC)) + "+00:00";
++	}
++
++	/**
++	 * The answer to a caller that will accept nothing this resource produces: it
++	 * is told what is on offer, and is given a reason only if it can read one.
++	 */
++	static Response notAcceptable(String acceptHeader, List<String> producible, String path) {
++		Response.ResponseBuilder answer = Response.status(Response.Status.NOT_ACCEPTABLE)
++				.header("Accept", String.join(", ", producible));
++		String requested = MediaTypes.preferred(acceptHeader, null);
++		if (MediaTypes.canReport(requested)) {
++			answer.entity(aboutRequest(406, "Not Acceptable", path)).type(requested);
++		}
++		return answer.build();
++	}
++
++	/**
++	 * The answer for an entry that is not there. Nothing is said beyond the
++	 * status: the address was well formed, it simply names nothing.
++	 */
++	static Response missing() {
++		return Response.status(Response.Status.NOT_FOUND).build();
++	}
++
++	/**
++	 * The answer for an address nothing answers for.
++	 *
++	 * <p>An address reaching past an entry of an exported collection is
++	 * reported bare, the same way the collection reports an entry that is not
++	 * there: the client is following links into a space the collection owns.
++	 * Everything else is a request aimed at nothing at all, and is told so in
++	 * full — as is any request merely asking what may be done there, which is
++	 * a question about the service rather than about the data.
++	 */
++	static Response noSuchAddress(String path, String method, String acceptHeader) {
++		if (Addresses.belowAnEntry(path) && !"OPTIONS".equals(method)) {
++			return missing();
++		}
++		return reported(Response.Status.NOT_FOUND, "Not Found", path, acceptHeader);
++	}
++
++	static Response reported(Response.Status status, String reason, String path, String acceptHeader) {
++		return Response.status(status)
++				.entity(aboutRequest(status.getStatusCode(), reason, path))
++				.type(MediaTypes.chooseForReport(acceptHeader))
++				.build();
++	}
++
++	/**
++	 * A report of failed work, written in the type its caller asked for.
++	 */
++	static Response failed(Response.Status status, String message, String cause, String acceptHeader) {
++		return Response.status(status)
++				.entity(aboutFailure(message, cause))
++				.type(MediaTypes.chooseForReport(acceptHeader))
++				.build();
++	}
++
++}
+diff --git a/complete/src/main/java/com/example/accessingdatarest/ProfileResource.java b/complete/src/main/java/com/example/accessingdatarest/ProfileResource.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..0f5daaeb2ad638e3f64d5b40f9d157e002dc6a01
+--- /dev/null
++++ b/complete/src/main/java/com/example/accessingdatarest/ProfileResource.java
+@@ -0,0 +1,265 @@
++package com.example.accessingdatarest;
++
++import java.lang.reflect.Field;
++import java.util.ArrayList;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++
++import io.vertx.ext.web.RoutingContext;
++import jakarta.persistence.Id;
++import jakarta.ws.rs.GET;
++import jakarta.ws.rs.HeaderParam;
++import jakarta.ws.rs.OPTIONS;
++import jakarta.ws.rs.Path;
++import jakarta.ws.rs.core.Context;
++import jakarta.ws.rs.core.Response;
++import jakarta.ws.rs.core.UriInfo;
++
++/**
++ * Describes the collections this application exposes: which affordances exist,
++ * whether they are safe to repeat, and what state they carry.
++ */
++@Path("/profile")
++public class ProfileResource {
++
++	private static final String PERSON_REPRESENTATION = "#person-representation";
++
++	@Context
++	UriInfo uriInfo;
++
++	@Context
++	RoutingContext routing;
++
++	@GET
++	public Response index(@HeaderParam("Accept") String accept) {
++		String type = MediaTypes.chooseForDescription(accept);
++		if (type == null) {
++			return Problems.notAcceptable(accept, List.of(MediaTypes.PROFILE_CATALOGUE), path());
++		}
++		String base = uriInfo.getBaseUri().toString();
++
++		Object document = MediaTypes.isHypermedia(type)
++				? hypermedia(base)
++				: vocabulary(base);
++		return Response.ok(Hal.write(document)).type(type).build();
++	}
++
++	@OPTIONS
++	public Response options() {
++		return Response.ok().header("Allow", "GET").build();
++	}
++
++	/**
++	 * The description of the people collection. It is written in one vocabulary
++	 * and rendered under whatever label the caller asks for, except that a
++	 * caller asking for a schema is given the shape of the state instead.
++	 */
++	@GET
++	@Path("/people")
++	public Response people(@HeaderParam("Accept") String accept) {
++		String type = MediaTypes.preferred(accept, MediaTypes.ALPS_JSON);
++		Object document = type.startsWith(MediaTypes.SCHEMA_JSON)
++				? schema()
++				: descriptors(uriInfo.getBaseUri().toString());
++		return Response.ok(Hal.write(document)).type(type).build();
++	}
++
++	/**
++	 * A description exists only in the vocabularies it is written in. Asking
++	 * what may be done to it names no vocabulary at all, so there is nothing to
++	 * answer with.
++	 */
++	@OPTIONS
++	@Path("/people")
++	public Response peopleOptions(@HeaderParam("Accept") String accept) {
++		routing.put(WireFormat.SUPPRESS_VARY, true);
++		return Response.status(Response.Status.NOT_ACCEPTABLE)
++				.header("Accept", MediaTypes.ALPS_JSON)
++				.entity(Problems.aboutRequest(406, "Not Acceptable", path()))
++				.type(MediaTypes.chooseForReport(accept))
++				.build();
++	}
++
++	/**
++	 * A description this service does not publish cannot be produced: the
++	 * request is well formed and names the description, but there is nothing
++	 * there to describe.
++	 */
++	@GET
++	@Path("/{name}")
++	public Response unpublished(@HeaderParam("Accept") String accept) {
++		return Problems.reported(Response.Status.INTERNAL_SERVER_ERROR, "Internal Server Error",
++				path(), accept);
++	}
++
++	private String path() {
++		return Addresses.requested(routing);
++	}
++
++	private static Map<String, Object> hypermedia(String base) {
++		Map<String, Object> links = new LinkedHashMap<>();
++		links.put("self", Hal.link(base + "profile"));
++		links.put("people", Hal.link(base + "profile/people"));
++
++		Map<String, Object> document = new LinkedHashMap<>();
++		document.put("_links", links);
++		return document;
++	}
++
++	private static Map<String, Object> vocabulary(String base) {
++		List<Map<String, Object>> links = new ArrayList<>();
++		links.add(relation("self", base + "profile"));
++		links.add(relation("people", base + "profile/people"));
++
++		Map<String, Object> document = new LinkedHashMap<>();
++		document.put("links", links);
++		return document;
++	}
++
++	private static Map<String, Object> relation(String rel, String href) {
++		Map<String, Object> link = new LinkedHashMap<>();
++		link.put("rel", rel);
++		link.put("href", href);
++		return link;
++	}
++
++	private static Map<String, Object> descriptors(String base) {
++		List<Map<String, Object>> descriptors = new ArrayList<>();
++		descriptors.add(representation(base));
++		descriptors.add(affordance("create-people", "people", "UNSAFE", List.of()));
++		descriptors.add(affordance("get-people", "people", "SAFE", pagingParameters()));
++		descriptors.add(affordance("delete-person", "person", "IDEMPOTENT", List.of()));
++		descriptors.add(affordance("get-person", "person", "SAFE", List.of()));
++		descriptors.add(affordance("update-person", "person", "IDEMPOTENT", List.of()));
++		descriptors.add(affordance("patch-person", "person", "UNSAFE", List.of()));
++		descriptors.add(query());
++
++		Map<String, Object> alps = new LinkedHashMap<>();
++		alps.put("version", "1.0");
++		alps.put("descriptor", descriptors);
++
++		Map<String, Object> document = new LinkedHashMap<>();
++		document.put("alps", alps);
++		return document;
++	}
++
++	/**
++	 * The shape of a person's state, as a schema a client can validate against.
++	 */
++	private static Map<String, Object> schema() {
++		Map<String, Object> properties = new LinkedHashMap<>();
++		for (Field field : exposedFields()) {
++			Map<String, Object> property = new LinkedHashMap<>();
++			property.put("title", title(field.getName()));
++			property.put("readOnly", false);
++			property.put("type", jsonType(field.getType()));
++			properties.put(field.getName(), property);
++		}
++
++		Map<String, Object> document = new LinkedHashMap<>();
++		document.put("title", Person.class.getSimpleName());
++		document.put("definitions", new LinkedHashMap<>());
++		document.put("properties", properties);
++		document.put("type", "object");
++		document.put("$schema", "http://json-schema.org/draft-04/schema#");
++		return document;
++	}
++
++	/**
++	 * A property name read as a phrase: {@code firstName} becomes
++	 * {@code First name}.
++	 */
++	private static String title(String property) {
++		StringBuilder phrase = new StringBuilder();
++		for (int i = 0; i < property.length(); i++) {
++			char character = property.charAt(i);
++			if (i == 0) {
++				phrase.append(Character.toUpperCase(character));
++			}
++			else if (Character.isUpperCase(character)) {
++				phrase.append(' ').append(Character.toLowerCase(character));
++			}
++			else {
++				phrase.append(character);
++			}
++		}
++		return phrase.toString();
++	}
++
++	private static String jsonType(Class<?> type) {
++		if (type == boolean.class || type == Boolean.class) {
++			return "boolean";
++		}
++		if (Number.class.isAssignableFrom(type) || type.isPrimitive() && type != char.class) {
++			return "number";
++		}
++		return type.isArray() || Iterable.class.isAssignableFrom(type) ? "array" : "string";
++	}
++
++	private static Map<String, Object> representation(String base) {
++		List<Map<String, Object>> properties = new ArrayList<>();
++		for (Field field : exposedFields()) {
++			properties.add(semantic(field.getName()));
++		}
++
++		Map<String, Object> descriptor = new LinkedHashMap<>();
++		descriptor.put("id", "person-representation");
++		descriptor.put("href", base + "profile/people");
++		descriptor.put("descriptor", properties);
++		return descriptor;
++	}
++
++	private static List<Field> exposedFields() {
++		List<Field> exposed = new ArrayList<>();
++		for (Field field : Person.class.getDeclaredFields()) {
++			if (Person.published(field)) {
++				exposed.add(field);
++			}
++		}
++		return exposed;
++	}
++
++	private static Map<String, Object> affordance(String id, String name, String type,
++			List<Map<String, Object>> parameters) {
++		Map<String, Object> descriptor = new LinkedHashMap<>();
++		descriptor.put("id", id);
++		descriptor.put("name", name);
++		descriptor.put("type", type);
++		descriptor.put("descriptor", parameters);
++		descriptor.put("rt", PERSON_REPRESENTATION);
++		return descriptor;
++	}
++
++	private static Map<String, Object> query() {
++		Map<String, Object> descriptor = new LinkedHashMap<>();
++		descriptor.put("name", "findByLastName");
++		descriptor.put("type", "SAFE");
++		descriptor.put("descriptor", List.of(semantic("name")));
++		return descriptor;
++	}
++
++	private static List<Map<String, Object>> pagingParameters() {
++		return List.of(documented("page", "The page to return."),
++				documented("size", "The size of the page to return."),
++				documented("sort", "The sorting criteria to use to calculate the content of the page."));
++	}
++
++	private static Map<String, Object> semantic(String name) {
++		Map<String, Object> descriptor = new LinkedHashMap<>();
++		descriptor.put("name", name);
++		descriptor.put("type", "SEMANTIC");
++		return descriptor;
++	}
++
++	private static Map<String, Object> documented(String name, String documentation) {
++		Map<String, Object> doc = new LinkedHashMap<>();
++		doc.put("format", "TEXT");
++		doc.put("value", documentation);
++
++		Map<String, Object> descriptor = semantic(name);
++		descriptor.put("doc", doc);
++		return descriptor;
++	}
++
++}
+diff --git a/complete/src/main/java/com/example/accessingdatarest/RootResource.java b/complete/src/main/java/com/example/accessingdatarest/RootResource.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..885e7aabd26c26cd0333f58755e00a9ffe934f1a
+--- /dev/null
++++ b/complete/src/main/java/com/example/accessingdatarest/RootResource.java
+@@ -0,0 +1,59 @@
++package com.example.accessingdatarest;
++
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++
++import jakarta.ws.rs.GET;
++import jakarta.ws.rs.HEAD;
++import jakarta.ws.rs.HeaderParam;
++import jakarta.ws.rs.OPTIONS;
++import jakarta.ws.rs.Path;
++import jakarta.ws.rs.core.Context;
++import jakarta.ws.rs.core.Response;
++import jakarta.ws.rs.core.UriInfo;
++
++/**
++ * The entry point of the repository: a hypermedia index from which every other
++ * resource can be discovered.
++ */
++@Path("/")
++public class RootResource {
++
++	@Context
++	UriInfo uriInfo;
++
++	@GET
++	public Response index(@HeaderParam("Accept") String accept) {
++		String type = MediaTypes.choose(accept, MediaTypes.REPOSITORY);
++		if (type == null) {
++			return Problems.notAcceptable(accept, List.of(MediaTypes.HAL_JSON),
++					uriInfo.getRequestUri().getRawPath());
++		}
++		String base = uriInfo.getBaseUri().toString();
++
++		Map<String, Object> links = new LinkedHashMap<>();
++		links.put("people", Hal.templatedLink(base + "people{?page,size,sort*}"));
++		links.put("profile", Hal.link(base + "profile"));
++
++		Map<String, Object> document = new LinkedHashMap<>();
++		document.put("_links", links);
++
++		return Response.ok(Hal.write(document)).type(type).build();
++	}
++
++	/**
++	 * The index is a list of links and nothing else, so there is nothing to
++	 * describe about it ahead of reading it.
++	 */
++	@HEAD
++	public Response describe() {
++		return Response.noContent().build();
++	}
++
++	@OPTIONS
++	public Response options() {
++		return Response.ok().header("Allow", "GET").build();
++	}
++
++}
+diff --git a/complete/src/main/java/com/example/accessingdatarest/UnknownResourceMapper.java b/complete/src/main/java/com/example/accessingdatarest/UnknownResourceMapper.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..1dc5f1d83a27490047b87a682f3984210266be42
+--- /dev/null
++++ b/complete/src/main/java/com/example/accessingdatarest/UnknownResourceMapper.java
+@@ -0,0 +1,29 @@
++package com.example.accessingdatarest;
++
++import io.vertx.ext.web.RoutingContext;
++import jakarta.ws.rs.NotFoundException;
++import jakarta.ws.rs.core.Context;
++import jakarta.ws.rs.core.Request;
++import jakarta.ws.rs.core.Response;
++import jakarta.ws.rs.ext.ExceptionMapper;
++import jakarta.ws.rs.ext.Provider;
++
++/**
++ * Answers requests for addresses this application does not serve.
++ */
++@Provider
++public class UnknownResourceMapper implements ExceptionMapper<NotFoundException> {
++
++	@Context
++	RoutingContext routing;
++
++	@Context
++	Request request;
++
++	@Override
++	public Response toResponse(NotFoundException exception) {
++		return Problems.noSuchAddress(Addresses.requested(routing), request.getMethod(),
++				routing.request().getHeader("Accept"));
++	}
++
++}
+diff --git a/complete/src/main/java/com/example/accessingdatarest/UnreadableIdentifierException.java b/complete/src/main/java/com/example/accessingdatarest/UnreadableIdentifierException.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..a42259a2bff55653eaa9ce64418a0c41130c4c9e
+--- /dev/null
++++ b/complete/src/main/java/com/example/accessingdatarest/UnreadableIdentifierException.java
+@@ -0,0 +1,20 @@
++package com.example.accessingdatarest;
++
++/**
++ * Raised when an address names an entry with something that cannot be an
++ * identifier at all, as opposed to one that simply does not exist.
++ */
++class UnreadableIdentifierException extends RuntimeException {
++
++	private final String value;
++
++	UnreadableIdentifierException(String value, Throwable cause) {
++		super(cause);
++		this.value = value;
++	}
++
++	String value() {
++		return this.value;
++	}
++
++}
+diff --git a/complete/src/main/java/com/example/accessingdatarest/UnreadableIdentifierMapper.java b/complete/src/main/java/com/example/accessingdatarest/UnreadableIdentifierMapper.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..93b6548bf1f9f888788935a3e11cc70c4ff32fe3
+--- /dev/null
++++ b/complete/src/main/java/com/example/accessingdatarest/UnreadableIdentifierMapper.java
+@@ -0,0 +1,28 @@
++package com.example.accessingdatarest;
++
++import io.vertx.ext.web.RoutingContext;
++import jakarta.ws.rs.core.Context;
++import jakarta.ws.rs.core.Response;
++import jakarta.ws.rs.ext.ExceptionMapper;
++import jakarta.ws.rs.ext.Provider;
++
++/**
++ * Answers an address that names an entry with something that is not an
++ * identifier. The request was understood but could not be carried out, so the
++ * failure is reported rather than the address denied.
++ */
++@Provider
++public class UnreadableIdentifierMapper implements ExceptionMapper<UnreadableIdentifierException> {
++
++	@Context
++	RoutingContext routing;
++
++	@Override
++	public Response toResponse(UnreadableIdentifierException exception) {
++		String message = "Failed to convert from type [" + String.class.getName() + "] to type ["
++				+ Long.class.getName() + "] for value [" + exception.value() + "]";
++		return Problems.failed(Response.Status.INTERNAL_SERVER_ERROR, message,
++				exception.getCause().getMessage(), routing.request().getHeader("Accept"));
++	}
++
++}
+diff --git a/complete/src/main/java/com/example/accessingdatarest/UnsupportedMethodMapper.java b/complete/src/main/java/com/example/accessingdatarest/UnsupportedMethodMapper.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..aa5963ab8f9b567990aa280ccc38516a07872a1a
+--- /dev/null
++++ b/complete/src/main/java/com/example/accessingdatarest/UnsupportedMethodMapper.java
+@@ -0,0 +1,64 @@
++package com.example.accessingdatarest;
++
++import java.util.List;
++
++import jakarta.ws.rs.NotAllowedException;
++import jakarta.ws.rs.core.Context;
++import jakarta.ws.rs.core.Request;
++import jakarta.ws.rs.core.Response;
++import jakarta.ws.rs.ext.ExceptionMapper;
++import jakarta.ws.rs.ext.Provider;
++
++import io.vertx.ext.web.RoutingContext;
++
++/**
++ * Answers a request that names a resource but asks it to do something it does
++ * not do.
++ *
++ * <p>A verb the whole service never implements is refused at the door, naming
++ * what it does implement. A verb the description of the service does not
++ * implement is refused by the description, which exists only to be read. A
++ * verb that merely does not apply to an address within the data leaves it
++ * undisturbed, and the address is reported as naming nothing — which, for that
++ * verb, it does not.
++ */
++@Provider
++public class UnsupportedMethodMapper implements ExceptionMapper<NotAllowedException> {
++
++	/**
++	 * The verbs the service answers to anywhere.
++	 */
++	private static final List<String> IMPLEMENTED = List.of("HEAD", "DELETE", "POST", "GET", "OPTIONS", "PUT");
++
++	private static final List<String> READ_ONLY = List.of("GET", "OPTIONS");
++
++	@Context
++	Request request;
++
++	@Context
++	RoutingContext routing;
++
++	@Override
++	public Response toResponse(NotAllowedException exception) {
++		String method = request.getMethod();
++		if (!IMPLEMENTED.contains(method) && !"PATCH".equals(method)) {
++			routing.put(WireFormat.SUPPRESS_VARY, true);
++			return Response.status(Response.Status.METHOD_NOT_ALLOWED)
++					.header("Allow", String.join(", ", IMPLEMENTED))
++					.build();
++		}
++
++		String path = Addresses.requested(routing);
++		String accept = routing.request().getHeader("Accept");
++		if (Addresses.describesTheService(path)) {
++			routing.put(WireFormat.SUPPRESS_VARY, true);
++			return Response.status(Response.Status.METHOD_NOT_ALLOWED)
++					.header("Allow", String.join(", ", READ_ONLY))
++					.entity(Problems.aboutRequest(405, "Method Not Allowed", path))
++					.type(MediaTypes.chooseForReport(accept))
++					.build();
++		}
++		return Problems.noSuchAddress(path, method, accept);
++	}
++
++}
+diff --git a/complete/src/main/java/com/example/accessingdatarest/WireFormat.java b/complete/src/main/java/com/example/accessingdatarest/WireFormat.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..6c2bc274ae037def8e52a6323060d5d441a9c5c6
+--- /dev/null
++++ b/complete/src/main/java/com/example/accessingdatarest/WireFormat.java
+@@ -0,0 +1,140 @@
++package com.example.accessingdatarest;
++
++import java.time.ZoneOffset;
++import java.time.ZonedDateTime;
++import java.time.format.DateTimeFormatter;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Locale;
++import java.util.Map;
++
++import org.jboss.resteasy.reactive.server.ServerRequestFilter;
++import org.jboss.resteasy.reactive.server.ServerResponseFilter;
++
++import io.vertx.core.MultiMap;
++import io.vertx.core.http.HttpServerResponse;
++import io.vertx.ext.web.RoutingContext;
++import jakarta.ws.rs.container.ContainerRequestContext;
++import jakarta.ws.rs.container.ContainerResponseContext;
++import jakarta.ws.rs.core.MultivaluedMap;
++import jakarta.ws.rs.core.Response;
++
++/**
++ * Settles what every answer carries beyond its own document: the moment it was
++ * produced, which request headers it was chosen by, and a status line that
++ * states the code without restating it in words.
++ */
++public class WireFormat {
++
++	private static final DateTimeFormatter HTTP_DATE =
++			DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US);
++
++	/**
++	 * The request headers that select between representations of the same
++	 * resource, and which therefore make a cached answer specific to them.
++	 */
++	private static final List<String> VARY = List.of(
++			"Origin",
++			"Access-Control-Request-Method",
++			"Access-Control-Request-Headers");
++
++	static final String SUPPRESS_VARY = "com.example.accessingdatarest.suppress-vary";
++
++	/**
++	 * The order header names are written in. Names absent from this list
++	 * follow, in the order they were added.
++	 */
++	private static final List<String> ORDER = List.of(
++			"Vary",
++			"Allow",
++			"Accept-Patch",
++			"Accept",
++			"Link",
++			"Location",
++			"Content-Type",
++			"Date");
++
++	/**
++	 * A statement of what the caller will accept that cannot be read at all
++	 * leaves the service unable to choose a representation, and unable to say
++	 * so in one either.
++	 */
++	@ServerRequestFilter(preMatching = true)
++	Response read(ContainerRequestContext request, RoutingContext context) {
++		// A blank statement of the payload's type states nothing about it, which is
++		// what sending no statement at all states. The header is dropped so that the
++		// two arrive at the resources as the one case they are.
++		String declared = request.getHeaderString("Content-Type");
++		if (declared != null && declared.isBlank()) {
++			request.getHeaders().remove("Content-Type");
++		}
++
++		String stated = request.getHeaderString("Accept");
++		if (stated == null || MediaTypes.readable(stated)) {
++			return null;
++		}
++		context.put(SUPPRESS_VARY, true);
++		return Response.status(Response.Status.INTERNAL_SERVER_ERROR).build();
++	}
++
++	@ServerResponseFilter
++	void shape(ContainerResponseContext response, RoutingContext context) {
++		MultivaluedMap<String, Object> described = response.getHeaders();
++		if (context.get(SUPPRESS_VARY) == null) {
++			described.remove("Vary");
++			for (String name : VARY) {
++				described.add("Vary", name);
++			}
++		}
++		described.putSingle("Date", HTTP_DATE.format(ZonedDateTime.now(ZoneOffset.UTC)));
++
++		context.addHeadersEndHandler(ignored -> write(context.response(), described));
++	}
++
++	/**
++	 * Writes the described headers onto the wire in a settled order, taking
++	 * them over from the description so that they are not written again
++	 * afterwards in whatever order they happened to be held in.
++	 */
++	private static void write(HttpServerResponse out, MultivaluedMap<String, Object> described) {
++		out.setStatusMessage("");
++
++		List<Map.Entry<String, String>> pending = new ArrayList<>();
++		for (Map.Entry<String, String> entry : out.headers().entries()) {
++			if (!described.containsKey(entry.getKey())) {
++				pending.add(entry);
++			}
++		}
++		for (Map.Entry<String, List<Object>> entry : described.entrySet()) {
++			for (Object value : entry.getValue()) {
++				pending.add(Map.entry(entry.getKey(), String.valueOf(value)));
++			}
++		}
++		described.clear();
++
++		MultiMap wire = out.headers();
++		wire.clear();
++		for (String name : ORDER) {
++			for (Map.Entry<String, String> entry : pending) {
++				if (entry.getKey().equalsIgnoreCase(name)) {
++					wire.add(name, entry.getValue());
++				}
++			}
++		}
++		for (Map.Entry<String, String> entry : pending) {
++			if (!settled(entry.getKey())) {
++				wire.add(entry.getKey(), entry.getValue());
++			}
++		}
++	}
++
++	private static boolean settled(String name) {
++		for (String known : ORDER) {
++			if (known.equalsIgnoreCase(name)) {
++				return true;
++			}
++		}
++		return false;
++	}
++
++}
+diff --git a/complete/src/main/resources/application.properties b/complete/src/main/resources/application.properties
+new file mode 100644
+index 0000000000000000000000000000000000000000..c969723bb3c324336ba406109c0179fba50d241d
+--- /dev/null
++++ b/complete/src/main/resources/application.properties
+@@ -0,0 +1,9 @@
++quarkus.http.port=8080
++
++quarkus.datasource.db-kind=h2
++quarkus.datasource.jdbc.url=jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1
++quarkus.datasource.username=sa
++quarkus.datasource.password=
++
++quarkus.hibernate-orm.database.generation=drop-and-create
++quarkus.hibernate-orm.physical-naming-strategy=org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy
+diff --git a/complete/src/test/java/com/example/accessingdatarest/AccessingDataRestApplicationTests.java b/complete/src/test/java/com/example/accessingdatarest/AccessingDataRestApplicationTests.java
+index 9430212e7f23a22970f20681cbc84c33de63b7f9..8b6c3d35c406834159dbf6a7588536a0c19c27e1 100644
+--- a/complete/src/test/java/com/example/accessingdatarest/AccessingDataRestApplicationTests.java
++++ b/complete/src/test/java/com/example/accessingdatarest/AccessingDataRestApplicationTests.java
+@@ -16,124 +16,135 @@
+ 
+ package com.example.accessingdatarest;
+ 
++import java.net.URI;
++import java.net.http.HttpClient;
++import java.net.http.HttpRequest;
++import java.net.http.HttpResponse;
++
+ import org.junit.jupiter.api.BeforeEach;
+ import org.junit.jupiter.api.Test;
+ 
+-import org.springframework.beans.factory.annotation.Autowired;
+-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+-import org.springframework.boot.test.context.SpringBootTest;
+-import org.springframework.test.web.servlet.MockMvc;
+-import org.springframework.test.web.servlet.MvcResult;
++import io.quarkus.narayana.jta.QuarkusTransaction;
++import io.quarkus.test.junit.QuarkusTest;
++import jakarta.inject.Inject;
+ 
+-import static org.hamcrest.Matchers.*;
+-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+-import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.*;
+-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
++import static io.restassured.RestAssured.given;
++import static org.hamcrest.Matchers.containsString;
++import static org.hamcrest.Matchers.equalTo;
++import static org.hamcrest.Matchers.notNullValue;
++import static org.junit.jupiter.api.Assertions.assertEquals;
+ 
+-@SpringBootTest
+-@AutoConfigureMockMvc
++@QuarkusTest
+ public class AccessingDataRestApplicationTests {
+ 
+-	@Autowired
+-	private MockMvc mockMvc;
+-
+-	@Autowired
+-	private PersonRepository personRepository;
++	@Inject
++	PersonRepository personRepository;
+ 
+ 	@BeforeEach
+ 	public void deleteAllBeforeTests() throws Exception {
+-		personRepository.deleteAll();
++		QuarkusTransaction.requiringNew().run(personRepository::deleteAll);
+ 	}
+ 
+ 	@Test
+ 	public void shouldReturnRepositoryIndex() throws Exception {
+-
+-		mockMvc.perform(get("/")).andDo(print()).andExpect(status().isOk()).andExpect(
+-				jsonPath("$._links.people").exists());
++		given().when().get("/")
++				.then().statusCode(200)
++				.body("_links.people", notNullValue());
+ 	}
+ 
+ 	@Test
+ 	public void shouldCreateEntity() throws Exception {
+-
+-		mockMvc.perform(post("/people").content(
+-				"{\"firstName\": \"Frodo\", \"lastName\":\"Baggins\"}")).andExpect(
+-						status().isCreated()).andExpect(
+-								header().string("Location", containsString("people/")));
++		given().contentType("application/json").body("{\"firstName\": \"Frodo\", \"lastName\":\"Baggins\"}")
++				.when().post("/people")
++				.then().statusCode(201)
++				.header("Location", containsString("people/"));
+ 	}
+ 
+ 	@Test
+ 	public void shouldRetrieveEntity() throws Exception {
+-
+-		MvcResult mvcResult = mockMvc.perform(post("/people").content(
+-				"{\"firstName\": \"Frodo\", \"lastName\":\"Baggins\"}")).andExpect(
+-						status().isCreated()).andReturn();
+-
+-		String location = mvcResult.getResponse().getHeader("Location");
+-		mockMvc.perform(get(location)).andExpect(status().isOk()).andExpect(
+-				jsonPath("$.firstName").value("Frodo")).andExpect(
+-						jsonPath("$.lastName").value("Baggins"));
++		String location = given().contentType("application/json").body("{\"firstName\": \"Frodo\", \"lastName\":\"Baggins\"}")
++				.when().post("/people")
++				.then().statusCode(201)
++				.extract().header("Location");
++
++		given().when().get(location)
++				.then().statusCode(200)
++				.body("firstName", equalTo("Frodo"))
++				.body("lastName", equalTo("Baggins"));
+ 	}
+ 
+ 	@Test
+ 	public void shouldQueryEntity() throws Exception {
+-
+-		mockMvc.perform(post("/people").content(
+-				"{ \"firstName\": \"Frodo\", \"lastName\":\"Baggins\"}")).andExpect(
+-						status().isCreated());
+-
+-		mockMvc.perform(
+-				get("/people/search/findByLastName?name={name}", "Baggins")).andExpect(
+-						status().isOk()).andExpect(
+-								jsonPath("$._embedded.people[0].firstName").value(
+-										"Frodo"));
++		given().contentType("application/json").body("{ \"firstName\": \"Frodo\", \"lastName\":\"Baggins\"}")
++				.when().post("/people")
++				.then().statusCode(201);
++
++		given().queryParam("name", "Baggins")
++				.when().get("/people/search/findByLastName")
++				.then().statusCode(200)
++				.body("_embedded.people[0].firstName", equalTo("Frodo"));
+ 	}
+ 
+ 	@Test
+ 	public void shouldUpdateEntity() throws Exception {
+-
+-		MvcResult mvcResult = mockMvc.perform(post("/people").content(
+-				"{\"firstName\": \"Frodo\", \"lastName\":\"Baggins\"}")).andExpect(
+-						status().isCreated()).andReturn();
+-
+-		String location = mvcResult.getResponse().getHeader("Location");
+-
+-		mockMvc.perform(put(location).content(
+-				"{\"firstName\": \"Bilbo\", \"lastName\":\"Baggins\"}")).andExpect(
+-						status().isNoContent());
+-
+-		mockMvc.perform(get(location)).andExpect(status().isOk()).andExpect(
+-				jsonPath("$.firstName").value("Bilbo")).andExpect(
+-						jsonPath("$.lastName").value("Baggins"));
++		String location = given().contentType("application/json").body("{\"firstName\": \"Frodo\", \"lastName\":\"Baggins\"}")
++				.when().post("/people")
++				.then().statusCode(201)
++				.extract().header("Location");
++
++		assertEquals(204, statusWithoutAccept("PUT", location,
++				"{\"firstName\": \"Bilbo\", \"lastName\":\"Baggins\"}"));
++
++		given().when().get(location)
++				.then().statusCode(200)
++				.body("firstName", equalTo("Bilbo"))
++				.body("lastName", equalTo("Baggins"));
+ 	}
+ 
+ 	@Test
+ 	public void shouldPartiallyUpdateEntity() throws Exception {
+-
+-		MvcResult mvcResult = mockMvc.perform(post("/people").content(
+-				"{\"firstName\": \"Frodo\", \"lastName\":\"Baggins\"}")).andExpect(
+-						status().isCreated()).andReturn();
+-
+-		String location = mvcResult.getResponse().getHeader("Location");
+-
+-		mockMvc.perform(
+-				patch(location).content("{\"firstName\": \"Bilbo Jr.\"}")).andExpect(
+-						status().isNoContent());
+-
+-		mockMvc.perform(get(location)).andExpect(status().isOk()).andExpect(
+-				jsonPath("$.firstName").value("Bilbo Jr.")).andExpect(
+-						jsonPath("$.lastName").value("Baggins"));
++		String location = given().contentType("application/json").body("{\"firstName\": \"Frodo\", \"lastName\":\"Baggins\"}")
++				.when().post("/people")
++				.then().statusCode(201)
++				.extract().header("Location");
++
++		assertEquals(204, statusWithoutAccept("PATCH", location,
++				"{\"firstName\": \"Bilbo Jr.\"}"));
++
++		given().when().get(location)
++				.then().statusCode(200)
++				.body("firstName", equalTo("Bilbo Jr."))
++				.body("lastName", equalTo("Baggins"));
+ 	}
+ 
+ 	@Test
+ 	public void shouldDeleteEntity() throws Exception {
++		String location = given().contentType("application/json").body("{ \"firstName\": \"Bilbo\", \"lastName\":\"Baggins\"}")
++				.when().post("/people")
++				.then().statusCode(201)
++				.extract().header("Location");
+ 
+-		MvcResult mvcResult = mockMvc.perform(post("/people").content(
+-				"{ \"firstName\": \"Bilbo\", \"lastName\":\"Baggins\"}")).andExpect(
+-						status().isCreated()).andReturn();
++		assertEquals(204, statusWithoutAccept("DELETE", location, null));
+ 
+-		String location = mvcResult.getResponse().getHeader("Location");
+-		mockMvc.perform(delete(location)).andExpect(status().isNoContent());
++		given().when().get(location)
++				.then().statusCode(404);
++	}
+ 
+-		mockMvc.perform(get(location)).andExpect(status().isNotFound());
++	/**
++	 * Issues a request carrying no {@code Accept} header, which is what decides
++	 * between an empty 204 and a 200 with a representation. RestAssured always
++	 * supplies a default, so the JDK client is used for those cases.
++	 */
++	private static int statusWithoutAccept(String method, String location, String body) throws Exception {
++		HttpRequest.BodyPublisher payload = body == null
++				? HttpRequest.BodyPublishers.noBody()
++				: HttpRequest.BodyPublishers.ofString(body);
++		HttpRequest request = HttpRequest.newBuilder(URI.create(location))
++				.method(method, payload)
++				.build();
++		return HttpClient.newHttpClient()
++				.send(request, HttpResponse.BodyHandlers.discarding())
++				.statusCode();
+ 	}
++
+ }
+diff --git a/initial/build.gradle b/initial/build.gradle
+index bb07ff11c6c6b97696776bc895bd974d2f7312aa..47804aed02d36c239fe521b039838dbd94fd2c40 100644
+--- a/initial/build.gradle
++++ b/initial/build.gradle
+@@ -1,25 +1,32 @@
+ plugins {
+-	id 'org.springframework.boot' version '3.5.8'
+ 	id 'java'
++	id 'io.quarkus' version '3.15.7'
+ }
+ 
+-apply plugin: 'io.spring.dependency-management'
+-
+ group = 'com.example'
+ version = '0.0.1-SNAPSHOT'
+-sourceCompatibility = '17'
++
++java {
++	toolchain {
++		languageVersion = JavaLanguageVersion.of(17)
++	}
++}
+ 
+ repositories {
+ 	mavenCentral()
+ }
+ 
+ dependencies {
+-	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+-	implementation 'org.springframework.boot:spring-boot-starter-data-rest'
+-	runtimeOnly 'com.h2database:h2'
+-	testImplementation 'org.springframework.boot:spring-boot-starter-test'
++	implementation enforcedPlatform('io.quarkus.platform:quarkus-bom:3.15.7')
++	implementation 'io.quarkus:quarkus-rest'
++	implementation 'io.quarkus:quarkus-rest-jackson'
++	implementation 'io.quarkus:quarkus-hibernate-orm-panache'
++	implementation 'io.quarkus:quarkus-jdbc-h2'
++	testImplementation 'io.quarkus:quarkus-junit5'
++	testImplementation 'io.rest-assured:rest-assured'
+ }
+ 
+ test {
+ 	useJUnitPlatform()
++	systemProperty 'java.util.logging.manager', 'org.jboss.logmanager.LogManager'
+ }
+diff --git a/initial/pom.xml b/initial/pom.xml
+index 5244fc48eaa6a573c36eac4764a6fd0b81314283..eaded41e7579192711364e4859c8dbddf5c37fdf 100644
+--- a/initial/pom.xml
++++ b/initial/pom.xml
+@@ -2,38 +2,60 @@
+ <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+ 	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+ 	<modelVersion>4.0.0</modelVersion>
+-	<parent>
+-		<groupId>org.springframework.boot</groupId>
+-		<artifactId>spring-boot-starter-parent</artifactId>
+-		<version>3.5.8</version>
+-		<relativePath/> <!-- lookup parent from repository -->
+-	</parent>
+ 	<groupId>com.example</groupId>
+ 	<artifactId>accessing-data-rest-initial</artifactId>
+ 	<version>0.0.1-SNAPSHOT</version>
+ 	<name>accessing-data-rest-initial</name>
+-	<description>Demo project for Spring Boot</description>
++	<description>Demo project for Quarkus</description>
+ 	<properties>
+-		<java.version>17</java.version>
++		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
++		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
++		<maven.compiler.release>17</maven.compiler.release>
++		<quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
++		<quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
++		<quarkus.platform.version>3.15.7</quarkus.platform.version>
++		<compiler-plugin.version>3.13.0</compiler-plugin.version>
++		<surefire-plugin.version>3.5.2</surefire-plugin.version>
+ 	</properties>
++
++	<dependencyManagement>
++		<dependencies>
++			<dependency>
++				<groupId>${quarkus.platform.group-id}</groupId>
++				<artifactId>${quarkus.platform.artifact-id}</artifactId>
++				<version>${quarkus.platform.version}</version>
++				<type>pom</type>
++				<scope>import</scope>
++			</dependency>
++		</dependencies>
++	</dependencyManagement>
++
+ 	<dependencies>
+ 		<dependency>
+-			<groupId>org.springframework.boot</groupId>
+-			<artifactId>spring-boot-starter-data-jpa</artifactId>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-rest</artifactId>
++		</dependency>
++		<dependency>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-rest-jackson</artifactId>
+ 		</dependency>
+ 		<dependency>
+-			<groupId>org.springframework.boot</groupId>
+-			<artifactId>spring-boot-starter-data-rest</artifactId>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-hibernate-orm-panache</artifactId>
+ 		</dependency>
+ 
+ 		<dependency>
+-			<groupId>com.h2database</groupId>
+-			<artifactId>h2</artifactId>
+-			<scope>runtime</scope>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-jdbc-h2</artifactId>
+ 		</dependency>
+ 		<dependency>
+-			<groupId>org.springframework.boot</groupId>
+-			<artifactId>spring-boot-starter-test</artifactId>
++			<groupId>io.quarkus</groupId>
++			<artifactId>quarkus-junit5</artifactId>
++			<scope>test</scope>
++		</dependency>
++		<dependency>
++			<groupId>io.rest-assured</groupId>
++			<artifactId>rest-assured</artifactId>
+ 			<scope>test</scope>
+ 		</dependency>
+ 	</dependencies>
+@@ -41,8 +63,38 @@
+ 	<build>
+ 		<plugins>
+ 			<plugin>
+-				<groupId>org.springframework.boot</groupId>
+-				<artifactId>spring-boot-maven-plugin</artifactId>
++				<groupId>${quarkus.platform.group-id}</groupId>
++				<artifactId>quarkus-maven-plugin</artifactId>
++				<version>${quarkus.platform.version}</version>
++				<extensions>true</extensions>
++				<executions>
++					<execution>
++						<goals>
++							<goal>build</goal>
++							<goal>generate-code</goal>
++							<goal>generate-code-tests</goal>
++						</goals>
++					</execution>
++				</executions>
++			</plugin>
++			<plugin>
++				<groupId>org.apache.maven.plugins</groupId>
++				<artifactId>maven-compiler-plugin</artifactId>
++				<version>${compiler-plugin.version}</version>
++				<configuration>
++					<parameters>true</parameters>
++				</configuration>
++			</plugin>
++			<plugin>
++				<groupId>org.apache.maven.plugins</groupId>
++				<artifactId>maven-surefire-plugin</artifactId>
++				<version>${surefire-plugin.version}</version>
++				<configuration>
++					<systemPropertyVariables>
++						<java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
++						<maven.home>${maven.home}</maven.home>
++					</systemPropertyVariables>
++				</configuration>
+ 			</plugin>
+ 		</plugins>
+ 	</build>
+diff --git a/initial/src/main/java/com/example/accessingdatarest/AccessingDataRestApplication.java b/initial/src/main/java/com/example/accessingdatarest/AccessingDataRestApplication.java
+deleted file mode 100644
+index f757db4a18a11ea3f2711e935c34b347a74a3247..0000000000000000000000000000000000000000
+--- a/initial/src/main/java/com/example/accessingdatarest/AccessingDataRestApplication.java
++++ /dev/null
+@@ -1,13 +0,0 @@
+-package com.example.accessingdatarest;
+-
+-import org.springframework.boot.SpringApplication;
+-import org.springframework.boot.autoconfigure.SpringBootApplication;
+-
+-@SpringBootApplication
+-public class AccessingDataRestApplication {
+-
+-	public static void main(String[] args) {
+-		SpringApplication.run(AccessingDataRestApplication.class, args);
+-	}
+-
+-}
+diff --git a/initial/src/main/resources/application.properties b/initial/src/main/resources/application.properties
+index 8b137891791fe96927ad78e64b0aad7bded08bdc..89dd281b97bda8f4868208ad2085b34b8aa07aa9 100644
+--- a/initial/src/main/resources/application.properties
++++ b/initial/src/main/resources/application.properties
+@@ -1 +1,8 @@
++quarkus.http.port=8080
+ 
++quarkus.datasource.db-kind=h2
++quarkus.datasource.jdbc.url=jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1
++quarkus.datasource.username=sa
++quarkus.datasource.password=
++
++quarkus.hibernate-orm.database.generation=drop-and-create
+diff --git a/initial/src/test/java/com/example/accessingdatarest/AccessingDataRestApplicationTests.java b/initial/src/test/java/com/example/accessingdatarest/AccessingDataRestApplicationTests.java
+index 377e6acd746fb914add232e4b2ddf88e5f6b1555..c1c3b8ab2d2862ebe2bd86bb6f1507ace05dfb96 100644
+--- a/initial/src/test/java/com/example/accessingdatarest/AccessingDataRestApplicationTests.java
++++ b/initial/src/test/java/com/example/accessingdatarest/AccessingDataRestApplicationTests.java
+@@ -1,13 +1,14 @@
+ package com.example.accessingdatarest;
+ 
+ import org.junit.jupiter.api.Test;
+-import org.springframework.boot.test.context.SpringBootTest;
+ 
+-@SpringBootTest
++import io.quarkus.test.junit.QuarkusTest;
++
++@QuarkusTest
+ class AccessingDataRestApplicationTests {
+ 
+ 	@Test
+-	void contextLoads() {
++	void applicationStarts() {
+ 	}
+ 
+ }

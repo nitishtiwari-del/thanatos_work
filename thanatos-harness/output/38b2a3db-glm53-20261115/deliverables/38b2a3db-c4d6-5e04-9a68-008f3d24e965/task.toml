@@ -1,0 +1,62 @@
+schema_version = "1.4"
+
+[task]
+name = "ethara/change-case-ts-to-rust"
+version = "1.0.0"
+description = "Port the change-case TypeScript monorepo to a Rust Cargo workspace preserving every published package's observable behaviour."
+authors = [{ name = "Harsh Gupta", email = "harsh.gupta@ethara.ai" }]
+keywords = ["migration", "typescript", "rust", "cargo-workspace", "change-case"]
+
+[metadata]
+uuid_v5 = "38b2a3db-c4d6-5e04-9a68-008f3d24e965"
+category = "language"
+repo = "https://github.com/blakeembrey/change-case"
+base_commit = "9d5505c7e807544a18d98052802985069ac190d0"
+reference_commit = "3361df1567beafdcfdc1dbe33e5dd25c58a3a7f7"
+evaluation_version = "change-case-ts-to-rust-rewardkit-1"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+repository_test_policy = "migratable"
+
+[verifier.env]
+# Judge credentials (tests/judge.toml uses an OpenAI model), taken from the host running harbor.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# Multi-arch (linux/amd64, linux/arm64) image built from tests/Dockerfile (bundles the hidden tests, uv and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 86400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Multi-arch (linux/amd64, linux/arm64) image built from environment/Dockerfile (base commit + offline dependency cache).
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:b74b69bbbf7076f0e63e75b34e89d5a15dc8a3a2631d8222a4f48e19ecbbde96"
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["bin", "obj", "TestResults", "__pycache__", ".venv", "node_modules"]
+
+[[artifacts]]
+source = "/logs/agent"

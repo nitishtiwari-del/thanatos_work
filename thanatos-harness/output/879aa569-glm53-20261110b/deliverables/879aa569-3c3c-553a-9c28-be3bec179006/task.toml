@@ -1,0 +1,61 @@
+schema_version = "1.4"
+
+[task]
+name = "jugglerchris/rust-html2text-rust-to-java"
+version = "1.0.0"
+description = "Rewrite html2text (HTML to plain and annotated text: HTML5 parsing, CSS selectors and cascade, word wrapping, Unicode display widths, tables, lists, links and the html2text-cli program) as one Java 21 Maven project with an html2text command that answers JSON-lines requests exactly as the reference command built on the original Rust crate does, on a large recorded corpus of upstream and generated requests."
+authors = [{ name = "vineet.singh", email = "vineet.singh@ethara.ai" }, { name = "Nitish Tiwari", email = "nitish.tiwari@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "rust", "java", "maven", "html", "css", "text-rendering", "differential"]
+
+[metadata]
+category = "language-rewrite"
+repo = "https://github.com/jugglerchris/rust-html2text"
+base_commit = "3164eb0d303b63fe66848bd7842e93ac31078ae5"
+reference_commit = "19e89d3d75fdd6e306f8a3288f21331abdeccd2a"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 7200
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 86400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile (base commit, toolchain, offline dependencies, reference command).
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:5f086460c67d740f1b6a98e3f8231a47b7bd84062a1912d2e6d7e3a69e49583f"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code (rebuilt by the verifier, so build output is excluded) and its logs/trajectory
+# (for the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = ["target"]
+
+[[artifacts]]
+source = "/logs/agent"

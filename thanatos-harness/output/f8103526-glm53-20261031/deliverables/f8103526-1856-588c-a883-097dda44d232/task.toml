@@ -1,0 +1,63 @@
+schema_version = "1.4"
+
+[task]
+name = "mozilla/nunjucks-js-to-go"
+version = "1.0.0"
+description = "Rewrite the nunjucks 3.2.4 template engine from JavaScript to a standard-library Go module with a nunjucks-render command that renders every template, context and option combination byte for byte like the original, including JavaScript value semantics, autoescaping, whitespace control, inheritance, macros, includes and imports, the Jinja compatibility layer and exact error messages with template paths and positions, with the mocha suite ported to Go tests and the npm stack retired."
+authors = [{ name = "Priyanshu Shroti", email = "priyanshu.shroti@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "javascript", "go", "template-engine", "nunjucks", "cli"]
+
+[metadata]
+uuid_v5 = "f8103526-1856-588c-a883-097dda44d232"
+category = "language-rewrite"
+repo = "https://github.com/mozilla/nunjucks"
+base_commit = "a3e90a92a1e38217bd9631f4cf60b010780d41a7"
+reference_commit = "824a663c5b4414ffc9fca8c0df362f13a846dff7"
+evaluation_version = "njks-nunjucks-js-to-go-rewardkit-2026-10-24"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+# Prebuilt task image, pinned by digest; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:1baa524b1334fabc52a5da5d25538f6275a65eb9c80d326077fbe746ef6b2f1a"
+build_timeout_sec = 1800
+cpus = 4
+memory_mb = 8192
+storage_mb = 15360
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code and its logs/trajectory (for the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = []
+
+[[artifacts]]
+source = "/logs/agent"

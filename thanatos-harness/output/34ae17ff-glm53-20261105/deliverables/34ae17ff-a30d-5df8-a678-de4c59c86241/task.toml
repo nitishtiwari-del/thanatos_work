@@ -1,0 +1,69 @@
+schema_version = "1.4"
+
+[task]
+name = "rust-tuf/hyper014-to-hyper1-tuf-hyper"
+version = "1.0.0"
+description = "Port the rust-tuf HTTP repository backend from hyper 0.14 to hyper 1 and move it into a new tuf-hyper workspace member, so the core TUF library no longer depends on an HTTP client, while keeping every observable behaviour identical"
+authors = [{ name = "Siddhant Dwivedi", email = "siddhant.dwivedi@ethara.ai" }, { name = "Nitish Tiwari", email = "nitish.tiwari@ethara.ai" }]
+keywords = ["rust", "hyper", "tuf", "version-migration", "http", "workspace"]
+
+[metadata]
+uuid_v5 = "34ae17ff-a30d-5df8-a678-de4c59c86241"
+category = "framework"
+repo = "https://github.com/theupdateframework/rust-tuf"
+base_commit = "515be8e86e7912dee8ae19b67a8100125be9f6ec"
+reference_commit = "2261f536eb866398c40721ad26a60afd1a3f2dc0"
+evaluation_version = "hyper014-to-hyper1-tuf-hyper-rewardkit-1"
+harbor_version = "0.24.0"
+pull_request = 419
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+environment_mode = "separate"
+# Must cover tests/config.json install (600) + build (3000) + suite (1800) plus the judge allowance.
+timeout_sec = 8100
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+# Read here, not from [metadata]: bundle.py takes it from the [verifier] table and
+# otherwise defaults to "frozen", which refuses a delivery that adds any file under
+# a test/ or tests/ directory - including cargo build output from vendored C deps
+# whose tarballs carry their own test/ trees.
+repository_test_policy = "migratable"
+
+[verifier.env]
+# PLACEHOLDER: judge credentials; set OPENAI_API_KEY on the host running harbor.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# Built from tests/Dockerfile (bundles the hidden tests, uv and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 7200
+cpus = 4
+memory_mb = 8192
+storage_mb = 24576
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile (base commit + offline dependency cache).
+[environment]
+# Prebuilt task image, pinned by digest; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:17d5578f61133745ef0c0f7fb0c06f345e4e8602185ee6d84a1159886886e54e"
+build_timeout_sec = 7200
+cpus = 4
+memory_mb = 8192
+storage_mb = 24576
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["target", "__pycache__", ".venv"]
+
+[[artifacts]]
+source = "/logs/agent"
