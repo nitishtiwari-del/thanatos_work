@@ -1,0 +1,61 @@
+schema_version = "1.4"
+
+[task]
+name = "apache/commons-cli-java-to-javascript"
+version = "1.0.1"
+description = "Rewrite Apache Commons CLI (options, the four parsers, typed values, properties, option groups and patterns, the old and new help formatters, text wrapping and formatted text) from Java to one JavaScript package for Node.js 22 with a commons-cli command that answers JSON-lines requests exactly as the reference command built on the original does, Java 25 runtime semantics included: every result, help text, error name and message, on a large recorded corpus of upstream and generated requests."
+authors = [{ name = "vineet.singh", email = "vineet.singh@ethara.ai" }, { name = "Nitish Tiwari", email = "nitish.tiwari@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "java", "javascript", "node", "cli", "differential"]
+
+[metadata]
+category = "language-rewrite"
+repo = "https://github.com/apache/commons-cli"
+base_commit = "d74613321325f6081fa0206c4ab608ab65d80e2e"
+reference_commit = "1986b7ce19d8d8065a4b67b3824ac3142d51c42a"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 5400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile (base commit, offline toolchain, the original and the reference command).
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:c82a3cf1ca6c54ca1383aa9093974243a0ed2b36b820939ff620015958994896"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code (rebuilt by the verifier, so build output is excluded) and its logs/trajectory (for
+# the judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = ["node_modules"]
+
+[[artifacts]]
+source = "/logs/agent"

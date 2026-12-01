@@ -1,0 +1,35 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2016 Chris Emerson (github.com/jugglerchris/rust-html2text)
+#
+# Run the html2text command: read one JSON request per line on standard
+# input and write one JSON response per line on standard output.
+#
+# See README.md for the request protocol.
+set -e
+
+# Find the build output relative to this script, so that the command works
+# from any directory.
+SELF_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+JAR="$SELF_DIR/../target/html2text.jar"
+LIB="$SELF_DIR/../target/lib"
+
+if [ ! -f "$JAR" ]; then
+    echo "html2text: $JAR not found; run 'mvn -DskipTests package' first." >&2
+    exit 2
+fi
+
+CP="$JAR"
+if [ -d "$LIB" ]; then
+    for f in "$LIB"/*.jar; do
+        [ -e "$f" ] || continue
+        CP="$CP:$f"
+    done
+fi
+
+JAVA_BIN=java
+if ! command -v "$JAVA_BIN" >/dev/null 2>&1; then
+    JAVA_BIN="${JAVA_HOME:-/opt/java/openjdk}/bin/java"
+fi
+
+exec "$JAVA_BIN" -XX:+UseSerialGC -Xss64m -cp "$CP" org.html2text.command.Main "$@"

@@ -1,0 +1,92 @@
+name: CICD
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - master
+    tags:
+      - '*'
+
+jobs:
+  package_metadata:
+    name: Extract package metadata
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+    - name: Extract package information
+      id: package_metadata
+      run: |
+        node -p '"name=" + require("./package.json").name' | tee -a $GITHUB_OUTPUT
+        node -p '"version=" + require("./package.json").version' | tee -a $GITHUB_OUTPUT
+        node -p '"maintainer=" + require("./package.json").author' | tee -a $GITHUB_OUTPUT
+        node -p '"homepage=" + require("./package.json").homepage' | tee -a $GITHUB_OUTPUT
+        node -p '"engines=" + require("./package.json").engines.node' | tee -a $GITHUB_OUTPUT
+    outputs:
+      name: ${{ steps.package_metadata.outputs.name }}
+      version: ${{ steps.package_metadata.outputs.version }}
+      maintainer: ${{ steps.package_metadata.outputs.maintainer }}
+      homepage: ${{ steps.package_metadata.outputs.homepage }}
+      engines: ${{ steps.package_metadata.outputs.engines }}
+
+  test:
+    name: Node.js ${{ matrix.node }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: ['22', '24']
+    steps:
+    - name: Checkout source code
+      uses: actions/checkout@v6
+
+    - name: Install Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ matrix.node }}
+
+    - name: Show version information
+      run: |
+        node --version
+        npm --version
+
+    - name: Run tests
+      run: npm test
+
+    - name: Smoke test the command
+      shell: bash
+      run: |
+        node bin/pastel.js --version
+        node bin/pastel.js format hex red
+
+  package:
+    name: Create the npm package
+    runs-on: ubuntu-latest
+    needs: [package_metadata, test]
+    steps:
+    - name: Checkout source code
+      uses: actions/checkout@v6
+
+    - name: Install Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Create the tarball
+      id: package
+      run: |
+        PKG_NAME=$(npm pack --silent)
+        echo "PKG_NAME=${PKG_NAME}" >> $GITHUB_OUTPUT
+
+    - name: Upload the tarball
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ steps.package.outputs.PKG_NAME }}
+        path: ${{ steps.package.outputs.PKG_NAME }}
+
+    - name: Check the tag matches the package version
+      if: startsWith(github.ref, 'refs/tags/')
+      run: |
+        test "refs/tags/v${{ needs.package_metadata.outputs.version }}" = "${{ github.ref }}"

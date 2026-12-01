@@ -1,0 +1,64 @@
+schema_version = "1.4"
+
+[task]
+name = "kpdecker/jsdiff-typescript-to-rust"
+version = "1.0.0"
+description = "Rewrite jsdiff (the Myers O(ND) diff engine and its character, word, line, sentence, CSS, JSON and array diffs, and creating, formatting, parsing, applying and reversing unified diff patches, Git's dialect included) as one Rust crate with a jsdiff command that answers JSON-lines requests exactly as the reference command built on the original does, JavaScript string, number, regular expression and JSON semantics included: every change object, structured patch, unified diff text, patched text and error, on a large recorded corpus of generated request streams."
+authors = [{ name = "Priyanshu Shroti", email = "priyanshu.shroti@ethara.ai" }, { name = "Nitish Tiwari", email = "nitish.tiwari@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "typescript", "rust", "diff", "patch", "differential"]
+
+[metadata]
+uuid_v5 = "b272a4b6-aaff-5390-9e9c-7c3e0a04d3d9"
+category = "language-rewrite"
+repo = "https://github.com/kpdecker/jsdiff"
+base_commit = "ed13aca03aa25735fafc0645d1185e7a1c68fd8c"
+reference_commit = "77c6d65ebc15b90fa158403c5990f5fa04c980ff"
+evaluation_version = "jsdiff-ts-to-rust-differential-2026-11-01"
+harbor_version = "0.24.0"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 7200
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# No docker_image: Harbor builds tests/Dockerfile, which bundles tests/ at /tests.
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 86400
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[environment]
+# Prebuilt task image, pinned by digest; harbor run --force-build builds environment/Dockerfile instead.
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:b9f4f2ee15bd7775bc2c7e48f9fb2bfdc90ae378da83e568db6b9af834890154"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# The agent's delivered code (rebuilt by the verifier, so build output is excluded) and its logs/trajectory (for the
+# judge), copied into the verifier.
+[[artifacts]]
+source = "/workspace"
+exclude = ["target"]
+
+[[artifacts]]
+source = "/logs/agent"

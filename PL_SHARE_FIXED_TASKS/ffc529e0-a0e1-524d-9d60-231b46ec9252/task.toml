@@ -1,0 +1,59 @@
+schema_version = "1.4"
+
+[task]
+name = "NaturalIntelligence/fast-xml-parser-javascript-to-java"
+version = "1.0.0"
+description = "Rewrite fast-xml-parser (XML parsing to objects with every parse option, validation, building XML from objects, entities and DOCTYPE, stop nodes, path expressions and callbacks) and its runtime dependencies as one Maven module with a fast-xml-parser command that answers JSON-lines requests exactly as the reference command built on the original does, JavaScript runtime semantics included: every result, callback log, metadata, built document, validation error and thrown error, on a large recorded corpus of upstream and generated requests."
+authors = [{ name = "vineet.singh", email = "vineet.singh@ethara.ai" }, { name = "Nitish Tiwari", email = "nitish.tiwari@ethara.ai" }]
+keywords = ["code-migration", "language-rewrite", "javascript", "java", "maven", "xml", "json", "differential"]
+
+[metadata]
+category = "language-rewrite"
+repo = "https://github.com/naturalintelligence/fast-xml-parser"
+base_commit = "80e88a848b073fd630bc181291a24922c6d1e839"
+reference_commit = "e4d201926e3a3b8a5ea8c585a3e8f78c0d3fb8ad"
+
+[metadata.reward]
+graded_key = "reward"
+
+[verifier]
+repository_test_policy = "migratable"
+environment_mode = "separate"
+timeout_sec = 7200
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[verifier.env]
+# Judge credentials; must match the judge model in tests/judge.toml.
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+# Built from tests/Dockerfile (bundles the hidden tests, uv and harbor-rewardkit).
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1", "api.openai.com"]
+
+[agent]
+timeout_sec = 21600
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+# Built from environment/Dockerfile (base commit + offline dependency cache).
+[environment]
+docker_image = "426628337772.dkr.ecr.ap-south-1.amazonaws.com/thanatos-envs@sha256:4ce815fd8e4c76d4d2e74db4322fa705c6fba21227c37a0581ddb3e477e5c202"
+build_timeout_sec = 3600
+cpus = 4
+memory_mb = 8192
+storage_mb = 20480
+network_mode = "allowlist"
+allowed_hosts = ["127.0.0.1"]
+
+[[artifacts]]
+source = "/workspace"
+exclude = ["target"]
+
+[[artifacts]]
+source = "/logs/agent"
