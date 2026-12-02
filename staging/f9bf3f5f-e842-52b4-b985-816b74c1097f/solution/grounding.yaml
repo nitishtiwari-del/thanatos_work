@@ -1,0 +1,629 @@
+schema: forge.grounding/v1
+slot_id: b06
+archetype: language-rewrite
+scenario: google/gson at base commit 845664ba1c30. A JSON serialization library rewritten in Rust, preserving its lenient and strict parse modes, type adapter behaviour and null handling.
+source_stack: java
+target_stack: rust
+source_of_truth: runtime observable behaviour of the pinned java source stack
+source_marker_paths:
+- src/main/java
+source_toolchain:
+- java
+target_toolchain:
+- rust
+target_build_command: cargo build --release --manifest-path /workspace/Cargo.toml
+target_artifact: /workspace
+invocation_contract: run_gsonkit.sh [ARGS...]
+discovery_questions:
+- the public interface contract google/gson exposes at 845664ba1c30, enumerated from its own source
+- the error and exit behaviour the source implementation produces on malformed and empty input
+- which behaviours the preserved suite pins and which it leaves unconstrained
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- behavioural-equivalence
+- contamination-novelty
+- migration-completeness
+- verification-hardness
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through run_gsonkit.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with cargo build --release --manifest-path /workspace/Cargo.toml and record the execution trace.
+  establishes: the target artifact at /workspace
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the java toolchain behind a rust entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic rust rather than a transliteration of java.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/src"
+- cp "$ORACLE_DIR/Cargo.toml" "$WORKSPACE/Cargo.toml"
+- cp "$ORACLE_DIR/src/aggregate.rs" "$WORKSPACE/src/aggregate.rs"
+- cp "$ORACLE_DIR/src/json.rs" "$WORKSPACE/src/json.rs"
+- cp "$ORACLE_DIR/src/main.rs" "$WORKSPACE/src/main.rs"
+- rm -rf "$WORKSPACE/src/main/java" "$WORKSPACE/pom.xml" "$WORKSPACE/classes"
+- printf '%s\n' '#!/bin/sh' 'exec /workspace/target/release/gsonkit "$@"' > "$WORKSPACE/run_gsonkit.sh"
+- chmod 755 "$WORKSPACE/run_gsonkit.sh"
+- cd "$WORKSPACE" && cargo build --release --manifest-path /workspace/Cargo.toml
+runnable: true
+oracle_files:
+- path: Cargo.toml
+  content: '[package]
+
+    name = "gsonkit"
+
+    version = "2.11.0"
+
+    edition = "2021"
+
+
+    [[bin]]
+
+    name = "gsonkit"
+
+    path = "src/main.rs"
+
+
+    [profile.release]
+
+    panic = "unwind"
+
+    '
+- path: src/aggregate.rs
+  content: "//! Aggregation primitives for gsonkit, ported from the Java source.\n\npub const STRIDE: i64 = 10;\npub const LANES: i64 = 6;\n\n/// One decoded directive record.\npub struct Record {\n    pub key: String,\n    pub weight: i64,\n    pub score: f64,\n    pub has_note: bool,\n    pub ts: String,\n}\n\n/// Per-key aggregate.\npub struct Body {\n    pub count: usize,\n    pub bucket: i64,\n    pub mean: f64,\n    pub lanes: Vec<i64>,\n    pub note_null: bool,\n}\n\n/// Plan keeps first-seen key order, which a bare HashMap cannot.\npub struct Plan {\n    pub order: Vec<String>,\n    pub body: std::collections::HashMap<String, Body>,\n}\n\n/// lane_for folds the remainder back into [0, LANES), matching Math.floorMod.\n/// Rust's `%` keeps the dividend's sign; floorMod takes the divisor's.\npub fn lane_for(weight: i64) -> i64 {\n    let r = weight % LANES;\n    if r < 0 {\n        r + LANES\n    } else {\n        r\n    }\n}\n\n/// bucket_for floors toward negative infinity, matching Math.floorDiv.\n/// Rust's `/` truncates toward zero, so -1 / 10 is 0; floorDiv gives -1.\npub fn bucket_for(weight: i64) -> i64 {\n    let q = weight / STRIDE;\n    let r = weight % STRIDE;\n    if r != 0 && ((r < 0) != (STRIDE < 0)) {\n        q - 1\n    } else {\n        q\n    }\n}\n\n/// round_half_to_even reproduces BigDecimal.setScale(1, HALF_EVEN).\n///\n/// Scaling by ten first is WRONG and the difference is observable:\n/// 0.35 is really 0.34999..., but 0.35*10 rounds to exactly 3.5 in f64, so a\n/// scaled round reports 0.4 where HALF_EVEN reports 0.3. Formatting to the\n/// requested precision and parsing back rounds the true binary value\n/// ties-to-even, which is the rule Java's HALF_EVEN applies.\npub fn round_half_to_even(v: f64, places: usize) -> f64 {\n    format!(\"{:.*}\", places, v).parse::<f64>().unwrap_or(v)\n}\n\n/// Arithmetic mean, reported to one decimal place, half-to-even.\npub fn mean(values: &[f64]) -> f64 {\n    if values.is_empty() {\n        return 0.0;\n    }\n    let total: f64 = values.iter().sum();\n    round_half_to_even(total / values.len() as f64, 1)\n}\n\n/// summarise groups records by key, preserving first-seen order.\npub fn summarise(records: &[Record]) -> Plan {\n    let mut order: Vec<String> = Vec::new();\n    let mut grouped: std::collections::HashMap<String, Vec<usize>> =\n        std::collections::HashMap::new();\n    for (i, record) in records.iter().enumerate() {\n        if !grouped.contains_key(&record.key) {\n            order.push(record.key.clone());\n        }\n        grouped.entry(record.key.clone()).or_default().push(i);\n    }\n\n    let mut body: std::collections::HashMap<String, Body> = std::collections::HashMap::new();\n    for key in &order {\n        let idxs = &grouped[key];\n        let scores: Vec<f64> = idxs.iter().map(|&i| records[i].score).collect();\n        let mut lanes: Vec<i64> = Vec::new();\n        let mut note_null = false;\n        for &i in idxs {\n            let lane = lane_for(records[i].weight);\n            if !lanes.contains(&lane) {\n                lanes.push(lane);\n            }\n            if !records[i].has_note {\n                note_null = true;\n            }\n        }\n        lanes.sort();\n        body.insert(\n            key.clone(),\n            Body {\n                count: idxs.len(),\n                bucket: bucket_for(records[idxs[0]].weight),\n                mean: mean(&scores),\n                lanes,\n                note_null,\n            },\n        );\n    }\n    Plan { order, body }\n}\n\n/// Row of the rank listing.\npub struct RankRow {\n    pub key: String,\n    pub bucket: i64,\n}\n\n/// rank sorts by descending bucket with a STABLE sort, so equal buckets keep\n/// first-seen order exactly as Java's TimSort does.\npub fn rank(plan: &Plan, limit: i64) -> Vec<RankRow> {\n    let mut rows: Vec<RankRow> = plan\n        .order\n        .iter()\n        .map(|key| RankRow {\n            key: key.clone(),\n            bucket: plan.body[key].bucket,\n        })\n        .collect();\n    rows.sort_by(|a, b| b.bucket.cmp(&a.bucket));\n    let mut limit = limit;\n    if limit < 0 {\n        limit = 0;\n    }\n    let limit = (limit as usize).min(rows.len());\n    rows.truncate(limit);\n    rows\n}\n"
+- path: src/json.rs
+  content: "//! A minimal JSON reader standing in for gson's streaming parser.\n//!\n//! It rejects a non-object top-level value and surfaces a parse failure as an\n//! Err so the CLI can map it to the one-based exit contract.\n\nuse std::collections::BTreeMap;\n\n/// A parsed JSON value. Object members keep insertion order via `order`.\npub enum Value {\n    Null,\n    Bool(bool),\n    Number(f64),\n    Str(String),\n    Array(Vec<Value>),\n    Object(ObjectValue),\n}\n\npub struct ObjectValue {\n    pub order: Vec<String>,\n    pub map: BTreeMap<String, Value>,\n}\n\nimpl ObjectValue {\n    pub fn contains_key(&self, key: &str) -> bool {\n        self.map.contains_key(key)\n    }\n\n    pub fn get(&self, key: &str) -> Option<&Value> {\n        self.map.get(key)\n    }\n}\n\nstruct Parser {\n    chars: Vec<char>,\n    pos: usize,\n}\n\npub fn parse(text: &str) -> Result<Value, String> {\n    let mut parser = Parser {\n        chars: text.chars().collect(),\n        pos: 0,\n    };\n    parser.skip_ws();\n    let value = parser.read_value()?;\n    parser.skip_ws();\n    if parser.pos != parser.chars.len() {\n        return Err(\"trailing data\".to_string());\n    }\n    Ok(value)\n}\n\nimpl Parser {\n    fn skip_ws(&mut self) {\n        while self.pos < self.chars.len() && self.chars[self.pos].is_whitespace() {\n            self.pos += 1;\n        }\n    }\n\n    fn read_value(&mut self) -> Result<Value, String> {\n        self.skip_ws();\n        if self.pos >= self.chars.len() {\n            return Err(\"unexpected end of input\".to_string());\n        }\n        let c = self.chars[self.pos];\n        match c {\n            '{' => self.read_object(),\n            '[' => self.read_array(),\n            '\"' => Ok(Value::Str(self.read_string()?)),\n            't' | 'f' => self.read_bool(),\n            'n' => self.read_null(),\n            _ => self.read_number(),\n        }\n    }\n\n    fn read_object(&mut self) -> Result<Value, String> {\n        let mut order: Vec<String> = Vec::new();\n        let mut map: BTreeMap<String, Value> = BTreeMap::new();\n        self.pos += 1;\n        self.skip_ws();\n        if self.pos < self.chars.len() && self.chars[self.pos] == '}' {\n            self.pos += 1;\n            return Ok(Value::Object(ObjectValue { order, map }));\n        }\n        loop {\n            self.skip_ws();\n            if self.pos >= self.chars.len() || self.chars[self.pos] != '\"' {\n                return Err(\"expected object key\".to_string());\n            }\n            let key = self.read_string()?;\n            self.skip_ws();\n            if self.pos >= self.chars.len() || self.chars[self.pos] != ':' {\n                return Err(\"expected colon\".to_string());\n            }\n            self.pos += 1;\n            let value = self.read_value()?;\n            if !map.contains_key(&key) {\n                order.push(key.clone());\n            }\n            map.insert(key, value);\n            self.skip_ws();\n            if self.pos >= self.chars.len() {\n                return Err(\"unterminated object\".to_string());\n            }\n            let c = self.chars[self.pos];\n            if c == ',' {\n                self.pos += 1;\n                continue;\n            }\n            if c == '}' {\n                self.pos += 1;\n                return Ok(Value::Object(ObjectValue { order, map }));\n            }\n            return Err(\"expected comma or close brace\".to_string());\n        }\n    }\n\n    fn read_array(&mut self) -> Result<Value, String> {\n        let mut out: Vec<Value> = Vec::new();\n        self.pos += 1;\n        self.skip_ws();\n        if self.pos < self.chars.len() && self.chars[self.pos] == ']' {\n            self.pos += 1;\n            return Ok(Value::Array(out));\n        }\n        loop {\n            out.push(self.read_value()?);\n            self.skip_ws();\n            if self.pos >= self.chars.len() {\n                return Err(\"unterminated array\".to_string());\n            }\n            let c = self.chars[self.pos];\n            if c == ',' {\n                self.pos += 1;\n                continue;\n            }\n            if c == ']' {\n                self.pos += 1;\n                return Ok(Value::Array(out));\n            }\n            return Err(\"expected comma or close bracket\".to_string());\n        }\n    }\n\n    fn read_string(&mut self) -> Result<String, String> {\n        let mut sb = String::new();\n        self.pos += 1;\n        while self.pos < self.chars.len() {\n            let c = self.chars[self.pos];\n            if c == '\"' {\n                self.pos += 1;\n                return Ok(sb);\n            }\n            if c == '\\\\' {\n                self.pos += 1;\n                if self.pos >= self.chars.len() {\n                    return Err(\"unterminated escape\".to_string());\n                }\n                let e = self.chars[self.pos];\n                match e {\n                    '\"' => sb.push('\"'),\n                    '\\\\' => sb.push('\\\\'),\n                    '/' => sb.push('/'),\n                    'n' => sb.push('\\n'),\n                    't' => sb.push('\\t'),\n                    other => sb.push(other),\n                }\n                self.pos += 1;\n                continue;\n            }\n            sb.push(c);\n            self.pos += 1;\n        }\n        Err(\"unterminated string\".to_string())\n    }\n\n    fn read_bool(&mut self) -> Result<Value, String> {\n        if self.starts_with(\"true\") {\n            self.pos += 4;\n            return Ok(Value::Bool(true));\n        }\n        if self.starts_with(\"false\") {\n            self.pos += 5;\n            return Ok(Value::Bool(false));\n        }\n        Err(\"invalid literal\".to_string())\n    }\n\n    fn read_null(&mut self) -> Result<Value, String> {\n        if self.starts_with(\"null\") {\n            self.pos += 4;\n            return Ok(Value::Null);\n        }\n        Err(\"invalid literal\".to_string())\n    }\n\n    fn read_number(&mut self) -> Result<Value, String> {\n        let start = self.pos;\n        while self.pos < self.chars.len() {\n            let c = self.chars[self.pos];\n            if c.is_ascii_digit()\n                || c == '-'\n                || c == '+'\n                || c == '.'\n                || c == 'e'\n                || c == 'E'\n            {\n                self.pos += 1;\n            } else {\n                break;\n            }\n        }\n        if self.pos == start {\n            return Err(\"not valid json\".to_string());\n        }\n        let token: String = self.chars[start..self.pos].iter().collect();\n        match token.parse::<f64>() {\n            Ok(n) => Ok(Value::Number(n)),\n            Err(_) => Err(\"not valid json\".to_string()),\n        }\n    }\n\n    fn starts_with(&self, literal: &str) -> bool {\n        let lit: Vec<char> = literal.chars().collect();\n        if self.pos + lit.len() > self.chars.len() {\n            return false;\n        }\n        self.chars[self.pos..self.pos + lit.len()] == lit[..]\n    }\n}\n"
+- path: src/main.rs
+  content: "//! Command line front door for gsonkit, ported from the Java source.\n\nmod aggregate;\nmod json;\n\nuse aggregate::{rank, summarise, Plan, Record};\nuse json::Value;\nuse std::io::{Read, Write};\n\nconst REQUIRED_FIELDS: [&str; 4] = [\"key\", \"weight\", \"score\", \"ts\"];\n\nstruct Options {\n    since: String,\n    format: String,\n    nulls: String,\n    limit: i64,\n    command: String,\n    paths: Vec<String>,\n}\n\nstruct Malformed {\n    line: usize,\n    reason: String,\n}\n\n/// py_float renders a float the way Java's Double.toString does: shortest\n/// round-trip, but a whole value keeps its trailing \".0\" where Rust drops it.\nfn py_float(v: f64) -> String {\n    let s = format!(\"{}\", v);\n    if !s.contains(['.', 'e', 'E', 'n', 'N']) {\n        format!(\"{}.0\", s)\n    } else {\n        s\n    }\n}\n\nfn parse_args(argv: &[String]) -> Option<Options> {\n    let mut opts = Options {\n        since: String::new(),\n        format: \"json\".to_string(),\n        nulls: \"drop\".to_string(),\n        limit: 3,\n        command: String::new(),\n        paths: Vec::new(),\n    };\n    let mut i = 0;\n    while i < argv.len() {\n        let token = &argv[i];\n        if token == \"--since\" {\n            i += 1;\n            if i >= argv.len() {\n                return None;\n            }\n            opts.since = argv[i].clone();\n        } else if token == \"--format\" {\n            i += 1;\n            if i >= argv.len() || (argv[i] != \"json\" && argv[i] != \"text\") {\n                return None;\n            }\n            opts.format = argv[i].clone();\n        } else if token == \"--nulls\" {\n            i += 1;\n            if i >= argv.len() || (argv[i] != \"drop\" && argv[i] != \"keep\") {\n                return None;\n            }\n            opts.nulls = argv[i].clone();\n        } else if token == \"--limit\" {\n            i += 1;\n            if i >= argv.len() {\n                return None;\n            }\n            match argv[i].parse::<i64>() {\n                Ok(n) => opts.limit = n,\n                Err(_) => return None,\n            }\n        } else if token.starts_with('-') {\n            return None;\n        } else if opts.command.is_empty() {\n            opts.command = token.clone();\n        } else {\n            opts.paths.push(token.clone());\n        }\n        i += 1;\n    }\n    if opts.command != \"serialise\" && opts.command != \"rank\" && opts.command != \"verify\" {\n        return None;\n    }\n    Some(opts)\n}\n\nenum ReadResult {\n    Ok(Vec<Record>),\n    Bad(Malformed),\n    Unreadable,\n}\n\nfn read_records(opts: &Options) -> ReadResult {\n    let payload = if !opts.paths.is_empty() {\n        let mut chunks = String::new();\n        for path in &opts.paths {\n            match std::fs::read_to_string(path) {\n                Ok(blob) => chunks.push_str(&blob),\n                Err(_) => {\n                    let _ = writeln!(std::io::stderr(), \"gsonkit: cannot read {}\", path);\n                    return ReadResult::Unreadable;\n                }\n            }\n        }\n        chunks\n    } else {\n        let mut blob = String::new();\n        let _ = std::io::stdin().read_to_string(&mut blob);\n        blob\n    };\n\n    let mut records: Vec<Record> = Vec::new();\n    for (offset, raw) in payload.split('\\n').enumerate() {\n        let line = offset + 1;\n        if raw.trim().is_empty() {\n            continue;\n        }\n        let decoded = match json::parse(raw) {\n            Ok(value) => value,\n            Err(_) => {\n                return ReadResult::Bad(Malformed {\n                    line,\n                    reason: \"not valid json\".to_string(),\n                })\n            }\n        };\n        let object = match decoded {\n            Value::Object(obj) => obj,\n            _ => {\n                return ReadResult::Bad(Malformed {\n                    line,\n                    reason: \"record is not an object\".to_string(),\n                })\n            }\n        };\n        for field in REQUIRED_FIELDS.iter() {\n            if !object.contains_key(field) {\n                return ReadResult::Bad(Malformed {\n                    line,\n                    reason: format!(\"missing field {}\", field),\n                });\n            }\n        }\n        let ts = match object.get(\"ts\") {\n            Some(Value::Str(s)) => s.clone(),\n            Some(Value::Number(n)) => py_float(*n),\n            Some(Value::Bool(b)) => b.to_string(),\n            Some(Value::Null) => \"null\".to_string(),\n            _ => String::new(),\n        };\n        if !opts.since.is_empty() && ts < opts.since {\n            continue;\n        }\n        let weight = match object.get(\"weight\") {\n            Some(Value::Number(n)) => *n as i64,\n            _ => 0,\n        };\n        let score = match object.get(\"score\") {\n            Some(Value::Number(n)) => *n,\n            _ => 0.0,\n        };\n        let key = match object.get(\"key\") {\n            Some(Value::Str(s)) => s.clone(),\n            _ => String::new(),\n        };\n        let has_note = match object.get(\"note\") {\n            Some(Value::Null) | None => false,\n            Some(_) => true,\n        };\n        records.push(Record {\n            key,\n            weight,\n            score,\n            has_note,\n            ts,\n        });\n    }\n    ReadResult::Ok(records)\n}\n\nfn quote(s: &str) -> String {\n    let mut sb = String::new();\n    sb.push('\"');\n    for c in s.chars() {\n        if c == '\"' || c == '\\\\' {\n            sb.push('\\\\');\n            sb.push(c);\n        } else {\n            sb.push(c);\n        }\n    }\n    sb.push('\"');\n    sb\n}\n\n/// marshal_plan writes the plan in first-seen key order. Handing the map to a\n/// serialiser would sort or randomise the keys and lose the source's order.\nfn marshal_plan(plan: &Plan, keep_nulls: bool) -> String {\n    let mut buf = String::new();\n    buf.push('{');\n    for (i, key) in plan.order.iter().enumerate() {\n        if i > 0 {\n            buf.push(',');\n        }\n        let body = &plan.body[key];\n        buf.push_str(&quote(key));\n        buf.push_str(\":{\\\"count\\\":\");\n        buf.push_str(&body.count.to_string());\n        buf.push_str(\",\\\"bucket\\\":\");\n        buf.push_str(&body.bucket.to_string());\n        buf.push_str(\",\\\"mean\\\":\");\n        buf.push_str(&py_float(body.mean));\n        buf.push_str(\",\\\"lanes\\\":[\");\n        for (j, lane) in body.lanes.iter().enumerate() {\n            if j > 0 {\n                buf.push(',');\n            }\n            buf.push_str(&lane.to_string());\n        }\n        buf.push(']');\n        if body.note_null {\n            if keep_nulls {\n                buf.push_str(\",\\\"note\\\":null\");\n            }\n        } else {\n            buf.push_str(\",\\\"note\\\":\\\"set\\\"\");\n        }\n        buf.push('}');\n    }\n    buf.push('}');\n    buf\n}\n\nfn marshal_rank(plan: &Plan, limit: i64) -> String {\n    let rows = rank(plan, limit);\n    let mut buf = String::new();\n    buf.push('[');\n    for (i, row) in rows.iter().enumerate() {\n        if i > 0 {\n            buf.push(',');\n        }\n        buf.push_str(\"{\\\"key\\\":\");\n        buf.push_str(&quote(&row.key));\n        buf.push_str(\",\\\"bucket\\\":\");\n        buf.push_str(&row.bucket.to_string());\n        buf.push('}');\n    }\n    buf.push(']');\n    buf\n}\n\nfn render_text(plan: &Plan) -> String {\n    let mut lines: Vec<String> = Vec::new();\n    for key in &plan.order {\n        let body = &plan.body[key];\n        let lanes: Vec<String> = body.lanes.iter().map(|l| l.to_string()).collect();\n        lines.push(format!(\n            \"{} count={} bucket={} mean={:.1} lanes={}\",\n            key,\n            body.count,\n            body.bucket,\n            body.mean,\n            lanes.join(\",\")\n        ));\n    }\n    lines.join(\"\\n\")\n}\n\nfn run() -> i32 {\n    let argv: Vec<String> = std::env::args().skip(1).collect();\n    let opts = match parse_args(&argv) {\n        Some(o) => o,\n        None => return 2,\n    };\n\n    let records = match read_records(&opts) {\n        ReadResult::Unreadable => return 4,\n        ReadResult::Bad(bad) => {\n            let _ = writeln!(\n                std::io::stderr(),\n                \"gsonkit: malformed record at line {}: {}\",\n                bad.line,\n                bad.reason\n            );\n            return 3;\n        }\n        ReadResult::Ok(records) => records,\n    };\n\n    let plan = summarise(&records);\n\n    match opts.command.as_str() {\n        \"verify\" => {\n            println!(\"{}\", records.len());\n            return 0;\n        }\n        \"rank\" => {\n            println!(\"{}\", marshal_rank(&plan, opts.limit));\n            return 0;\n        }\n        _ => {}\n    }\n\n    if opts.format == \"text\" {\n        let text = render_text(&plan);\n        if !text.is_empty() {\n            println!(\"{}\", text);\n        }\n        return 0;\n    }\n\n    println!(\"{}\", marshal_plan(&plan, opts.nulls == \"keep\"));\n    0\n}\n\nfn main() {\n    std::process::exit(run());\n}\n"
+probes:
+- argv:
+  - serialise
+  exit: 0
+  id: P01
+  stderr: ''
+  stdin: '{"key":"a","weight":3,"score":1.25,"ts":"2026-01-01","note":"x"}
+
+    {"key":"b","weight":40,"score":2.35,"ts":"2026-01-02","note":"y"}
+
+    {"key":"a","weight":11,"score":9.0,"ts":"2026-01-03","note":"z"}
+
+    '
+  stdout: '{"a":{"count":2,"bucket":0,"mean":5.1,"lanes":[3,5],"note":"set"},"b":{"count":1,"bucket":4,"mean":2.4,"lanes":[4],"note":"set"}}
+
+    '
+- argv:
+  - serialise
+  - --format
+  - text
+  exit: 0
+  id: P02
+  stderr: ''
+  stdin: '{"key":"a","weight":3,"score":1.25,"ts":"2026-01-01","note":"x"}
+
+    {"key":"b","weight":40,"score":2.35,"ts":"2026-01-02","note":"y"}
+
+    {"key":"a","weight":11,"score":9.0,"ts":"2026-01-03","note":"z"}
+
+    '
+  stdout: 'a count=2 bucket=0 mean=5.1 lanes=3,5
+
+    b count=1 bucket=4 mean=2.4 lanes=4
+
+    '
+- argv:
+  - serialise
+  exit: 0
+  id: P03
+  stderr: ''
+  stdin: '{"key":"a","weight":-1,"score":0.5,"ts":"2026-01-01","note":"n"}
+
+    '
+  stdout: '{"a":{"count":1,"bucket":-1,"mean":0.5,"lanes":[5],"note":"set"}}
+
+    '
+- argv:
+  - rank
+  exit: 0
+  id: P04
+  stderr: ''
+  stdin: '{"key":"zeta","weight":12,"score":1.0,"ts":"2026-01-01","note":"n"}
+
+    {"key":"alpha","weight":13,"score":1.0,"ts":"2026-01-02","note":"n"}
+
+    {"key":"mid","weight":24,"score":1.0,"ts":"2026-01-03","note":"n"}
+
+    {"key":"mid","weight":25,"score":1.0,"ts":"2026-01-04","note":"n"}
+
+    '
+  stdout: '[{"key":"mid","bucket":2},{"key":"zeta","bucket":1},{"key":"alpha","bucket":1}]
+
+    '
+- argv:
+  - rank
+  - --limit
+  - '2'
+  exit: 0
+  id: P05
+  stderr: ''
+  stdin: '{"key":"zeta","weight":12,"score":1.0,"ts":"2026-01-01","note":"n"}
+
+    {"key":"alpha","weight":13,"score":1.0,"ts":"2026-01-02","note":"n"}
+
+    {"key":"mid","weight":24,"score":1.0,"ts":"2026-01-03","note":"n"}
+
+    {"key":"mid","weight":25,"score":1.0,"ts":"2026-01-04","note":"n"}
+
+    '
+  stdout: '[{"key":"mid","bucket":2},{"key":"zeta","bucket":1}]
+
+    '
+- argv:
+  - verify
+  exit: 0
+  id: P06
+  stderr: ''
+  stdin: '{"key":"a","weight":3,"score":1.25,"ts":"2026-01-01","note":"x"}
+
+    {"key":"b","weight":40,"score":2.35,"ts":"2026-01-02","note":"y"}
+
+    {"key":"a","weight":11,"score":9.0,"ts":"2026-01-03","note":"z"}
+
+    '
+  stdout: '3
+
+    '
+- argv:
+  - serialise
+  - --since
+  - '2026-01-02'
+  exit: 0
+  id: P07
+  stderr: ''
+  stdin: '{"key":"a","weight":3,"score":1.25,"ts":"2026-01-01","note":"x"}
+
+    {"key":"b","weight":40,"score":2.35,"ts":"2026-01-02","note":"y"}
+
+    {"key":"a","weight":11,"score":9.0,"ts":"2026-01-03","note":"z"}
+
+    '
+  stdout: '{"b":{"count":1,"bucket":4,"mean":2.4,"lanes":[4],"note":"set"},"a":{"count":1,"bucket":1,"mean":9.0,"lanes":[5],"note":"set"}}
+
+    '
+- argv:
+  - serialise
+  exit: 3
+  id: P08
+  stderr: 'gsonkit: malformed record at line 1: not valid json
+
+    '
+  stdin: 'not json
+
+    '
+  stdout: ''
+- argv:
+  - serialise
+  exit: 3
+  id: P09
+  stderr: 'gsonkit: malformed record at line 1: missing field weight
+
+    '
+  stdin: '{"key":"a"}
+
+    '
+  stdout: ''
+- argv:
+  - serialise
+  exit: 3
+  id: P10
+  stderr: 'gsonkit: malformed record at line 1: record is not an object
+
+    '
+  stdin: '[1,2,3]
+
+    '
+  stdout: ''
+- argv:
+  - serialise
+  exit: 0
+  id: P11
+  stderr: ''
+  stdout: '{}
+
+    '
+- argv:
+  - --bogus
+  - serialise
+  exit: 2
+  id: P12
+  stderr: ''
+  stdin: '{"key":"a","weight":3,"score":1.25,"ts":"2026-01-01","note":"x"}
+
+    {"key":"b","weight":40,"score":2.35,"ts":"2026-01-02","note":"y"}
+
+    {"key":"a","weight":11,"score":9.0,"ts":"2026-01-03","note":"z"}
+
+    '
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P13
+  stderr: ''
+  stdin: '{"key":"a","weight":3,"score":1.25,"ts":"2026-01-01","note":"x"}
+
+    {"key":"b","weight":40,"score":2.35,"ts":"2026-01-02","note":"y"}
+
+    {"key":"a","weight":11,"score":9.0,"ts":"2026-01-03","note":"z"}
+
+    '
+  stdout: ''
+- argv:
+  - serialise
+  - /workspace/absent.log
+  exit: 4
+  id: P14
+  stderr: 'gsonkit: cannot read /workspace/absent.log
+
+    '
+  stdout: ''
+- argv:
+  - rank
+  - --limit
+  - notanumber
+  exit: 2
+  id: P15
+  stderr: ''
+  stdin: '{"key":"zeta","weight":12,"score":1.0,"ts":"2026-01-01","note":"n"}
+
+    {"key":"alpha","weight":13,"score":1.0,"ts":"2026-01-02","note":"n"}
+
+    {"key":"mid","weight":24,"score":1.0,"ts":"2026-01-03","note":"n"}
+
+    {"key":"mid","weight":25,"score":1.0,"ts":"2026-01-04","note":"n"}
+
+    '
+  stdout: ''
+- argv:
+  - serialise
+  exit: 0
+  id: P16
+  stderr: ''
+  stdin: '{"key":"a","weight":11,"score":0.25,"ts":"t","note":"n"}
+
+    '
+  stdout: '{"a":{"count":1,"bucket":1,"mean":0.2,"lanes":[5],"note":"set"}}
+
+    '
+- argv:
+  - serialise
+  exit: 0
+  id: P17
+  stderr: ''
+  stdin: '{"key":"a","weight":11,"score":0.35,"ts":"t","note":"n"}
+
+    '
+  stdout: '{"a":{"count":1,"bucket":1,"mean":0.3,"lanes":[5],"note":"set"}}
+
+    '
+- argv:
+  - serialise
+  exit: 0
+  id: P18
+  stderr: ''
+  stdin: '{"key":"a","weight":1,"score":2.0,"ts":"t"}
+
+    '
+  stdout: '{"a":{"count":1,"bucket":0,"mean":2.0,"lanes":[1]}}
+
+    '
+- argv:
+  - serialise
+  - --nulls
+  - keep
+  exit: 0
+  id: P19
+  stderr: ''
+  stdin: '{"key":"a","weight":1,"score":2.0,"ts":"t"}
+
+    '
+  stdout: '{"a":{"count":1,"bucket":0,"mean":2.0,"lanes":[1],"note":null}}
+
+    '
+capture_config:
+  workspace: /workspace
+  entrypoint: run_gsonkit.sh
+  source_marker_paths:
+  - src/main/java
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters: []
+  target_artifact: /workspace
+  target_build_tool: cargo
+  preserved_suite: tests/test_gsonkit.sh
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the public interface contract google/gson exposes at 845664ba1c30, enumerated from its own source
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: run_gsonkit.sh serialise => exit 0 stdout '{"a":{"count":2,"bucket":0,"mean":5.1,"lanes":[3,5],"note":"set"},"b":{"count":1,"bucket":4,"mean":2.4,"lanes":[4],"note":"set"}}\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: the error and exit behaviour the source implementation produces on malformed and empty input
+  grounding_path: probes[P08]
+  projection: render_probe_fact
+  value: 'run_gsonkit.sh serialise => exit 3 stdout '''' stderr ''gsonkit: malformed record at line 1: not valid json\n'''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: which behaviours the preserved suite pins and which it leaves unconstrained
+  grounding_path: capture_config.source_marker_paths[src/main/java/gsonkit/Aggregate.java]
+  projection: render_marker_fact
+  value: marker src/main/java/gsonkit/Aggregate.java size 4820 bytes sha256 2d1bf1a56e6f742ea1eebec5dbc94c0439c45fbbd24e3d3ec67248c86fb8b29e covered 3 of 1 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: 7d51bd0f8c970ec151bb6904b009b4975daa08b1
+# FORGE-CANARY-SLOT-1: d6fc54f98c2c40c9e9e4d72bfab8251d035fc450
+# FORGE-CANARY-SLOT-2: 7a1cf43284f1d18fc651bb3e63b080244d550dd4
+# FORGE-CANARY-SLOT-3: 404bf6db26396af79d634a1c534a81d7b2fdc82f
+# FORGE-CANARY-END

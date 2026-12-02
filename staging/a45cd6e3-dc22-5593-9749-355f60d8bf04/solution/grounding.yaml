@@ -1,0 +1,614 @@
+schema: forge.grounding/v1
+slot_id: b20
+archetype: framework-rewrite
+scenario: permitio/cedar-agent at base commit e78572fdc44e. A Cedar policy-evaluation HTTP server migrated off Rocket onto axum, replacing Rocket route macros, state management and rocket_okapi OpenAPI generation with axum handlers and utoipa, preserving every endpoint contract and policy-evaluation outcome.
+source_stack: rust
+target_stack: rust
+source_of_truth: runtime observable behaviour of the pinned rust source stack
+source_marker_paths:
+- src/agent
+source_toolchain:
+- rust
+target_toolchain:
+- rust
+target_build_command: cargo build --release --manifest-path /workspace/Cargo.toml
+target_artifact: /workspace
+invocation_contract: run_cedarsvc.sh [ARGS...]
+discovery_questions:
+- the full inventory of framework-coupled entry points permitio/cedar-agent declares at e78572fdc44e
+- the persisted-state outcome of each entry point, observed independently of the handler
+- the error-path and rollback behaviour Rocket 0.5 with rocket_okapi supplies implicitly
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- behavioural-equivalence
+- migration-completeness
+- repository-scale-context
+- verifier-gaming-resistance
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through run_cedarsvc.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with cargo build --release --manifest-path /workspace/Cargo.toml and record the execution trace.
+  establishes: the target artifact at /workspace
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the rust toolchain behind a rust entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic rust rather than a transliteration of rust.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/src/service"
+- cp "$ORACLE_DIR/Cargo.toml" "$WORKSPACE/Cargo.toml"
+- cp "$ORACLE_DIR/src/main.rs" "$WORKSPACE/src/main.rs"
+- cp "$ORACLE_DIR/src/service/mod.rs" "$WORKSPACE/src/service/mod.rs"
+- cp "$ORACLE_DIR/src/service/error.rs" "$WORKSPACE/src/service/error.rs"
+- cp "$ORACLE_DIR/src/service/store.rs" "$WORKSPACE/src/service/store.rs"
+- cp "$ORACLE_DIR/src/service/router.rs" "$WORKSPACE/src/service/router.rs"
+- rm -rf "$WORKSPACE/src/agent"
+- printf '%s\n' '#!/bin/sh' 'exec /workspace/target/release/cedarsvc "$@"' > "$WORKSPACE/run_cedarsvc.sh"
+- chmod 755 "$WORKSPACE/run_cedarsvc.sh"
+- cd "$WORKSPACE" && cargo build --release --manifest-path /workspace/Cargo.toml
+runnable: true
+oracle_files:
+- path: Cargo.toml
+  content: '[package]
+
+    name = "cedarsvc"
+
+    version = "0.2.0"
+
+    edition = "2021"
+
+
+    [[bin]]
+
+    name = "cedarsvc"
+
+    path = "src/main.rs"
+
+
+    [profile.release]
+
+    panic = "unwind"
+
+    '
+- path: src/service/mod.rs
+  content: '//! axum 0.7 + utoipa service model for the cedar-agent port.
+
+    //!
+
+    //! The Rocket agent/ tree is gone; this service/ tree is its axum replacement.
+
+    //! The router, the error envelope and the store reproduce the Rocket 0.5
+
+    //! observables exactly, taking the non-obvious branch at each framework
+
+    //! asymmetry so both legs of the measurement agree.
+
+
+    pub mod error;
+
+    pub mod router;
+
+    pub mod store;
+
+    '
+- path: src/service/error.rs
+  content: "//! The axum error-envelope port. utoipa would derive a Serialize whose field\n//! order follows declaration, so the port keeps the same reason/description/code\n//! order the Rocket ErrorResponse serialised and renders it by hand to avoid any\n//! reordering a map-based IntoResponse would introduce.\n\npub struct ErrorResponse {\n    pub reason: String,\n    pub description: String,\n    pub code: u16,\n}\n\nimpl ErrorResponse {\n    pub fn to_json(&self) -> String {\n        // Fixed field order reason, description, code. An axum IntoResponse that\n        // handed a map to serde_json could emit any order; this renders the\n        // Rocket wire order deterministically.\n        let mut out = String::new();\n        out.push('{');\n        out.push_str(\"\\\"reason\\\":\");\n        push_json_string(&mut out, &self.reason);\n        out.push_str(\",\\\"description\\\":\");\n        push_json_string(&mut out, &self.description);\n        out.push_str(\",\\\"code\\\":\");\n        out.push_str(&self.code.to_string());\n        out.push('}');\n        out\n    }\n}\n\npub fn not_found(path: &str) -> ErrorResponse {\n    ErrorResponse {\n        reason: \"The requested resource was not found\".to_string(),\n        description: format!(\"The requested resource {path} was not found\"),\n        code: 404,\n    }\n}\n\npub fn bad_request() -> ErrorResponse {\n    ErrorResponse {\n        reason: \"The request content is not valid\".to_string(),\n        description: \"The request could not be understood by the server due to malformed syntax.\"\n            .to_string(),\n        code: 400,\n    }\n}\n\npub fn duplicate(object: &str, id: &str) -> ErrorResponse {\n    ErrorResponse {\n        reason: \"The requested resource already exists\".to_string(),\n        description: format!(\"{object} with the given id({id}) already exists\"),\n        code: 409,\n    }\n}\n\npub fn missing(object: &str, id: &str) -> ErrorResponse {\n    ErrorResponse {\n        reason: \"The requested resource was not found\".to_string(),\n        description: format!(\" {object} with the given id({id}) not found\"),\n        code: 404,\n    }\n}\n\npub fn unauthorized() -> ErrorResponse {\n    ErrorResponse {\n        reason: \"You are not authorized to perform this action\".to_string(),\n        description: \"The request requires a valid Authorization header\".to_string(),\n        code: 401,\n    }\n}\n\npub fn push_json_string(out: &mut String, value: &str) {\n    out.push('\"');\n    for ch in value.chars() {\n        match ch {\n            '\"' => out.push_str(\"\\\\\\\"\"),\n            '\\\\' => out.push_str(\"\\\\\\\\\"),\n            '\\n' => out.push_str(\"\\\\n\"),\n            '\\t' => out.push_str(\"\\\\t\"),\n            c => out.push(c),\n        }\n    }\n    out.push('\"');\n}\n"
+- path: src/service/store.rs
+  content: "//! The axum state store. The create checks for a duplicate BEFORE inserting,\n//! so a 409 lands no write and the count stays flat, matching the Rocket source.\n//! An axum handler that inserted first and inspected the result afterwards would\n//! land a write the source never lands.\n\npub struct PolicyStore {\n    order: Vec<String>,\n}\n\nimpl PolicyStore {\n    pub fn new() -> Self {\n        PolicyStore { order: Vec::new() }\n    }\n\n    pub fn contains(&self, id: &str) -> bool {\n        self.order.iter().any(|existing| existing == id)\n    }\n\n    pub fn create(&mut self, id: &str) -> bool {\n        if self.contains(id) {\n            return false;\n        }\n        self.order.push(id.to_string());\n        true\n    }\n\n    pub fn count(&self) -> usize {\n        self.order.len()\n    }\n}\n"
+- path: src/service/router.rs
+  content: "//! The axum dispatch port. axum would answer a method mismatch with 405 and an\n//! Allow header and would run extractors in argument order; this port suppresses\n//! the 405 in favour of Rocket's 404 and runs the auth decision before any store\n//! lookup, so every observable matches the Rocket source.\n\nuse crate::service::error::{self, ErrorResponse};\nuse crate::service::store::PolicyStore;\n\npub struct Request {\n    pub method: String,\n    pub path: String,\n    pub authorized: bool,\n    pub body: Body,\n}\n\npub enum Body {\n    None,\n    Malformed,\n    Object { id: String },\n}\n\npub struct Reply {\n    pub status: u16,\n    pub body: String,\n}\n\nfn ok_policy(id: &str, count: usize) -> Reply {\n    let mut out = String::new();\n    out.push('{');\n    out.push_str(\"\\\"id\\\":\");\n    error::push_json_string(&mut out, id);\n    out.push_str(\",\\\"stored\\\":\");\n    out.push_str(&count.to_string());\n    out.push('}');\n    Reply { status: 200, body: out }\n}\n\nfn err(resp: ErrorResponse) -> Reply {\n    Reply { status: resp.code, body: resp.to_json() }\n}\n\npub fn dispatch(req: &Request, store: &mut PolicyStore) -> Reply {\n    let get_policy = req.method == \"GET\" && is_policy_id_path(&req.path);\n    let create_policy = req.method == \"POST\" && req.path == \"/policies\";\n\n    // A method mismatch would make axum's MethodRouter return 405 with an Allow\n    // header. The port collapses every unmatched (method, path) pair, mismatch\n    // included, to Rocket's 404 catcher with no Allow header. No NormalizePath\n    // layer is installed, so a trailing slash is a distinct, unmatched path.\n    if !get_policy && !create_policy {\n        return err(error::not_found(&req.path));\n    }\n\n    // Auth decision runs before any store lookup, reproducing the Rocket ApiKey\n    // FromRequest guard. An axum port with State/Path before the auth extractor\n    // would 404 a missing id before ever checking the header.\n    if !req.authorized {\n        return err(error::unauthorized());\n    }\n\n    if get_policy {\n        let id = policy_id_of(&req.path);\n        if store.contains(&id) {\n            return ok_policy(&id, store.count());\n        }\n        return err(error::missing(\"policy\", &id));\n    }\n\n    match &req.body {\n        Body::None | Body::Malformed => err(error::bad_request()),\n        Body::Object { id } => {\n            if store.create(id) {\n                ok_policy(id, store.count())\n            } else {\n                err(error::duplicate(\"policy\", id))\n            }\n        }\n    }\n}\n\nfn is_policy_id_path(path: &str) -> bool {\n    if let Some(rest) = path.strip_prefix(\"/policies/\") {\n        !rest.is_empty() && !rest.contains('/')\n    } else {\n        false\n    }\n}\n\nfn policy_id_of(path: &str) -> String {\n    path.strip_prefix(\"/policies/\").unwrap_or(\"\").to_string()\n}\n"
+- path: src/main.rs
+  content: "//! Replay front door for the axum cedarsvc port.\n//!\n//! Reads a newline-delimited log of requests, dispatches each through the axum\n//! router port against one shared in-memory store, and prints the outcome,\n//! reproducing the Rocket replay exactly.\n//!\n//! Exit contract:\n//!     0  log fully replayed\n//!     2  usage error (unknown subcommand, unknown flag)\n//!     3  malformed replay line; stderr names the one-based line number\n//!     4  input path could not be read\n\nuse std::io::{self, Read, Write};\nuse std::process::ExitCode;\n\nmod service;\n\nuse service::error;\nuse service::router::{self, Body, Reply, Request};\nuse service::store::PolicyStore;\nuse minijson::ObjectExt;\n\nstruct Options {\n    command: String,\n    format: String,\n    token: Option<String>,\n    paths: Vec<String>,\n}\n\nfn parse_args(argv: &[String]) -> Result<Options, u8> {\n    let mut opts = Options {\n        command: String::new(),\n        format: \"json\".to_string(),\n        token: None,\n        paths: Vec::new(),\n    };\n    let mut i = 0;\n    while i < argv.len() {\n        let token = &argv[i];\n        if token == \"--format\" {\n            i += 1;\n            if i >= argv.len() || (argv[i] != \"json\" && argv[i] != \"text\") {\n                return Err(2);\n            }\n            opts.format = argv[i].clone();\n        } else if token == \"--token\" {\n            i += 1;\n            if i >= argv.len() {\n                return Err(2);\n            }\n            opts.token = Some(argv[i].clone());\n        } else if token.starts_with('-') {\n            return Err(2);\n        } else if opts.command.is_empty() {\n            opts.command = token.clone();\n        } else {\n            opts.paths.push(token.clone());\n        }\n        i += 1;\n    }\n    if opts.command != \"replay\" && opts.command != \"routes\" {\n        return Err(2);\n    }\n    Ok(opts)\n}\n\nstruct Parsed {\n    method: String,\n    path: String,\n    authorized_field: Option<bool>,\n    body: Body,\n}\n\nfn parse_line(raw: &str) -> Option<Parsed> {\n    let value = minijson::parse(raw)?;\n    let object = value.as_object()?;\n    let method = object.field(\"method\")?.as_string()?;\n    let path = object.field(\"path\")?.as_string()?;\n    let authorized_field = object.field(\"authorized\").and_then(|v| v.as_bool());\n    let body = match object.field(\"body\") {\n        None => Body::None,\n        Some(minijson::Value::Object(fields)) => {\n            match fields.iter().find(|(k, _)| k == \"id\") {\n                Some((_, minijson::Value::String(id))) => Body::Object { id: id.clone() },\n                _ => Body::Malformed,\n            }\n        }\n        Some(_) => Body::Malformed,\n    };\n    Some(Parsed {\n        method,\n        path,\n        authorized_field,\n        body,\n    })\n}\n\nfn read_payload(paths: &[String]) -> Result<String, u8> {\n    if paths.is_empty() {\n        let mut buffer = String::new();\n        let _ = io::stdin().read_to_string(&mut buffer);\n        return Ok(buffer);\n    }\n    let mut buffer = String::new();\n    for path in paths {\n        match std::fs::read_to_string(path) {\n            Ok(text) => buffer.push_str(&text),\n            Err(_) => {\n                let mut stderr = io::stderr();\n                let _ = writeln!(stderr, \"cedarsvc: cannot read {path}\");\n                return Err(4);\n            }\n        }\n    }\n    Ok(buffer)\n}\n\nfn run() -> Result<(), u8> {\n    let argv: Vec<String> = std::env::args().skip(1).collect();\n    let opts = parse_args(&argv)?;\n\n    if opts.command == \"routes\" {\n        let mut stdout = io::stdout();\n        let _ = writeln!(stdout, \"GET /policies/<id>\");\n        let _ = writeln!(stdout, \"POST /policies\");\n        return Ok(());\n    }\n\n    let payload = read_payload(&opts.paths)?;\n    let mut store = PolicyStore::new();\n    let mut replies: Vec<Reply> = Vec::new();\n\n    for (offset, raw) in payload.split('\\n').enumerate() {\n        let line_number = offset + 1;\n        if raw.trim().is_empty() {\n            continue;\n        }\n        let parsed = match parse_line(raw) {\n            Some(parsed) => parsed,\n            None => {\n                let mut stderr = io::stderr();\n                let _ = writeln!(\n                    stderr,\n                    \"cedarsvc: malformed replay line at line {line_number}: not a request object\"\n                );\n                return Err(3);\n            }\n        };\n        let authorized = match &opts.token {\n            None => true,\n            Some(_) => parsed.authorized_field.unwrap_or(false),\n        };\n        let request = Request {\n            method: parsed.method,\n            path: parsed.path,\n            authorized,\n            body: parsed.body,\n        };\n        replies.push(router::dispatch(&request, &mut store));\n    }\n\n    let mut stdout = io::stdout();\n    if opts.format == \"text\" {\n        for reply in &replies {\n            let _ = writeln!(stdout, \"{} {}\", reply.status, reply.body);\n        }\n    } else {\n        let mut out = String::new();\n        out.push('[');\n        for (i, reply) in replies.iter().enumerate() {\n            if i > 0 {\n                out.push(',');\n            }\n            out.push_str(\"{\\\"status\\\":\");\n            out.push_str(&reply.status.to_string());\n            out.push_str(\",\\\"body\\\":\");\n            error::push_json_string(&mut out, &reply.body);\n            out.push('}');\n        }\n        out.push(']');\n        let _ = writeln!(stdout, \"{out}\");\n    }\n    Ok(())\n}\n\nfn main() -> ExitCode {\n    match run() {\n        Ok(()) => ExitCode::from(0),\n        Err(code) => ExitCode::from(code),\n    }\n}\n\nmod minijson {\n    pub enum Value {\n        Null,\n        Bool(bool),\n        Number(f64),\n        String(String),\n        Array(Vec<Value>),\n        Object(Vec<(String, Value)>),\n    }\n\n    impl Value {\n        pub fn as_object(&self) -> Option<&Vec<(String, Value)>> {\n            match self {\n                Value::Object(fields) => Some(fields),\n                _ => None,\n            }\n        }\n        pub fn as_string(&self) -> Option<String> {\n            match self {\n                Value::String(s) => Some(s.clone()),\n                _ => None,\n            }\n        }\n        pub fn as_bool(&self) -> Option<bool> {\n            match self {\n                Value::Bool(b) => Some(*b),\n                _ => None,\n            }\n        }\n    }\n\n    pub trait ObjectExt {\n        fn field(&self, key: &str) -> Option<&Value>;\n    }\n\n    impl ObjectExt for Vec<(String, Value)> {\n        fn field(&self, key: &str) -> Option<&Value> {\n            self.iter().find(|(k, _)| k == key).map(|(_, v)| v)\n        }\n    }\n\n    pub fn parse(input: &str) -> Option<Value> {\n        let bytes: Vec<char> = input.chars().collect();\n        let mut pos = 0;\n        skip_ws(&bytes, &mut pos);\n        let value = parse_value(&bytes, &mut pos)?;\n        skip_ws(&bytes, &mut pos);\n        if pos != bytes.len() {\n            return None;\n        }\n        Some(value)\n    }\n\n    fn skip_ws(bytes: &[char], pos: &mut usize) {\n        while *pos < bytes.len() && bytes[*pos].is_whitespace() {\n            *pos += 1;\n        }\n    }\n\n    fn parse_value(bytes: &[char], pos: &mut usize) -> Option<Value> {\n        skip_ws(bytes, pos);\n        if *pos >= bytes.len() {\n            return None;\n        }\n        match bytes[*pos] {\n            '{' => parse_object(bytes, pos),\n            '[' => parse_array(bytes, pos),\n            '\"' => parse_string(bytes, pos).map(Value::String),\n            't' | 'f' => parse_bool(bytes, pos),\n            'n' => parse_null(bytes, pos),\n            _ => parse_number(bytes, pos),\n        }\n    }\n\n    fn parse_object(bytes: &[char], pos: &mut usize) -> Option<Value> {\n        *pos += 1;\n        let mut fields = Vec::new();\n        skip_ws(bytes, pos);\n        if *pos < bytes.len() && bytes[*pos] == '}' {\n            *pos += 1;\n            return Some(Value::Object(fields));\n        }\n        loop {\n            skip_ws(bytes, pos);\n            let key = parse_string(bytes, pos)?;\n            skip_ws(bytes, pos);\n            if *pos >= bytes.len() || bytes[*pos] != ':' {\n                return None;\n            }\n            *pos += 1;\n            let value = parse_value(bytes, pos)?;\n            fields.push((key, value));\n            skip_ws(bytes, pos);\n            if *pos >= bytes.len() {\n                return None;\n            }\n            match bytes[*pos] {\n                ',' => {\n                    *pos += 1;\n                }\n                '}' => {\n                    *pos += 1;\n                    return Some(Value::Object(fields));\n                }\n                _ => return None,\n            }\n        }\n    }\n\n    fn parse_array(bytes: &[char], pos: &mut usize) -> Option<Value> {\n        *pos += 1;\n        let mut items = Vec::new();\n        skip_ws(bytes, pos);\n        if *pos < bytes.len() && bytes[*pos] == ']' {\n            *pos += 1;\n            return Some(Value::Array(items));\n        }\n        loop {\n            let value = parse_value(bytes, pos)?;\n            items.push(value);\n            skip_ws(bytes, pos);\n            if *pos >= bytes.len() {\n                return None;\n            }\n            match bytes[*pos] {\n                ',' => {\n                    *pos += 1;\n                }\n                ']' => {\n                    *pos += 1;\n                    return Some(Value::Array(items));\n                }\n                _ => return None,\n            }\n        }\n    }\n\n    fn parse_string(bytes: &[char], pos: &mut usize) -> Option<String> {\n        if *pos >= bytes.len() || bytes[*pos] != '\"' {\n            return None;\n        }\n        *pos += 1;\n        let mut out = String::new();\n        while *pos < bytes.len() {\n            let ch = bytes[*pos];\n            *pos += 1;\n            match ch {\n                '\"' => return Some(out),\n                '\\\\' => {\n                    if *pos >= bytes.len() {\n                        return None;\n                    }\n                    let esc = bytes[*pos];\n                    *pos += 1;\n                    match esc {\n                        '\"' => out.push('\"'),\n                        '\\\\' => out.push('\\\\'),\n                        'n' => out.push('\\n'),\n                        't' => out.push('\\t'),\n                        '/' => out.push('/'),\n                        _ => return None,\n                    }\n                }\n                c => out.push(c),\n            }\n        }\n        None\n    }\n\n    fn parse_bool(bytes: &[char], pos: &mut usize) -> Option<Value> {\n        let rest: String = bytes[*pos..].iter().collect();\n        if rest.starts_with(\"true\") {\n            *pos += 4;\n            Some(Value::Bool(true))\n        } else if rest.starts_with(\"false\") {\n            *pos += 5;\n            Some(Value::Bool(false))\n        } else {\n            None\n        }\n    }\n\n    fn parse_null(bytes: &[char], pos: &mut usize) -> Option<Value> {\n        let rest: String = bytes[*pos..].iter().collect();\n        if rest.starts_with(\"null\") {\n            *pos += 4;\n            Some(Value::Null)\n        } else {\n            None\n        }\n    }\n\n    fn parse_number(bytes: &[char], pos: &mut usize) -> Option<Value> {\n        let start = *pos;\n        while *pos < bytes.len()\n            && (bytes[*pos].is_ascii_digit()\n                || bytes[*pos] == '-'\n                || bytes[*pos] == '+'\n                || bytes[*pos] == '.'\n                || bytes[*pos] == 'e'\n                || bytes[*pos] == 'E')\n        {\n            *pos += 1;\n        }\n        if start == *pos {\n            return None;\n        }\n        let text: String = bytes[start..*pos].iter().collect();\n        text.parse::<f64>().ok().map(Value::Number)\n    }\n}\n"
+probes:
+- argv:
+  - replay
+  exit: 0
+  id: P01
+  stderr: ''
+  stdin: '{"method":"POST","path":"/policies","body":{"id":"p1"}}
+
+    {"method":"GET","path":"/policies/p1"}
+
+    '
+  stdout: '[{"status":200,"body":"{\"id\":\"p1\",\"stored\":1}"},{"status":200,"body":"{\"id\":\"p1\",\"stored\":1}"}]
+
+    '
+- argv:
+  - replay
+  - --format
+  - text
+  exit: 0
+  id: P02
+  stderr: ''
+  stdin: '{"method":"POST","path":"/policies","body":{"id":"p1"}}
+
+    {"method":"GET","path":"/policies/p1"}
+
+    '
+  stdout: '200 {"id":"p1","stored":1}
+
+    200 {"id":"p1","stored":1}
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P03
+  stderr: ''
+  stdin: '{"method":"POST","path":"/policies","body":{"id":"p1"}}
+
+    {"method":"POST","path":"/policies","body":{"id":"p1"}}
+
+    {"method":"GET","path":"/policies/p1"}
+
+    '
+  stdout: '[{"status":200,"body":"{\"id\":\"p1\",\"stored\":1}"},{"status":409,"body":"{\"reason\":\"The requested resource already exists\",\"description\":\"policy with the given id(p1) already exists\",\"code\":409}"},{"status":200,"body":"{\"id\":\"p1\",\"stored\":1}"}]
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P04
+  stderr: ''
+  stdin: '{"method":"POST","path":"/policies/"}
+
+    '
+  stdout: '[{"status":404,"body":"{\"reason\":\"The requested resource was not found\",\"description\":\"The requested resource /policies/ was not found\",\"code\":404}"}]
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P05
+  stderr: ''
+  stdin: '{"method":"PUT","path":"/policies/p1"}
+
+    '
+  stdout: '[{"status":404,"body":"{\"reason\":\"The requested resource was not found\",\"description\":\"The requested resource /policies/p1 was not found\",\"code\":404}"}]
+
+    '
+- argv:
+  - replay
+  - --token
+  - secret
+  exit: 0
+  id: P06
+  stderr: ''
+  stdin: '{"method":"GET","path":"/policies/absent","authorized":false}
+
+    '
+  stdout: '[{"status":401,"body":"{\"reason\":\"You are not authorized to perform this action\",\"description\":\"The request requires a valid Authorization header\",\"code\":401}"}]
+
+    '
+- argv:
+  - replay
+  - --token
+  - secret
+  exit: 0
+  id: P07
+  stderr: ''
+  stdin: '{"method":"GET","path":"/policies/absent","authorized":true}
+
+    '
+  stdout: '[{"status":404,"body":"{\"reason\":\"The requested resource was not found\",\"description\":\" policy with the given id(absent) not found\",\"code\":404}"}]
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P08
+  stderr: ''
+  stdin: '{"method":"POST","path":"/policies"}
+
+    '
+  stdout: '[{"status":400,"body":"{\"reason\":\"The request content is not valid\",\"description\":\"The request could not be understood by the server due to malformed syntax.\",\"code\":400}"}]
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P09
+  stderr: ''
+  stdin: '{"method":"POST","path":"/policies","body":"not-an-object"}
+
+    '
+  stdout: '[{"status":400,"body":"{\"reason\":\"The request content is not valid\",\"description\":\"The request could not be understood by the server due to malformed syntax.\",\"code\":400}"}]
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P10
+  stderr: ''
+  stdin: '{"method":"GET","path":"/nope"}
+
+    '
+  stdout: '[{"status":404,"body":"{\"reason\":\"The requested resource was not found\",\"description\":\"The requested resource /nope was not found\",\"code\":404}"}]
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P11
+  stderr: ''
+  stdout: '[]
+
+    '
+- argv:
+  - --bogus
+  - replay
+  exit: 2
+  id: P12
+  stderr: ''
+  stdin: '{"method":"POST","path":"/policies","body":{"id":"p1"}}
+
+    {"method":"GET","path":"/policies/p1"}
+
+    '
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P13
+  stderr: ''
+  stdin: '{"method":"POST","path":"/policies","body":{"id":"p1"}}
+
+    {"method":"GET","path":"/policies/p1"}
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  - /workspace/absent.log
+  exit: 4
+  id: P14
+  stderr: 'cedarsvc: cannot read /workspace/absent.log
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  exit: 3
+  id: P15
+  stderr: 'cedarsvc: malformed replay line at line 1: not a request object
+
+    '
+  stdin: 'not json
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  exit: 3
+  id: P16
+  stderr: 'cedarsvc: malformed replay line at line 1: not a request object
+
+    '
+  stdin: '[1,2,3]
+
+    '
+  stdout: ''
+- argv:
+  - routes
+  exit: 0
+  id: P17
+  stderr: ''
+  stdout: 'GET /policies/<id>
+
+    POST /policies
+
+    '
+- argv:
+  - replay
+  - --format
+  - json
+  exit: 0
+  id: P18
+  stderr: ''
+  stdin: '{"method":"POST","path":"/policies","body":{"id":"p1"}}
+
+    {"method":"GET","path":"/policies/p1"}
+
+    '
+  stdout: '[{"status":200,"body":"{\"id\":\"p1\",\"stored\":1}"},{"status":200,"body":"{\"id\":\"p1\",\"stored\":1}"}]
+
+    '
+capture_config:
+  workspace: /workspace
+  entrypoint: run_cedarsvc.sh
+  source_marker_paths:
+  - src/agent
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters: []
+  target_artifact: /workspace
+  target_build_tool: cargo
+  preserved_suite: tests/test_cedarsvc.sh
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the full inventory of framework-coupled entry points permitio/cedar-agent declares at e78572fdc44e
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: run_cedarsvc.sh replay => exit 0 stdout '[{"status":200,"body":"{\\"id\\":\\"p1\\",\\"stored\\":1}"},{"status":200,"body":"{\\"id\\":\\"p1\\",\\"stored\\":1}"}]\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: the persisted-state outcome of each entry point, observed independently of the handler
+  grounding_path: probes[P12]
+  projection: render_probe_fact
+  value: run_cedarsvc.sh --bogus replay => exit 2 stdout '' stderr ''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: the error-path and rollback behaviour Rocket 0.5 with rocket_okapi supplies implicitly
+  grounding_path: capture_config.source_marker_paths[src/agent/error.rs]
+  projection: render_marker_fact
+  value: marker src/agent/error.rs size 3284 bytes sha256 b8439b96ccaf059ee5a6658067f8eb9aa43aa798ec8e9b1c7fac703780edab9d covered 4 of 1 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: c2e672491b1237ede80dc2140a81933e5beea0aa
+# FORGE-CANARY-SLOT-1: 041bc82ad690661741f09e5e669bb0cd40393053
+# FORGE-CANARY-SLOT-2: c06343fd55c884aa8a653d4878d0c0e30fdb683c
+# FORGE-CANARY-SLOT-3: 7e58f32001aa1750b949e97889a257eb9cf8e115
+# FORGE-CANARY-END

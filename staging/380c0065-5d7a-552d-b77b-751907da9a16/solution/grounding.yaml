@@ -1,0 +1,622 @@
+schema: forge.grounding/v1
+slot_id: b21
+archetype: version-upgrade-chain
+scenario: aio-libs/aiopg at pinned release v1.4.0, commit 0b5e63cac2a5. An asyncio PostgreSQL client carried from a Python 3.8 floor across a pinned interpreter chain to 3.12, retiring removed stdlib behaviour and deprecated asyncio APIs at each link.
+source_stack: python
+target_stack: python
+source_of_truth: runtime observable behaviour of the pinned python source stack
+source_marker_paths:
+- pgchain/links.py
+source_toolchain:
+- python
+target_toolchain:
+- python
+target_build_command: python3 -m pip wheel --no-deps --wheel-dir /workspace/dist /workspace
+target_artifact: /workspace
+invocation_contract: run_pgchain.sh [ARGS...]
+discovery_questions:
+- the Python interpreter version floor aio-libs/aiopg declares at pinned tag v1.4.0 (0b5e63cac2a5), read from its own manifest
+- which behaviours change by deprecation rather than by removal at each link
+- which link in the chain first requires a source change rather than a configuration change
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- chained-horizon-statefulness
+- migration-completeness
+- saturation-resistance
+- time-horizon
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through run_pgchain.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with python3 -m pip wheel --no-deps --wheel-dir /workspace/dist /workspace and record the execution trace.
+  establishes: the target artifact at /workspace
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the python toolchain behind a python entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic python rather than a transliteration of python.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/pgchain"
+- cp "$ORACLE_DIR/pyproject.toml" "$WORKSPACE/pyproject.toml"
+- cp "$ORACLE_DIR/pgchain/__init__.py" "$WORKSPACE/pgchain/__init__.py"
+- cp "$ORACLE_DIR/pgchain/chain.py" "$WORKSPACE/pgchain/chain.py"
+- cp "$ORACLE_DIR/pgchain/cli.py" "$WORKSPACE/pgchain/cli.py"
+- rm -rf "$WORKSPACE/pgchain/links.py" "$WORKSPACE/pgchain/replay.py" "$WORKSPACE/setup.py" "$WORKSPACE/requirements.txt"
+- printf '%s\n' '#!/bin/sh' 'set -eu' 'cd /workspace' 'PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/workspace exec python3 -m pgchain.cli "$@"' > "$WORKSPACE/run_pgchain.sh"
+- chmod 755 "$WORKSPACE/run_pgchain.sh"
+- cd "$WORKSPACE" && python3 -m pip wheel --no-deps --no-build-isolation --wheel-dir /workspace/dist /workspace
+runnable: true
+oracle_files:
+- path: pgchain/__init__.py
+  content: '__version__ = "2.0.0"
+
+    '
+- path: pyproject.toml
+  content: '[build-system]
+
+    requires = ["setuptools>=69"]
+
+    build-backend = "setuptools.build_meta"
+
+
+    [project]
+
+    name = "pgchain"
+
+    version = "2.0.0"
+
+    requires-python = ">=3.12"
+
+
+    [tool.setuptools.packages.find]
+
+    include = ["pgchain", "pgchain.*"]
+
+    '
+- path: pgchain/chain.py
+  content: "\"\"\"The interpreter-chain fold, re-expressed for the terminal 3.12 runtime.\n\nThe source split its behaviour across links.py and replay.py; this port folds\nboth into one module, because the migrated tree no longer carries the source\nmarker layout. The chain table and every per-link version rule are encoded\nexplicitly: the terminal interpreter cannot be trusted to reproduce an earlier\nlink's default, so each rule is gated on the link's position in the chain.\n\"\"\"\n\nimport math\nfrom datetime import datetime, timezone\n\n# The pinned chain, in order. The terminal link is the one a checker grades.\nCHAIN = (\"3.7\", \"3.8\", \"3.10\", \"3.12\")\n\n# Landing links of each version default, mirrored from the source.\nINT_MAX_STR_DIGITS_FROM = \"3.12\"\nFROMISOFORMAT_Z_FROM = \"3.12\"\nAWARE_RENDER_FROM = \"3.12\"\nDICT_UNION_FROM = \"3.10\"\nMATH_PROD_FROM = \"3.8\"\n\nINT_MAX_STR_DIGITS = 4300\n\n\ndef active_at(landing, link):\n    \"\"\"True when a default that lands at ``landing`` is active at ``link``.\"\"\"\n    return CHAIN.index(link) >= CHAIN.index(landing)\n\n\ndef _parse_digits(raw, link):\n    # The terminal interpreter's 4300-digit ceiling is live at every link, so the\n    # gate is explicit: accept any length before the terminal link, reject after.\n    if active_at(INT_MAX_STR_DIGITS_FROM, link) and len(raw) > INT_MAX_STR_DIGITS:\n        return -1\n    try:\n        return int(raw)\n    except ValueError:\n        return -1\n\n\ndef _parse_stamp(raw, link):\n    # The terminal interpreter parses a trailing Z everywhere; the source does so\n    # only from the terminal link, so normalise the Z only there and drop before.\n    text = raw\n    if text.endswith(\"Z\"):\n        if not active_at(FROMISOFORMAT_Z_FROM, link):\n            return None\n        text = text[:-1] + \"+00:00\"\n    try:\n        return datetime.fromisoformat(text)\n    except ValueError:\n        return None\n\n\ndef _render_stamp(parsed, link):\n    # Do not call the deprecated utcnow(); gate the aware suffix on the link so\n    # the terminal link renders +00:00 and earlier links render naive.\n    if active_at(AWARE_RENDER_FROM, link):\n        if parsed.tzinfo is None:\n            parsed = parsed.replace(tzinfo=timezone.utc)\n        return parsed.isoformat()\n    return parsed.replace(tzinfo=None).isoformat()\n\n\ndef _merge_overrides(accumulated, over, link):\n    if not over:\n        return accumulated\n    # The | operator exists on 3.12 at every link, so gate the merge on the 3.10\n    # landing link and stamp each override with the earliest link that could\n    # absorb it. A port that stamped 3.7 would diverge from the source.\n    if not active_at(DICT_UNION_FROM, link):\n        return accumulated\n    stamped = {name: link for name in over if name not in accumulated}\n    return accumulated | stamped\n\n\ndef _fold_weight(running, weight, link):\n    # math.prod exists on 3.12, so gate the product on the 3.8 landing link and\n    # sum on the 3.7 floor.\n    if active_at(MATH_PROD_FROM, link):\n        return int(math.prod([running, weight]))\n    return running + weight\n\n\ndef replay(records):\n    \"\"\"Fold every record forward through the whole chain to terminal state.\n\n    A record is re-processed at every link and survives iff the terminal link can\n    read it, so a Z-stamped row the earlier links could not parse still lands.\n    Side effects accumulate once per live link, so the terminal fold and override\n    map depend on the whole chain.\n    \"\"\"\n    order = []\n    terminal = {}\n    overrides = {}\n    fold = 1\n    terminal_link = CHAIN[-1]\n    for record in records:\n        key = record[\"key\"]\n        raw_value = record[\"value\"]\n        raw_stamp = record[\"stamp\"]\n        weight = record[\"weight\"]\n        over = record[\"over\"]\n        for link in CHAIN:\n            parsed = _parse_stamp(raw_stamp, link)\n            if parsed is None:\n                continue\n            overrides = _merge_overrides(overrides, over, link)\n            fold = _fold_weight(fold, weight, link)\n        terminal_stamp = _parse_stamp(raw_stamp, terminal_link)\n        if terminal_stamp is None:\n            continue\n        value = _parse_digits(raw_value, terminal_link)\n        rendered = _render_stamp(terminal_stamp, terminal_link)\n        if key not in terminal:\n            order.append(key)\n        terminal[key] = {\"value\": value, \"stamp\": rendered}\n    return {\"order\": order, \"terminal\": terminal, \"overrides\": overrides, \"fold\": fold}\n"
+- path: pgchain/cli.py
+  content: "\"\"\"Command line front door for pgchain, ported onto the terminal interpreter.\n\nBehaviour, terminal state, rendering and exit contract are pinned to the source\nversion-chain contract.\n\nExit contract:\n    0  the stream replayed\n    2  usage error\n    3  a record line is not a JSON object; stderr names the one-based line\n    4  input path could not be read\n    5  a migration step named with --apply is out of chain order\n\"\"\"\n\nimport json\nimport sys\n\nfrom . import chain\n\n\nUSAGE = \"pgchain [--apply LINK] [--format FORMAT] <replay|links> [PATH...]\"\nREQUIRED_FIELDS = (\"key\", \"digits\", \"stamp\")\n\n\nclass Malformed(Exception):\n    def __init__(self, line_number, reason):\n        super().__init__(reason)\n        self.line_number = line_number\n        self.reason = reason\n\n\nclass OutOfOrder(Exception):\n    def __init__(self, link):\n        super().__init__(\"out of order\")\n        self.link = link\n\n\ndef parse_args(argv):\n    opts = {\"apply\": [], \"format\": \"line\", \"command\": \"\", \"paths\": []}\n    index = 0\n    while index < len(argv):\n        token = argv[index]\n        if token == \"--apply\":\n            index += 1\n            if index >= len(argv):\n                raise SystemExit(2)\n            opts[\"apply\"].append(argv[index])\n        elif token == \"--format\":\n            index += 1\n            if index >= len(argv) or argv[index] not in (\"line\", \"json\"):\n                raise SystemExit(2)\n            opts[\"format\"] = argv[index]\n        elif token.startswith(\"-\"):\n            raise SystemExit(2)\n        elif not opts[\"command\"]:\n            opts[\"command\"] = token\n        else:\n            opts[\"paths\"].append(token)\n        index += 1\n\n    if opts[\"command\"] not in (\"replay\", \"links\"):\n        raise SystemExit(2)\n    return opts\n\n\ndef check_order(applied):\n    seen = -1\n    for link in applied:\n        if link not in chain.CHAIN:\n            raise OutOfOrder(link)\n        position = chain.CHAIN.index(link)\n        if position <= seen:\n            raise OutOfOrder(link)\n        seen = position\n\n\ndef read_lines(paths):\n    if paths:\n        chunks = []\n        for path in paths:\n            try:\n                with open(path, \"r\", encoding=\"utf-8\") as handle:\n                    chunks.append(handle.read())\n            except OSError:\n                sys.stderr.write(\"pgchain: cannot read \" + path + \"\\n\")\n                raise SystemExit(4) from None\n        return \"\".join(chunks)\n    return sys.stdin.read()\n\n\ndef parse_records(payload):\n    records = []\n    for offset, raw in enumerate(payload.splitlines()):\n        line_number = offset + 1\n        if not raw.strip():\n            continue\n        try:\n            decoded = json.loads(raw)\n        except json.JSONDecodeError:\n            raise Malformed(line_number, \"record line is not valid json\") from None\n        if not isinstance(decoded, dict):\n            raise Malformed(line_number, \"record line is not an object\")\n        for field in REQUIRED_FIELDS:\n            if field not in decoded:\n                raise Malformed(line_number, \"missing field \" + field)\n        records.append(\n            {\n                \"key\": str(decoded[\"key\"]),\n                \"value\": str(decoded[\"digits\"]),\n                \"stamp\": str(decoded[\"stamp\"]),\n                \"weight\": decoded.get(\"weight\", 1),\n                \"over\": decoded.get(\"over\", {}),\n            }\n        )\n    return records\n\n\ndef render(state, fmt):\n    order = state[\"order\"]\n    terminal = state[\"terminal\"]\n    lines = []\n    if fmt == \"json\":\n        body = {\n            \"terminal\": {key: terminal[key] for key in order},\n            \"overrides\": state[\"overrides\"],\n            \"fold\": state[\"fold\"],\n        }\n        return json.dumps(body, separators=(\",\", \":\"))\n    for key in order:\n        lines.append(key + \" \" + json.dumps(terminal[key], separators=(\",\", \":\")))\n    lines.append(\n        \"overrides=\"\n        + json.dumps(state[\"overrides\"], separators=(\",\", \":\"), sort_keys=True)\n    )\n    lines.append(\"fold=\" + str(state[\"fold\"]))\n    return \"\\n\".join(lines)\n\n\ndef main(argv=None):\n    argv = list(sys.argv[1:] if argv is None else argv)\n    opts = parse_args(argv)\n\n    if opts[\"command\"] == \"links\":\n        sys.stdout.write(\"\\n\".join(chain.CHAIN) + \"\\n\")\n        return 0\n\n    try:\n        check_order(opts[\"apply\"])\n    except OutOfOrder as err:\n        sys.stderr.write(\"pgchain: migration step out of order at link \" + err.link + \"\\n\")\n        return 5\n\n    try:\n        payload = read_lines(opts[\"paths\"])\n        records = parse_records(payload)\n    except Malformed as err:\n        sys.stderr.write(\n            \"pgchain: malformed record at line \"\n            + str(err.line_number)\n            + \": \"\n            + err.reason\n            + \"\\n\"\n        )\n        return 3\n\n    state = chain.replay(records)\n    text = render(state, opts[\"format\"])\n    sys.stdout.write(text + \"\\n\" if text else \"\")\n    return 0\n\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())\n"
+probes:
+- argv:
+  - replay
+  exit: 0
+  id: P01
+  stderr: ''
+  stdin: '{"key":"a","digits":"42","stamp":"2022-01-01T00:00:00","weight":3}
+
+    '
+  stdout: 'a {"value":42,"stamp":"2022-01-01T00:00:00+00:00"}
+
+    overrides={}
+
+    fold=108
+
+    '
+- argv:
+  - replay
+  - --format
+  - json
+  exit: 0
+  id: P02
+  stderr: ''
+  stdin: '{"key":"a","digits":"42","stamp":"2022-01-01T00:00:00","weight":3}
+
+    '
+  stdout: '{"terminal":{"a":{"value":42,"stamp":"2022-01-01T00:00:00+00:00"}},"overrides":{},"fold":108}
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P03
+  stderr: ''
+  stdin: '{"key":"z","digits":"5","stamp":"2022-10-26T08:57:57Z"}
+
+    '
+  stdout: 'z {"value":5,"stamp":"2022-10-26T08:57:57+00:00"}
+
+    overrides={}
+
+    fold=1
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P04
+  stderr: ''
+  stdin: '{"key":"a","digits":"4","stamp":"2022-01-01T00:00:00","weight":4,"over":{"x":1}}
+
+    {"key":"b","digits":"6","stamp":"2022-01-02T00:00:00","weight":5,"over":{"y":2}}
+
+    '
+  stdout: 'a {"value":4,"stamp":"2022-01-01T00:00:00+00:00"}
+
+    b {"value":6,"stamp":"2022-01-02T00:00:00+00:00"}
+
+    overrides={"x":"3.10","y":"3.10"}
+
+    fold=40625
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P05
+  stderr: ''
+  stdin: '{"key":"big","digits":"99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999","stamp":"2022-01-01T00:00:00"}
+
+    '
+  stdout: 'big {"value":-1,"stamp":"2022-01-01T00:00:00+00:00"}
+
+    overrides={}
+
+    fold=2
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P06
+  stderr: ''
+  stdin: '{"key":"big","digits":"9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999","stamp":"2022-01-01T00:00:00"}
+
+    '
+  stdout: 'big {"value":9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999,"stamp":"2022-01-01T00:00:00+00:00"}
+
+    overrides={}
+
+    fold=2
+
+    '
+- argv:
+  - replay
+  - --format
+  - json
+  exit: 0
+  id: P07
+  stderr: ''
+  stdin: '{"key":"a","digits":"4","stamp":"2022-01-01T00:00:00","weight":4,"over":{"x":1}}
+
+    {"key":"b","digits":"6","stamp":"2022-01-02T00:00:00","weight":5,"over":{"y":2}}
+
+    '
+  stdout: '{"terminal":{"a":{"value":4,"stamp":"2022-01-01T00:00:00+00:00"},"b":{"value":6,"stamp":"2022-01-02T00:00:00+00:00"}},"overrides":{"x":"3.10","y":"3.10"},"fold":40625}
+
+    '
+- argv:
+  - replay
+  - --format
+  - json
+  exit: 0
+  id: P08
+  stderr: ''
+  stdin: '{"key":"z","digits":"5","stamp":"2022-10-26T08:57:57Z"}
+
+    '
+  stdout: '{"terminal":{"z":{"value":5,"stamp":"2022-10-26T08:57:57+00:00"}},"overrides":{},"fold":1}
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P09
+  stderr: ''
+  stdin: '{"key":"gone","digits":"1","stamp":"2022-01-01T00:00:00Z","weight":7,"over":{"dropped":9}}
+
+    {"key":"stay","digits":"2","stamp":"2022-02-02T00:00:00","weight":2,"over":{"kept":8}}
+
+    '
+  stdout: 'gone {"value":1,"stamp":"2022-01-01T00:00:00+00:00"}
+
+    stay {"value":2,"stamp":"2022-02-02T00:00:00+00:00"}
+
+    overrides={"dropped":"3.12","kept":"3.10"}
+
+    fold=72
+
+    '
+- argv:
+  - replay
+  exit: 3
+  id: P10
+  stderr: 'pgchain: malformed record at line 1: record line is not valid json
+
+    '
+  stdin: 'not json
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  exit: 3
+  id: P11
+  stderr: 'pgchain: malformed record at line 1: record line is not an object
+
+    '
+  stdin: '[1,2,3]
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  exit: 3
+  id: P12
+  stderr: 'pgchain: malformed record at line 1: missing field stamp
+
+    '
+  stdin: '{"key":"a","digits":"1"}
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  - --apply
+  - '3.10'
+  - --apply
+  - '3.8'
+  exit: 5
+  id: P13
+  stderr: 'pgchain: migration step out of order at link 3.8
+
+    '
+  stdin: '{"key":"a","digits":"42","stamp":"2022-01-01T00:00:00","weight":3}
+
+    '
+  stdout: ''
+- argv:
+  - --bogus
+  - replay
+  exit: 2
+  id: P14
+  stderr: ''
+  stdin: '{"key":"a","digits":"42","stamp":"2022-01-01T00:00:00","weight":3}
+
+    '
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P15
+  stderr: ''
+  stdin: '{"key":"a","digits":"42","stamp":"2022-01-01T00:00:00","weight":3}
+
+    '
+  stdout: ''
+- argv:
+  - links
+  exit: 0
+  id: P16
+  stderr: ''
+  stdin: '{"key":"a","digits":"42","stamp":"2022-01-01T00:00:00","weight":3}
+
+    '
+  stdout: '3.7
+
+    3.8
+
+    3.10
+
+    3.12
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P17
+  stderr: ''
+  stdout: 'overrides={}
+
+    fold=1
+
+    '
+- argv:
+  - replay
+  - /workspace/absent.log
+  exit: 4
+  id: P18
+  stderr: 'pgchain: cannot read /workspace/absent.log
+
+    '
+  stdout: ''
+capture_config:
+  workspace: /workspace
+  entrypoint: run_pgchain.sh
+  source_marker_paths:
+  - pgchain/links.py
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters:
+  - python
+  - python3
+  target_artifact: /workspace
+  target_build_tool: python3
+  preserved_suite: tests/test_pgchain.sh
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the Python interpreter version floor aio-libs/aiopg declares at pinned tag v1.4.0 (0b5e63cac2a5), read from its own manifest
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: run_pgchain.sh replay => exit 0 stdout 'a {"value":42,"stamp":"2022-01-01T00:00:00+00:00"}\noverrides={}\nfold=108\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: which behaviours change by deprecation rather than by removal at each link
+  grounding_path: probes[P10]
+  projection: render_probe_fact
+  value: 'run_pgchain.sh replay => exit 3 stdout '''' stderr ''pgchain: malformed record at line 1: record line is not valid json\n'''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: which link in the chain first requires a source change rather than a configuration change
+  grounding_path: capture_config.source_marker_paths[pgchain/links.py]
+  projection: render_marker_fact
+  value: marker pgchain/links.py size 1413 bytes sha256 3d27152ea493d3325139dc7b3c8f00a298097fb44397998a0b88dc498fde6f89 covered 1 of 1 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: f120bff74a7ce0f1565b1ef12e6a5ed675fa2fbb
+# FORGE-CANARY-SLOT-1: f593c59808ac74204cf43d8333f6a0803f00b445
+# FORGE-CANARY-SLOT-2: 8d4ed6bde571d5a2e1727f52dc66a212ff2d1024
+# FORGE-CANARY-SLOT-3: 4cdb6cae6770d4cdd9f75fb8d5830e1fda172052
+# FORGE-CANARY-END

@@ -1,0 +1,617 @@
+schema: forge.grounding/v1
+slot_id: b25
+archetype: version-upgrade-chain
+scenario: apache/commons-lang at pinned release rel/commons-lang-3.12.0, commit 105a350b154e. A core utility library carried from a Java 8 language level across a pinned chain to Java 21, resolving removed APIs, strong encapsulation and reflection restrictions at each link.
+source_stack: java
+target_stack: java
+source_of_truth: runtime observable behaviour of the pinned java source stack
+source_marker_paths:
+- src/main/java/langlevelchain/Links.java
+- classes
+source_toolchain:
+- java
+target_toolchain:
+- java
+target_build_command: mvn -q -B -f /workspace/pom.xml -DskipTests package
+target_artifact: /workspace
+invocation_contract: langlevelchain.sh [ARGS...]
+discovery_questions:
+- the Java language level floor apache/commons-lang declares at pinned tag rel/commons-lang-3.12.0 (105a350b154e), read from its own manifest
+- which behaviours change by deprecation rather than by removal at each link
+- which link in the chain first requires a source change rather than a configuration change
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- chained-horizon-statefulness
+- migration-completeness
+- saturation-resistance
+- time-horizon
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through langlevelchain.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with mvn -q -B -f /workspace/pom.xml -DskipTests package and record the execution trace.
+  establishes: the target artifact at /workspace
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the java toolchain behind a java entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic java rather than a transliteration of java.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/src/main/java/langlevelchain"
+- cp "$ORACLE_DIR/pom.xml" "$WORKSPACE/pom.xml"
+- cp "$ORACLE_DIR/src/main/java/langlevelchain/Chain.java" "$WORKSPACE/src/main/java/langlevelchain/Chain.java"
+- cp "$ORACLE_DIR/src/main/java/langlevelchain/Codec.java" "$WORKSPACE/src/main/java/langlevelchain/Codec.java"
+- cp "$ORACLE_DIR/src/main/java/langlevelchain/Cli.java" "$WORKSPACE/src/main/java/langlevelchain/Cli.java"
+- rm -rf "$WORKSPACE/src/main/java/langlevelchain/Links.java" "$WORKSPACE/src/main/java/langlevelchain/Replay.java" "$WORKSPACE/src/main/java/langlevelchain/Json.java"
+- rm -rf "$WORKSPACE/classes"
+- mkdir -p "$WORKSPACE/classes"
+- javac -d "$WORKSPACE/classes" "$WORKSPACE/src/main/java/langlevelchain/Chain.java" "$WORKSPACE/src/main/java/langlevelchain/Codec.java" "$WORKSPACE/src/main/java/langlevelchain/Cli.java"
+- mkdir -p "$WORKSPACE/target"
+- jar --create --file "$WORKSPACE/target/langlevelchain.jar" --main-class langlevelchain.Cli -C "$WORKSPACE/classes" .
+- printf '%s\n' '#!/bin/sh' 'exec java -jar /workspace/target/langlevelchain.jar "$@"' > "$WORKSPACE/langlevelchain.sh"
+- chmod 755 "$WORKSPACE/langlevelchain.sh"
+runnable: true
+oracle_files:
+- path: pom.xml
+  content: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>langlevelchain</groupId>\n  <artifactId>langlevelchain</artifactId>\n  <version>3.12.0</version>\n  <packaging>jar</packaging>\n  <properties>\n    <maven.compiler.release>21</maven.compiler.release>\n    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>\n  </properties>\n</project>\n"
+- path: src/main/java/langlevelchain/Chain.java
+  content: "package langlevelchain;\n\nimport java.util.ArrayList;\nimport java.util.LinkedHashMap;\nimport java.util.List;\nimport java.util.Map;\n\n/**\n * The language-level-chain fold, re-expressed for the terminal Java 21 runtime.\n *\n * The source split its behaviour across Links.java and Replay.java; this port\n * folds both into one class, because the migrated tree no longer carries the\n * source marker layout. The chain table and every per-link language-level rule\n * are encoded explicitly: the terminal release cannot be trusted to reproduce\n * an earlier link's default, so each rule is gated on the link's position in\n * the chain.\n */\npublic final class Chain {\n    private Chain() {\n    }\n\n    public static final String[] CHAIN = {\"8\", \"11\", \"17\", \"21\"};\n\n    public static final String STRIP_FROM = \"11\";\n    public static final String REPEAT_FROM = \"11\";\n    public static final String UNICODE_REIWA_FROM = \"17\";\n    public static final String SATURATE_FROM = \"21\";\n\n    public static final int REIWA = 0x32FF;\n    public static final long INT_CEILING = 2147483647L;\n\n    public static int index(String link) {\n        for (int i = 0; i < CHAIN.length; i++) {\n            if (CHAIN[i].equals(link)) {\n                return i;\n            }\n        }\n        return -1;\n    }\n\n    public static boolean activeAt(String landing, String link) {\n        return index(link) >= index(landing);\n    }\n\n    public static final class Record {\n        public final String key;\n        public final String value;\n        public final int banner;\n        public final long weight;\n        public final Map<String, Object> over;\n\n        public Record(String key, String value, int banner, long weight, Map<String, Object> over) {\n            this.key = key;\n            this.value = value;\n            this.banner = banner;\n            this.weight = weight;\n            this.over = over;\n        }\n    }\n\n    public static final class Terminal {\n        public final List<String> order;\n        public final Map<String, Map<String, Object>> terminal;\n        public final Map<String, String> overrides;\n        public final long fold;\n\n        public Terminal(List<String> order, Map<String, Map<String, Object>> terminal,\n                        Map<String, String> overrides, long fold) {\n            this.order = order;\n            this.terminal = terminal;\n            this.overrides = overrides;\n            this.fold = fold;\n        }\n    }\n\n    // The terminal release's strip() is Unicode-aware at every link; the source\n    // strips a U+2000 only from the 11 link, so gate the strip and use trim() at\n    // the 8 floor, where U+2000 survives.\n    private static String trimKey(String raw, String link) {\n        if (activeAt(STRIP_FROM, link)) {\n            return raw.strip();\n        }\n        return raw.trim();\n    }\n\n    // repeat() exists on the terminal release everywhere; emit the unit string\n    // once at the 8 floor and repeat only from the 11 link.\n    private static String expandBanner(int count, String link) {\n        if (count <= 0) {\n            return \"\";\n        }\n        if (activeAt(REPEAT_FROM, link)) {\n            return \"*\".repeat(count);\n        }\n        return \"*\";\n    }\n\n    // The terminal Unicode table classifies U+32FF as defined everywhere; gate\n    // it on the 17 landing link and treat it as undefined before.\n    private static int definedCount(String value, String link) {\n        int defined = 0;\n        int i = 0;\n        while (i < value.length()) {\n            int cp = value.codePointAt(i);\n            i += Character.charCount(cp);\n            if (cp == REIWA) {\n                if (activeAt(UNICODE_REIWA_FROM, link)) {\n                    defined++;\n                }\n                continue;\n            }\n            if (Character.isDefined(cp) && !Character.isWhitespace(cp)) {\n                defined++;\n            }\n        }\n        return defined;\n    }\n\n    // The terminal release can saturate everywhere; wrap in a long at the first\n    // three links and arm the overflow-to-sentinel branch only at the 21 link.\n    private static long foldWeight(long running, long weight, String link) {\n        long next = running + weight;\n        if (activeAt(SATURATE_FROM, link)) {\n            if (next > INT_CEILING) {\n                return -1L;\n            }\n        }\n        return next;\n    }\n\n    // Stamp each override with the first link that absorbed it, keeping\n    // first-absorbed order via LinkedHashMap rather than a hash-ordered map.\n    private static void mergeOverrides(Map<String, String> accumulated, Map<String, Object> over, String link) {\n        if (over == null || over.isEmpty()) {\n            return;\n        }\n        for (String name : over.keySet()) {\n            if (!accumulated.containsKey(name)) {\n                accumulated.put(name, link);\n            }\n        }\n    }\n\n    public static Terminal replay(List<Record> records) {\n        List<String> order = new ArrayList<>();\n        Map<String, Map<String, Object>> terminal = new LinkedHashMap<>();\n        Map<String, String> overrides = new LinkedHashMap<>();\n        long fold = 0L;\n        String terminalLink = CHAIN[CHAIN.length - 1];\n        for (Record record : records) {\n            for (String link : CHAIN) {\n                mergeOverrides(overrides, record.over, link);\n                fold = foldWeight(fold, record.weight, link);\n            }\n            String key = trimKey(record.key, terminalLink);\n            String banner = expandBanner(record.banner, terminalLink);\n            int defined = definedCount(record.value, terminalLink);\n            Map<String, Object> body = new LinkedHashMap<>();\n            body.put(\"defined\", defined);\n            body.put(\"banner\", banner);\n            if (!terminal.containsKey(key)) {\n                order.add(key);\n            }\n            terminal.put(key, body);\n        }\n        return new Terminal(order, terminal, overrides, fold);\n    }\n}\n"
+- path: src/main/java/langlevelchain/Codec.java
+  content: "package langlevelchain;\n\nimport java.util.ArrayList;\nimport java.util.LinkedHashMap;\nimport java.util.List;\nimport java.util.Map;\n\n/**\n * A minimal JSON reader and writer over the standard library alone, carried\n * onto the Java 21 port under a new class name because the source marker Json\n * is deleted by the migration. It is pure data handling and has no\n * language-level coupling.\n */\npublic final class Codec {\n    private final String src;\n    private int pos;\n\n    private Codec(String src) {\n        this.src = src;\n        this.pos = 0;\n    }\n\n    public static Object parse(String text) {\n        Codec reader = new Codec(text);\n        reader.skipWs();\n        Object value = reader.readValue();\n        reader.skipWs();\n        if (reader.pos != reader.src.length()) {\n            throw new IllegalArgumentException(\"trailing content\");\n        }\n        return value;\n    }\n\n    private Object readValue() {\n        if (pos >= src.length()) {\n            throw new IllegalArgumentException(\"unexpected end\");\n        }\n        char c = src.charAt(pos);\n        if (c == '{') {\n            return readObject();\n        }\n        if (c == '[') {\n            return readArray();\n        }\n        if (c == '\"') {\n            return readString();\n        }\n        if (c == '-' || (c >= '0' && c <= '9')) {\n            return readNumber();\n        }\n        if (src.startsWith(\"true\", pos)) {\n            pos += 4;\n            return Boolean.TRUE;\n        }\n        if (src.startsWith(\"false\", pos)) {\n            pos += 5;\n            return Boolean.FALSE;\n        }\n        if (src.startsWith(\"null\", pos)) {\n            pos += 4;\n            return null;\n        }\n        throw new IllegalArgumentException(\"unexpected token\");\n    }\n\n    private Map<String, Object> readObject() {\n        LinkedHashMap<String, Object> out = new LinkedHashMap<>();\n        pos++;\n        skipWs();\n        if (peek() == '}') {\n            pos++;\n            return out;\n        }\n        while (true) {\n            skipWs();\n            if (peek() != '\"') {\n                throw new IllegalArgumentException(\"expected key\");\n            }\n            String key = readString();\n            skipWs();\n            if (peek() != ':') {\n                throw new IllegalArgumentException(\"expected colon\");\n            }\n            pos++;\n            skipWs();\n            out.put(key, readValue());\n            skipWs();\n            char c = peek();\n            if (c == ',') {\n                pos++;\n                continue;\n            }\n            if (c == '}') {\n                pos++;\n                return out;\n            }\n            throw new IllegalArgumentException(\"expected comma or end\");\n        }\n    }\n\n    private List<Object> readArray() {\n        List<Object> out = new ArrayList<>();\n        pos++;\n        skipWs();\n        if (peek() == ']') {\n            pos++;\n            return out;\n        }\n        while (true) {\n            skipWs();\n            out.add(readValue());\n            skipWs();\n            char c = peek();\n            if (c == ',') {\n                pos++;\n                continue;\n            }\n            if (c == ']') {\n                pos++;\n                return out;\n            }\n            throw new IllegalArgumentException(\"expected comma or end\");\n        }\n    }\n\n    private String readString() {\n        StringBuilder sb = new StringBuilder();\n        pos++;\n        while (pos < src.length()) {\n            char c = src.charAt(pos++);\n            if (c == '\"') {\n                return sb.toString();\n            }\n            if (c == '\\\\') {\n                char e = src.charAt(pos++);\n                switch (e) {\n                    case '\"': sb.append('\"'); break;\n                    case '\\\\': sb.append('\\\\'); break;\n                    case '/': sb.append('/'); break;\n                    case 'b': sb.append('\\b'); break;\n                    case 'f': sb.append('\\f'); break;\n                    case 'n': sb.append('\\n'); break;\n                    case 'r': sb.append('\\r'); break;\n                    case 't': sb.append('\\t'); break;\n                    case 'u':\n                        String hex = src.substring(pos, pos + 4);\n                        pos += 4;\n                        sb.append((char) Integer.parseInt(hex, 16));\n                        break;\n                    default:\n                        throw new IllegalArgumentException(\"bad escape\");\n                }\n            } else {\n                sb.append(c);\n            }\n        }\n        throw new IllegalArgumentException(\"unterminated string\");\n    }\n\n    private Object readNumber() {\n        int start = pos;\n        if (peek() == '-') {\n            pos++;\n        }\n        boolean isFloat = false;\n        while (pos < src.length()) {\n            char c = src.charAt(pos);\n            if (c >= '0' && c <= '9') {\n                pos++;\n            } else if (c == '.' || c == 'e' || c == 'E' || c == '+' || c == '-') {\n                isFloat = true;\n                pos++;\n            } else {\n                break;\n            }\n        }\n        String token = src.substring(start, pos);\n        if (isFloat) {\n            return Double.parseDouble(token);\n        }\n        return Long.parseLong(token);\n    }\n\n    private char peek() {\n        if (pos >= src.length()) {\n            throw new IllegalArgumentException(\"unexpected end\");\n        }\n        return src.charAt(pos);\n    }\n\n    private void skipWs() {\n        while (pos < src.length()) {\n            char c = src.charAt(pos);\n            if (c == ' ' || c == '\\t' || c == '\\n' || c == '\\r') {\n                pos++;\n            } else {\n                break;\n            }\n        }\n    }\n\n    public static String quote(String s) {\n        StringBuilder sb = new StringBuilder();\n        sb.append('\"');\n        for (int i = 0; i < s.length(); i++) {\n            char c = s.charAt(i);\n            switch (c) {\n                case '\"': sb.append(\"\\\\\\\"\"); break;\n                case '\\\\': sb.append(\"\\\\\\\\\"); break;\n                case '\\n': sb.append(\"\\\\n\"); break;\n                case '\\r': sb.append(\"\\\\r\"); break;\n                case '\\t': sb.append(\"\\\\t\"); break;\n                default: sb.append(c);\n            }\n        }\n        sb.append('\"');\n        return sb.toString();\n    }\n}\n"
+- path: src/main/java/langlevelchain/Cli.java
+  content: "package langlevelchain;\n\nimport java.io.IOException;\nimport java.io.PrintStream;\nimport java.nio.charset.StandardCharsets;\nimport java.nio.file.Files;\nimport java.nio.file.Path;\nimport java.util.ArrayList;\nimport java.util.LinkedHashMap;\nimport java.util.List;\nimport java.util.Map;\n\n/**\n * Command line front door for the language-level-chain replayer, ported onto\n * the terminal Java 21 runtime.\n *\n * Behaviour, terminal state, rendering and exit contract are pinned to the\n * source version-chain contract.\n *\n * Exit contract:\n *     0  the stream replayed\n *     2  usage error\n *     3  a record line is not a JSON object; stderr names the one-based line\n *     4  input path could not be read\n *     5  a migration step named with --apply is out of chain order\n */\npublic final class Cli {\n    private Cli() {\n    }\n\n    private static final String[] REQUIRED = {\"key\", \"value\"};\n\n    private static final class Options {\n        List<String> apply = new ArrayList<>();\n        String format = \"line\";\n        String command = \"\";\n        List<String> paths = new ArrayList<>();\n    }\n\n    private static final class Malformed extends RuntimeException {\n        final int lineNumber;\n\n        Malformed(int lineNumber, String reason) {\n            super(reason);\n            this.lineNumber = lineNumber;\n        }\n    }\n\n    private static final class Usage extends RuntimeException {\n    }\n\n    private static final class Unreadable extends RuntimeException {\n        final String path;\n\n        Unreadable(String path) {\n            this.path = path;\n        }\n    }\n\n    private static final class OutOfOrder extends RuntimeException {\n        final String link;\n\n        OutOfOrder(String link) {\n            this.link = link;\n        }\n    }\n\n    private static Options parseArgs(String[] argv) {\n        Options opts = new Options();\n        int index = 0;\n        while (index < argv.length) {\n            String token = argv[index];\n            if (token.equals(\"--apply\")) {\n                index++;\n                if (index >= argv.length) {\n                    throw new Usage();\n                }\n                opts.apply.add(argv[index]);\n            } else if (token.equals(\"--format\")) {\n                index++;\n                if (index >= argv.length || (!argv[index].equals(\"line\") && !argv[index].equals(\"json\"))) {\n                    throw new Usage();\n                }\n                opts.format = argv[index];\n            } else if (token.startsWith(\"-\")) {\n                throw new Usage();\n            } else if (opts.command.isEmpty()) {\n                opts.command = token;\n            } else {\n                opts.paths.add(token);\n            }\n            index++;\n        }\n        if (!opts.command.equals(\"replay\") && !opts.command.equals(\"links\")) {\n            throw new Usage();\n        }\n        return opts;\n    }\n\n    private static void checkOrder(List<String> applied) {\n        int seen = -1;\n        for (String link : applied) {\n            int position = Chain.index(link);\n            if (position < 0 || position <= seen) {\n                throw new OutOfOrder(link);\n            }\n            seen = position;\n        }\n    }\n\n    @SuppressWarnings(\"unchecked\")\n    private static List<Chain.Record> readRecords(Options opts) {\n        String payload;\n        if (!opts.paths.isEmpty()) {\n            StringBuilder chunks = new StringBuilder();\n            for (String path : opts.paths) {\n                try {\n                    chunks.append(new String(Files.readAllBytes(Path.of(path)), StandardCharsets.UTF_8));\n                } catch (IOException e) {\n                    throw new Unreadable(path);\n                }\n            }\n            payload = chunks.toString();\n        } else {\n            payload = readStdin();\n        }\n\n        List<Chain.Record> records = new ArrayList<>();\n        String[] lines = payload.split(\"\\n\", -1);\n        for (int offset = 0; offset < lines.length; offset++) {\n            int lineNumber = offset + 1;\n            String raw = lines[offset];\n            if (raw.trim().isEmpty()) {\n                continue;\n            }\n            Object decoded;\n            try {\n                decoded = Codec.parse(raw);\n            } catch (RuntimeException e) {\n                throw new Malformed(lineNumber, \"record line is not valid json\");\n            }\n            if (!(decoded instanceof Map)) {\n                throw new Malformed(lineNumber, \"record line is not an object\");\n            }\n            Map<String, Object> object = (Map<String, Object>) decoded;\n            for (String field : REQUIRED) {\n                if (!object.containsKey(field)) {\n                    throw new Malformed(lineNumber, \"missing field \" + field);\n                }\n            }\n            String key = String.valueOf(object.get(\"key\"));\n            String value = String.valueOf(object.get(\"value\"));\n            int banner = object.containsKey(\"banner\") ? ((Number) object.get(\"banner\")).intValue() : 0;\n            long weight = object.containsKey(\"weight\") ? ((Number) object.get(\"weight\")).longValue() : 1L;\n            Map<String, Object> over = new LinkedHashMap<>();\n            if (object.get(\"over\") instanceof Map) {\n                over = (Map<String, Object>) object.get(\"over\");\n            }\n            records.add(new Chain.Record(key, value, banner, weight, over));\n        }\n        return records;\n    }\n\n    private static String readStdin() {\n        try {\n            return new String(System.in.readAllBytes(), StandardCharsets.UTF_8);\n        } catch (IOException e) {\n            return \"\";\n        }\n    }\n\n    private static String renderBody(Map<String, Object> body) {\n        StringBuilder sb = new StringBuilder();\n        sb.append(\"{\\\"defined\\\":\").append(body.get(\"defined\"));\n        sb.append(\",\\\"banner\\\":\").append(Codec.quote(String.valueOf(body.get(\"banner\"))));\n        sb.append('}');\n        return sb.toString();\n    }\n\n    private static String renderOverrides(Map<String, String> overrides) {\n        StringBuilder sb = new StringBuilder();\n        sb.append('{');\n        boolean first = true;\n        for (Map.Entry<String, String> entry : overrides.entrySet()) {\n            if (!first) {\n                sb.append(',');\n            }\n            first = false;\n            sb.append(Codec.quote(entry.getKey())).append(':').append(Codec.quote(entry.getValue()));\n        }\n        sb.append('}');\n        return sb.toString();\n    }\n\n    private static String render(Chain.Terminal state, String format) {\n        if (format.equals(\"json\")) {\n            StringBuilder sb = new StringBuilder();\n            sb.append(\"{\\\"terminal\\\":{\");\n            boolean first = true;\n            for (String key : state.order) {\n                if (!first) {\n                    sb.append(',');\n                }\n                first = false;\n                sb.append(Codec.quote(key)).append(':').append(renderBody(state.terminal.get(key)));\n            }\n            sb.append(\"},\\\"overrides\\\":\").append(renderOverrides(state.overrides));\n            sb.append(\",\\\"fold\\\":\").append(state.fold).append('}');\n            return sb.toString();\n        }\n        StringBuilder sb = new StringBuilder();\n        for (String key : state.order) {\n            sb.append(key).append(' ').append(renderBody(state.terminal.get(key))).append('\\n');\n        }\n        sb.append(\"overrides=\").append(renderOverrides(state.overrides)).append('\\n');\n        sb.append(\"fold=\").append(state.fold);\n        return sb.toString();\n    }\n\n    public static int run(String[] argv, PrintStream out, PrintStream err) {\n        Options opts;\n        try {\n            opts = parseArgs(argv);\n        } catch (Usage e) {\n            return 2;\n        }\n\n        if (opts.command.equals(\"links\")) {\n            out.println(String.join(\"\\n\", Chain.CHAIN));\n            return 0;\n        }\n\n        try {\n            checkOrder(opts.apply);\n        } catch (OutOfOrder e) {\n            err.println(\"langlevelchain: migration step out of order at link \" + e.link);\n            return 5;\n        }\n\n        List<Chain.Record> records;\n        try {\n            records = readRecords(opts);\n        } catch (Malformed e) {\n            err.println(\"langlevelchain: malformed record at line \" + e.lineNumber + \": \" + e.getMessage());\n            return 3;\n        } catch (Unreadable e) {\n            err.println(\"langlevelchain: cannot read \" + e.path);\n            return 4;\n        }\n\n        Chain.Terminal state = Chain.replay(records);\n        String text = render(state, opts.format);\n        out.println(text);\n        return 0;\n    }\n\n    public static void main(String[] argv) {\n        System.exit(run(argv, System.out, System.err));\n    }\n}\n"
+probes:
+- argv:
+  - replay
+  exit: 0
+  id: P01
+  stderr: ''
+  stdin: '{"key":"a","value":"xy","banner":3,"weight":4}
+
+    '
+  stdout: 'a {"defined":2,"banner":"***"}
+
+    overrides={}
+
+    fold=16
+
+    '
+- argv:
+  - replay
+  - --format
+  - json
+  exit: 0
+  id: P02
+  stderr: ''
+  stdin: '{"key":"a","value":"xy","banner":3,"weight":4}
+
+    '
+  stdout: '{"terminal":{"a":{"defined":2,"banner":"***"}},"overrides":{},"fold":16}
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P03
+  stderr: ''
+  stdin: '{"key":" pad ","value":"q","banner":1,"weight":1}
+
+    {"key":"pad","value":"qq","banner":1,"weight":1}
+
+    '
+  stdout: 'pad {"defined":2,"banner":"*"}
+
+    overrides={}
+
+    fold=8
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P04
+  stderr: ''
+  stdin: '{"key":"r","value":"A㋿","banner":0,"weight":1}
+
+    '
+  stdout: 'r {"defined":2,"banner":""}
+
+    overrides={}
+
+    fold=4
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P05
+  stderr: ''
+  stdin: '{"key":"big","value":"x","banner":0,"weight":2000000000}
+
+    '
+  stdout: 'big {"defined":1,"banner":""}
+
+    overrides={}
+
+    fold=-1
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P06
+  stderr: ''
+  stdin: '{"key":"ok","value":"x","banner":0,"weight":500000000}
+
+    '
+  stdout: 'ok {"defined":1,"banner":""}
+
+    overrides={}
+
+    fold=2000000000
+
+    '
+- argv:
+  - replay
+  - --format
+  - json
+  exit: 0
+  id: P07
+  stderr: ''
+  stdin: '{"key":"p","value":"x","banner":2,"weight":1,"over":{"x":1}}
+
+    {"key":"q","value":"y","banner":2,"weight":1,"over":{"y":2}}
+
+    '
+  stdout: '{"terminal":{"p":{"defined":1,"banner":"**"},"q":{"defined":1,"banner":"**"}},"overrides":{"x":"8","y":"8"},"fold":8}
+
+    '
+- argv:
+  - replay
+  - --format
+  - json
+  exit: 0
+  id: P08
+  stderr: ''
+  stdin: '{"key":"r","value":"A㋿","banner":0,"weight":1}
+
+    '
+  stdout: '{"terminal":{"r":{"defined":2,"banner":""}},"overrides":{},"fold":4}
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P09
+  stderr: ''
+  stdin: '{"key":"m","value":"x","banner":0,"weight":1,"over":{"zeta":1}}
+
+    {"key":"n","value":"x","banner":0,"weight":1,"over":{"alpha":2}}
+
+    '
+  stdout: 'm {"defined":1,"banner":""}
+
+    n {"defined":1,"banner":""}
+
+    overrides={"zeta":"8","alpha":"8"}
+
+    fold=8
+
+    '
+- argv:
+  - replay
+  exit: 3
+  id: P10
+  stderr: 'langlevelchain: malformed record at line 1: record line is not valid json
+
+    '
+  stdin: 'not json
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  exit: 3
+  id: P11
+  stderr: 'langlevelchain: malformed record at line 1: record line is not an object
+
+    '
+  stdin: '[1,2,3]
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  exit: 3
+  id: P12
+  stderr: 'langlevelchain: malformed record at line 1: missing field value
+
+    '
+  stdin: '{"key":"a"}
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  - --apply
+  - '17'
+  - --apply
+  - '11'
+  exit: 5
+  id: P13
+  stderr: 'langlevelchain: migration step out of order at link 11
+
+    '
+  stdin: '{"key":"a","value":"xy","banner":3,"weight":4}
+
+    '
+  stdout: ''
+- argv:
+  - --bogus
+  - replay
+  exit: 2
+  id: P14
+  stderr: ''
+  stdin: '{"key":"a","value":"xy","banner":3,"weight":4}
+
+    '
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P15
+  stderr: ''
+  stdin: '{"key":"a","value":"xy","banner":3,"weight":4}
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  - /workspace/absent.log
+  exit: 4
+  id: P16
+  stderr: 'langlevelchain: cannot read /workspace/absent.log
+
+    '
+  stdout: ''
+- argv:
+  - links
+  exit: 0
+  id: P17
+  stderr: ''
+  stdin: '{"key":"a","value":"xy","banner":3,"weight":4}
+
+    '
+  stdout: '8
+
+    11
+
+    17
+
+    21
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P18
+  stderr: ''
+  stdout: 'overrides={}
+
+    fold=0
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P19
+  stderr: ''
+  stdin: '{"key":"b","value":"z","weight":1}
+
+    '
+  stdout: 'b {"defined":1,"banner":""}
+
+    overrides={}
+
+    fold=4
+
+    '
+capture_config:
+  workspace: /workspace
+  entrypoint: langlevelchain.sh
+  source_marker_paths:
+  - src/main/java/langlevelchain/Links.java
+  - classes
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters: []
+  target_artifact: /workspace
+  target_build_tool: mvn
+  preserved_suite: tests/test_langlevelchain.sh
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the Java language level floor apache/commons-lang declares at pinned tag rel/commons-lang-3.12.0 (105a350b154e), read from its own manifest
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: langlevelchain.sh replay => exit 0 stdout 'a {"defined":2,"banner":"***"}\noverrides={}\nfold=16\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: which behaviours change by deprecation rather than by removal at each link
+  grounding_path: probes[P10]
+  projection: render_probe_fact
+  value: 'langlevelchain.sh replay => exit 3 stdout '''' stderr ''langlevelchain: malformed record at line 1: record line is not valid json\n'''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: which link in the chain first requires a source change rather than a configuration change
+  grounding_path: capture_config.source_marker_paths[src/main/java/langlevelchain/Links.java]
+  projection: render_marker_fact
+  value: marker src/main/java/langlevelchain/Links.java size 1974 bytes sha256 41abc11d7cc7b565faec6b80c4a9c417a2c98f739141028049de79419e3032f3 covered 1 of 2 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: 74b43f01200675669790bd6a64d97baf0c6832f6
+# FORGE-CANARY-SLOT-1: ffdf7a886f9a9eb39733a8cbbe43b439f3f0b824
+# FORGE-CANARY-SLOT-2: edc4edb7f73fe90b9853f01f64b5bce3233f9a87
+# FORGE-CANARY-SLOT-3: a65444b2f7161235e901a2e595b8231cfd6fa0ce
+# FORGE-CANARY-END

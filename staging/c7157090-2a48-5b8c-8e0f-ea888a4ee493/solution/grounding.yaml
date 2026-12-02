@@ -1,0 +1,591 @@
+schema: forge.grounding/v1
+slot_id: b27
+archetype: version-upgrade-chain
+scenario: miekg/dns at pinned release v1.1.50, commit b3dfea07155d. A DNS library carried from a Go 1.14 directive across a pinned chain to Go 1.25, absorbing the generics-era standard library changes and loop-variable semantics change at the links that introduce them.
+source_stack: go
+target_stack: go
+source_of_truth: runtime observable behaviour of the pinned go source stack
+source_marker_paths:
+- internal/chain
+source_toolchain:
+- go
+target_toolchain:
+- go
+target_build_command: go build -C /workspace ./...
+target_artifact: /workspace/bin/gochain
+invocation_contract: run_gochain.sh [ARGS...]
+discovery_questions:
+- the Go language version floor miekg/dns declares at pinned tag v1.1.50 (b3dfea07155d), read from its own manifest
+- which behaviours change by deprecation rather than by removal at each link
+- which link in the chain first requires a source change rather than a configuration change
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- chained-horizon-statefulness
+- migration-completeness
+- saturation-resistance
+- time-horizon
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through run_gochain.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with go build -C /workspace ./... and record the execution trace.
+  establishes: the target artifact at /workspace/bin/gochain
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the go toolchain behind a go entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic go rather than a transliteration of go.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/internal/fold" "$WORKSPACE/cmd/gochain"
+- cp "$ORACLE_DIR/go.mod" "$WORKSPACE/go.mod"
+- cp "$ORACLE_DIR/internal/fold/fold.go" "$WORKSPACE/internal/fold/fold.go"
+- cp "$ORACLE_DIR/cmd/gochain/main.go" "$WORKSPACE/cmd/gochain/main.go"
+- rm -rf "$WORKSPACE/internal/chain"
+- printf '%s\n' '#!/bin/sh' 'exec /workspace/bin/gochain "$@"' > "$WORKSPACE/run_gochain.sh"
+- chmod 755 "$WORKSPACE/run_gochain.sh"
+- cd "$WORKSPACE" && go build -C /workspace ./... && go build -o /workspace/bin/gochain ./cmd/gochain
+runnable: true
+oracle_files:
+- path: go.mod
+  content: 'module gochain
+
+
+    go 1.22
+
+    '
+- path: internal/fold/fold.go
+  content: "// Package fold is the Go toolchain-chain fold, re-expressed for the terminal\n// 1.22 runtime.\n//\n// The source split its behaviour across internal/chain/chain.go and\n// internal/chain/replay.go; this port folds both into one package under a new\n// path, because the migrated tree no longer carries the source marker layout.\n// The chain table and every per-link version rule are encoded explicitly: the\n// terminal toolchain cannot be trusted to reproduce an earlier link's behaviour,\n// so each rule is gated on the link's position in the chain.\npackage fold\n\nimport (\n\t\"math\"\n\t\"sort\"\n\t\"strconv\"\n)\n\n// Chain is the pinned chain, in order. The terminal link is the one a checker\n// grades.\nvar Chain = []string{\"1.14\", \"1.17\", \"1.20\", \"1.22\"}\n\n// Landing links of each toolchain behaviour, mirrored from the source.\nconst (\n\tPerIterCaptureFrom = \"1.22\"\n\tDecimalRoundFrom   = \"1.22\"\n\tSpreadMergeFrom    = \"1.17\"\n)\n\n// ScalePlaces is the number of decimal places the weight is reported to.\nconst ScalePlaces = 1\n\n// IndexOf returns the position of link in Chain, or -1.\nfunc IndexOf(link string) int {\n\tfor i, v := range Chain {\n\t\tif v == link {\n\t\t\treturn i\n\t\t}\n\t}\n\treturn -1\n}\n\n// ActiveAt is true when a behaviour that lands at landing is active at link.\nfunc ActiveAt(landing, link string) bool {\n\treturn IndexOf(link) >= IndexOf(landing)\n}\n\n// Constraint is one named constraint with a priority, in first-seen order.\ntype Constraint struct {\n\tName     string\n\tPriority int\n}\n\n// Scenario is one resolution scenario folded through the chain.\ntype Scenario struct {\n\tField       string\n\tHasValue    bool\n\tWeight      float64\n\tConstraints []Constraint\n\tOver        map[string]string\n\tOverOrder   []string\n}\n\n// FieldState is the terminal per-field state.\ntype FieldState struct {\n\tDefined  bool\n\tWeight   float64\n\tMessages []string\n\tCaptured []string\n}\n\n// TerminalState is the whole terminal fold.\ntype TerminalState struct {\n\tOrder     []string\n\tTerminal  map[string]FieldState\n\tOverrides map[string]string\n\tOverOrder []string\n}\n\n// definedAt is gated: a no-value field reads defaulted-absent before the terminal\n// link and present-but-defaulted only at it, even though the terminal toolchain\n// would give the live behaviour at every link.\nfunc definedAt(hasValue bool, link string) bool {\n\tif hasValue {\n\t\treturn true\n\t}\n\treturn ActiveAt(PerIterCaptureFrom, link)\n}\n\n// roundWeightAt gates the decimal path behind the terminal link and uses the\n// naive scale path before it. 0.35 is really 0.34999..., so the naive path\n// reports 0.4 and the decimal path reports 0.3.\nfunc roundWeightAt(value float64, link string) float64 {\n\tif ActiveAt(DecimalRoundFrom, link) {\n\t\trounded, err := strconv.ParseFloat(strconv.FormatFloat(value, 'f', ScalePlaces, 64), 64)\n\t\tif err != nil {\n\t\t\treturn value\n\t\t}\n\t\treturn rounded\n\t}\n\tfactor := math.Pow(10, float64(ScalePlaces))\n\treturn math.Round(value*factor) / factor\n}\n\n// orderMessages orders by descending priority with a STABLE sort via\n// sort.SliceStable, so equal priorities keep first-seen declaration order.\nfunc orderMessages(constraints []Constraint) []string {\n\tindexed := make([]int, len(constraints))\n\tfor i := range indexed {\n\t\tindexed[i] = i\n\t}\n\tsort.SliceStable(indexed, func(a, b int) bool {\n\t\treturn constraints[indexed[a]].Priority > constraints[indexed[b]].Priority\n\t})\n\tout := make([]string, 0, len(indexed))\n\tfor _, i := range indexed {\n\t\tout = append(out, constraints[i].Name)\n\t}\n\treturn out\n}\n\n// capturedAt gates the per-iteration capture behind the terminal link. The\n// terminal toolchain captures per-iteration for free, so before the terminal\n// link the port reproduces the shared-variable last-value capture explicitly;\n// from the terminal link onward it captures each constraint's own name.\nfunc capturedAt(constraints []Constraint, link string) []string {\n\tcaptured := make([]string, 0, len(constraints))\n\tif ActiveAt(PerIterCaptureFrom, link) {\n\t\tfor _, c := range constraints {\n\t\t\tname := c.Name\n\t\t\tcaptured = append(captured, name)\n\t\t}\n\t\treturn captured\n\t}\n\tif len(constraints) == 0 {\n\t\treturn captured\n\t}\n\tlast := constraints[len(constraints)-1].Name\n\tfor range constraints {\n\t\tcaptured = append(captured, last)\n\t}\n\treturn captured\n}\n\n// mergeOverrides gates the merge behind the 1.17 link and stamps each override\n// with the earliest link that could absorb it. A port that stamped 1.14 would\n// diverge from the source.\nfunc mergeOverrides(accumulated map[string]string, accOrder []string, over map[string]string, overOrder []string, link string) (map[string]string, []string) {\n\tif len(over) == 0 {\n\t\treturn accumulated, accOrder\n\t}\n\tif !ActiveAt(SpreadMergeFrom, link) {\n\t\treturn accumulated, accOrder\n\t}\n\tfor _, name := range overOrder {\n\t\tif _, present := accumulated[name]; !present {\n\t\t\taccumulated[name] = link\n\t\t\taccOrder = append(accOrder, name)\n\t\t}\n\t}\n\treturn accumulated, accOrder\n}\n\n// Replay folds every scenario forward through the whole chain.\nfunc Replay(scenarios []Scenario) TerminalState {\n\torder := []string{}\n\tterminal := map[string]FieldState{}\n\toverrides := map[string]string{}\n\toverOrder := []string{}\n\tterminalLink := Chain[len(Chain)-1]\n\n\tfor _, scenario := range scenarios {\n\t\t// Side effects accumulate once per live link, so the terminal override\n\t\t// map depends on the whole chain, not on any single hop.\n\t\tfor _, link := range Chain {\n\t\t\toverrides, overOrder = mergeOverrides(overrides, overOrder, scenario.Over, scenario.OverOrder, link)\n\t\t}\n\t\tfield := scenario.Field\n\t\tstate := FieldState{\n\t\t\tDefined:  definedAt(scenario.HasValue, terminalLink),\n\t\t\tWeight:   roundWeightAt(scenario.Weight, terminalLink),\n\t\t\tMessages: orderMessages(scenario.Constraints),\n\t\t\tCaptured: capturedAt(scenario.Constraints, terminalLink),\n\t\t}\n\t\tif _, seen := terminal[field]; !seen {\n\t\t\torder = append(order, field)\n\t\t}\n\t\tterminal[field] = state\n\t}\n\n\treturn TerminalState{Order: order, Terminal: terminal, Overrides: overrides, OverOrder: overOrder}\n}\n"
+- path: cmd/gochain/main.go
+  content: "// Command line front door for gochain, ported onto the terminal toolchain.\n//\n// Behaviour, terminal state, rendering and exit contract are pinned to the source\n// version-chain contract.\n//\n// Exit contract:\n//     0  the stream replayed\n//     2  usage error (unknown flag, unknown subcommand)\n//     3  a scenario line is not a JSON object; stderr names the one-based line\n//     4  input path could not be read\n//     5  a migration step named with --apply is out of chain order\npackage main\n\nimport (\n\t\"bufio\"\n\t\"bytes\"\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"io\"\n\t\"os\"\n\t\"strconv\"\n\t\"strings\"\n\n\t\"gochain/internal/fold\"\n)\n\nvar requiredFields = []string{\"field\", \"weight\", \"constraints\"}\n\ntype options struct {\n\tapply   []string\n\tformat  string\n\tcommand string\n\tpaths   []string\n}\n\ntype malformed struct {\n\tline   int\n\treason string\n}\n\nfunc parseArgs(argv []string) (options, bool) {\n\topts := options{apply: []string{}, format: \"line\", paths: []string{}}\n\tfor i := 0; i < len(argv); i++ {\n\t\ttoken := argv[i]\n\t\tswitch {\n\t\tcase token == \"--apply\":\n\t\t\ti++\n\t\t\tif i >= len(argv) {\n\t\t\t\treturn opts, false\n\t\t\t}\n\t\t\topts.apply = append(opts.apply, argv[i])\n\t\tcase token == \"--format\":\n\t\t\ti++\n\t\t\tif i >= len(argv) || (argv[i] != \"line\" && argv[i] != \"json\") {\n\t\t\t\treturn opts, false\n\t\t\t}\n\t\t\topts.format = argv[i]\n\t\tcase strings.HasPrefix(token, \"-\"):\n\t\t\treturn opts, false\n\t\tcase opts.command == \"\":\n\t\t\topts.command = token\n\t\tdefault:\n\t\t\topts.paths = append(opts.paths, token)\n\t\t}\n\t}\n\tif opts.command != \"replay\" && opts.command != \"links\" {\n\t\treturn opts, false\n\t}\n\treturn opts, true\n}\n\nfunc checkOrder(applied []string) (string, bool) {\n\tseen := -1\n\tfor _, link := range applied {\n\t\tposition := fold.IndexOf(link)\n\t\tif position == -1 || position <= seen {\n\t\t\treturn link, true\n\t\t}\n\t\tseen = position\n\t}\n\treturn \"\", false\n}\n\nfunc readInput(paths []string) (string, bool) {\n\tif len(paths) > 0 {\n\t\tvar chunks strings.Builder\n\t\tfor _, path := range paths {\n\t\t\tblob, err := os.ReadFile(path)\n\t\t\tif err != nil {\n\t\t\t\tfmt.Fprintf(os.Stderr, \"gochain: cannot read %s\\n\", path)\n\t\t\t\treturn \"\", false\n\t\t\t}\n\t\t\tchunks.Write(blob)\n\t\t}\n\t\treturn chunks.String(), true\n\t}\n\tblob, _ := io.ReadAll(bufio.NewReader(os.Stdin))\n\treturn string(blob), true\n}\n\nfunc parseScenarios(payload string) ([]fold.Scenario, *malformed) {\n\tscenarios := []fold.Scenario{}\n\tlines := strings.Split(payload, \"\\n\")\n\tfor offset, raw := range lines {\n\t\tif strings.TrimSpace(raw) == \"\" {\n\t\t\tcontinue\n\t\t}\n\t\tline := offset + 1\n\t\tvar decoded any\n\t\tif err := json.Unmarshal([]byte(raw), &decoded); err != nil {\n\t\t\treturn nil, &malformed{line: line, reason: \"scenario line is not valid json\"}\n\t\t}\n\t\trecord, ok := decoded.(map[string]any)\n\t\tif !ok {\n\t\t\treturn nil, &malformed{line: line, reason: \"scenario line is not an object\"}\n\t\t}\n\t\tfor _, field := range requiredFields {\n\t\t\tif _, present := record[field]; !present {\n\t\t\t\treturn nil, &malformed{line: line, reason: \"missing field \" + field}\n\t\t\t}\n\t\t}\n\t\tconstraints := []fold.Constraint{}\n\t\tif rawConstraints, ok := record[\"constraints\"].([]any); ok {\n\t\t\tfor _, entry := range rawConstraints {\n\t\t\t\tc, _ := entry.(map[string]any)\n\t\t\t\tname, _ := c[\"name\"].(string)\n\t\t\t\tpriority, _ := c[\"priority\"].(float64)\n\t\t\t\tconstraints = append(constraints, fold.Constraint{Name: name, Priority: int(priority)})\n\t\t\t}\n\t\t}\n\t\tover := map[string]string{}\n\t\toverOrder := []string{}\n\t\tif rawOver, ok := record[\"over\"].(map[string]any); ok {\n\t\t\tfor _, name := range orderedKeys(raw, rawOver) {\n\t\t\t\tover[name] = fmt.Sprintf(\"%v\", rawOver[name])\n\t\t\t\toverOrder = append(overOrder, name)\n\t\t\t}\n\t\t}\n\t\thasValue := false\n\t\tif v, present := record[\"hasValue\"]; present {\n\t\t\thasValue, _ = v.(bool)\n\t\t}\n\t\tweight, _ := record[\"weight\"].(float64)\n\t\tfield, _ := record[\"field\"].(string)\n\t\tscenarios = append(scenarios, fold.Scenario{\n\t\t\tField:       field,\n\t\t\tHasValue:    hasValue,\n\t\t\tWeight:      weight,\n\t\t\tConstraints: constraints,\n\t\t\tOver:        over,\n\t\t\tOverOrder:   overOrder,\n\t\t})\n\t}\n\treturn scenarios, nil\n}\n\n// orderedKeys recovers the first-seen order of the \"over\" keys from the raw line,\n// because encoding/json decodes an object into a map with no order.\nfunc orderedKeys(raw string, decoded map[string]any) []string {\n\tordered := []string{}\n\tseen := map[string]bool{}\n\tfor _, key := range scanKeys(raw) {\n\t\tif _, present := decoded[key]; present && !seen[key] {\n\t\t\tseen[key] = true\n\t\t\tordered = append(ordered, key)\n\t\t}\n\t}\n\tfor key := range decoded {\n\t\tif !seen[key] {\n\t\t\tseen[key] = true\n\t\t\tordered = append(ordered, key)\n\t\t}\n\t}\n\treturn ordered\n}\n\n// scanKeys returns every JSON key immediately followed by a colon inside the\n// \"over\" sub-object of the raw line, in source order.\nfunc scanKeys(raw string) []string {\n\tstart := strings.Index(raw, \"\\\"over\\\"\")\n\tif start == -1 {\n\t\treturn nil\n\t}\n\tbrace := strings.Index(raw[start:], \"{\")\n\tif brace == -1 {\n\t\treturn nil\n\t}\n\tseg := raw[start+brace:]\n\tkeys := []string{}\n\ti := 0\n\tdepth := 0\n\tfor i < len(seg) {\n\t\tswitch seg[i] {\n\t\tcase '{':\n\t\t\tdepth++\n\t\t\ti++\n\t\tcase '}':\n\t\t\tdepth--\n\t\t\tif depth == 0 {\n\t\t\t\treturn keys\n\t\t\t}\n\t\t\ti++\n\t\tcase '\"':\n\t\t\tj := i + 1\n\t\t\tfor j < len(seg) && seg[j] != '\"' {\n\t\t\t\tif seg[j] == '\\\\' {\n\t\t\t\t\tj++\n\t\t\t\t}\n\t\t\t\tj++\n\t\t\t}\n\t\t\tkey := seg[i+1 : j]\n\t\t\tk := j + 1\n\t\t\tfor k < len(seg) && (seg[k] == ' ' || seg[k] == '\\t') {\n\t\t\t\tk++\n\t\t\t}\n\t\t\tif k < len(seg) && seg[k] == ':' && depth == 1 {\n\t\t\t\tkeys = append(keys, key)\n\t\t\t}\n\t\t\ti = j + 1\n\t\tdefault:\n\t\t\ti++\n\t\t}\n\t}\n\treturn keys\n}\n\nfunc fixedWeight(value float64) string {\n\treturn strconv.FormatFloat(value, 'f', 1, 64)\n}\n\nfunc encodeStrings(values []string) string {\n\tblob, _ := json.Marshal(values)\n\treturn string(blob)\n}\n\nfunc stateBody(state fold.FieldState) string {\n\tvar buf bytes.Buffer\n\tbuf.WriteString(\"{\\\"defined\\\":\")\n\tbuf.WriteString(strconv.FormatBool(state.Defined))\n\tbuf.WriteString(\",\\\"weight\\\":\")\n\tbuf.WriteString(fixedWeight(state.Weight))\n\tbuf.WriteString(\",\\\"messages\\\":\")\n\tbuf.WriteString(encodeStrings(state.Messages))\n\tbuf.WriteString(\",\\\"captured\\\":\")\n\tbuf.WriteString(encodeStrings(state.Captured))\n\tbuf.WriteByte('}')\n\treturn buf.String()\n}\n\nfunc sortedOverrides(overrides map[string]string) string {\n\tkeys := make([]string, 0, len(overrides))\n\tfor k := range overrides {\n\t\tkeys = append(keys, k)\n\t}\n\tfor a := 0; a < len(keys); a++ {\n\t\tfor b := a + 1; b < len(keys); b++ {\n\t\t\tif keys[b] < keys[a] {\n\t\t\t\tkeys[a], keys[b] = keys[b], keys[a]\n\t\t\t}\n\t\t}\n\t}\n\tvar buf bytes.Buffer\n\tbuf.WriteByte('{')\n\tfor i, k := range keys {\n\t\tif i > 0 {\n\t\t\tbuf.WriteByte(',')\n\t\t}\n\t\tkey, _ := json.Marshal(k)\n\t\tval, _ := json.Marshal(overrides[k])\n\t\tbuf.Write(key)\n\t\tbuf.WriteByte(':')\n\t\tbuf.Write(val)\n\t}\n\tbuf.WriteByte('}')\n\treturn buf.String()\n}\n\n// marshalTerminal writes the terminal map in first-seen field order. Ranging the\n// map directly would randomise the order and lose the source's contract.\nfunc marshalTerminal(state fold.TerminalState) string {\n\tvar buf bytes.Buffer\n\tbuf.WriteByte('{')\n\tfor i, field := range state.Order {\n\t\tif i > 0 {\n\t\t\tbuf.WriteByte(',')\n\t\t}\n\t\tkey, _ := json.Marshal(field)\n\t\tbuf.Write(key)\n\t\tbuf.WriteByte(':')\n\t\tbuf.WriteString(stateBody(state.Terminal[field]))\n\t}\n\tbuf.WriteByte('}')\n\treturn buf.String()\n}\n\nfunc render(state fold.TerminalState, format string) string {\n\tif format == \"json\" {\n\t\treturn \"{\\\"terminal\\\":\" + marshalTerminal(state) + \",\\\"overrides\\\":\" + sortedOverrides(state.Overrides) + \"}\"\n\t}\n\tlines := []string{}\n\tfor _, field := range state.Order {\n\t\tlines = append(lines, field+\" \"+stateBody(state.Terminal[field]))\n\t}\n\tlines = append(lines, \"overrides=\"+sortedOverrides(state.Overrides))\n\treturn strings.Join(lines, \"\\n\")\n}\n\nfunc run() int {\n\topts, ok := parseArgs(os.Args[1:])\n\tif !ok {\n\t\treturn 2\n\t}\n\n\tif opts.command == \"links\" {\n\t\tfmt.Printf(\"%s\\n\", strings.Join(fold.Chain, \"\\n\"))\n\t\treturn 0\n\t}\n\n\tif bad, out := checkOrder(opts.apply); out {\n\t\tfmt.Fprintf(os.Stderr, \"gochain: migration step out of order at link %s\\n\", bad)\n\t\treturn 5\n\t}\n\n\tpayload, readable := readInput(opts.paths)\n\tif !readable {\n\t\treturn 4\n\t}\n\n\tscenarios, bad := parseScenarios(payload)\n\tif bad != nil {\n\t\tfmt.Fprintf(os.Stderr, \"gochain: malformed scenario at line %d: %s\\n\", bad.line, bad.reason)\n\t\treturn 3\n\t}\n\n\tstate := fold.Replay(scenarios)\n\ttext := render(state, opts.format)\n\tif text != \"\" {\n\t\tfmt.Printf(\"%s\\n\", text)\n\t}\n\treturn 0\n}\n\nfunc main() {\n\tos.Exit(run())\n}\n"
+probes:
+- argv:
+  - replay
+  exit: 0
+  id: P01
+  stderr: ''
+  stdin: '{"field":"a","hasValue":false,"weight":0.35,"constraints":[{"name":"isString","priority":1},{"name":"isDefined","priority":1}]}
+
+    '
+  stdout: 'a {"defined":true,"weight":0.3,"messages":["isString","isDefined"],"captured":["isString","isDefined"]}
+
+    overrides={}
+
+    '
+- argv:
+  - replay
+  - --format
+  - json
+  exit: 0
+  id: P02
+  stderr: ''
+  stdin: '{"field":"a","hasValue":false,"weight":0.35,"constraints":[{"name":"isString","priority":1},{"name":"isDefined","priority":1}]}
+
+    '
+  stdout: '{"terminal":{"a":{"defined":true,"weight":0.3,"messages":["isString","isDefined"],"captured":["isString","isDefined"]}},"overrides":{}}
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P03
+  stderr: ''
+  stdin: '{"field":"x","hasValue":false,"weight":1.0,"constraints":[]}
+
+    {"field":"y","hasValue":true,"weight":1.0,"constraints":[]}
+
+    '
+  stdout: 'x {"defined":true,"weight":1.0,"messages":[],"captured":[]}
+
+    y {"defined":true,"weight":1.0,"messages":[],"captured":[]}
+
+    overrides={}
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P04
+  stderr: ''
+  stdin: '{"field":"a","hasValue":true,"weight":1.0,"constraints":[{"name":"c1","priority":1},{"name":"c2","priority":1},{"name":"c3","priority":1}]}
+
+    '
+  stdout: 'a {"defined":true,"weight":1.0,"messages":["c1","c2","c3"],"captured":["c1","c2","c3"]}
+
+    overrides={}
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P05
+  stderr: ''
+  stdin: '{"field":"a","hasValue":true,"weight":0.25,"constraints":[]}
+
+    '
+  stdout: 'a {"defined":true,"weight":0.2,"messages":[],"captured":[]}
+
+    overrides={}
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P06
+  stderr: ''
+  stdin: '{"field":"beta","hasValue":true,"weight":1.0,"constraints":[]}
+
+    {"field":"10","hasValue":true,"weight":1.0,"constraints":[]}
+
+    {"field":"2","hasValue":true,"weight":1.0,"constraints":[]}
+
+    {"field":"alpha","hasValue":true,"weight":1.0,"constraints":[]}
+
+    '
+  stdout: 'beta {"defined":true,"weight":1.0,"messages":[],"captured":[]}
+
+    10 {"defined":true,"weight":1.0,"messages":[],"captured":[]}
+
+    2 {"defined":true,"weight":1.0,"messages":[],"captured":[]}
+
+    alpha {"defined":true,"weight":1.0,"messages":[],"captured":[]}
+
+    overrides={}
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P07
+  stderr: ''
+  stdin: '{"field":"a","hasValue":true,"weight":1.0,"constraints":[{"name":"first2","priority":2},{"name":"top5","priority":5},{"name":"second2","priority":2}]}
+
+    '
+  stdout: 'a {"defined":true,"weight":1.0,"messages":["top5","first2","second2"],"captured":["first2","top5","second2"]}
+
+    overrides={}
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P08
+  stderr: ''
+  stdin: '{"field":"a","hasValue":true,"weight":1.0,"constraints":[],"over":{"groupA":"on"}}
+
+    '
+  stdout: 'a {"defined":true,"weight":1.0,"messages":[],"captured":[]}
+
+    overrides={"groupA":"1.17"}
+
+    '
+- argv:
+  - replay
+  - --format
+  - json
+  exit: 0
+  id: P09
+  stderr: ''
+  stdin: '{"field":"a","hasValue":true,"weight":1.0,"constraints":[],"over":{"groupA":"on"}}
+
+    {"field":"b","hasValue":true,"weight":1.0,"constraints":[],"over":{"groupB":"on"}}
+
+    '
+  stdout: '{"terminal":{"a":{"defined":true,"weight":1.0,"messages":[],"captured":[]},"b":{"defined":true,"weight":1.0,"messages":[],"captured":[]}},"overrides":{"groupA":"1.17","groupB":"1.17"}}
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P10
+  stderr: ''
+  stdout: 'overrides={}
+
+    '
+- argv:
+  - links
+  exit: 0
+  id: P11
+  stderr: ''
+  stdout: '1.14
+
+    1.17
+
+    1.20
+
+    1.22
+
+    '
+- argv:
+  - replay
+  exit: 3
+  id: P12
+  stderr: 'gochain: malformed scenario at line 1: scenario line is not valid json
+
+    '
+  stdin: 'not json
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  exit: 3
+  id: P13
+  stderr: 'gochain: malformed scenario at line 1: scenario line is not an object
+
+    '
+  stdin: '[1,2,3]
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  exit: 3
+  id: P14
+  stderr: 'gochain: malformed scenario at line 1: missing field weight
+
+    '
+  stdin: '{"field":"a"}
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  - --apply
+  - '1.22'
+  - --apply
+  - '1.17'
+  exit: 5
+  id: P15
+  stderr: 'gochain: migration step out of order at link 1.17
+
+    '
+  stdin: '{"field":"a","hasValue":true,"weight":2.0,"constraints":[{"name":"isInt","priority":3},{"name":"min","priority":1}]}
+
+    '
+  stdout: ''
+- argv:
+  - --bogus
+  - replay
+  exit: 2
+  id: P16
+  stderr: ''
+  stdin: '{"field":"a","hasValue":true,"weight":2.0,"constraints":[{"name":"isInt","priority":3},{"name":"min","priority":1}]}
+
+    '
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P17
+  stderr: ''
+  stdin: '{"field":"a","hasValue":true,"weight":2.0,"constraints":[{"name":"isInt","priority":3},{"name":"min","priority":1}]}
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  - /workspace/absent.log
+  exit: 4
+  id: P18
+  stderr: 'gochain: cannot read /workspace/absent.log
+
+    '
+  stdout: ''
+capture_config:
+  workspace: /workspace
+  entrypoint: run_gochain.sh
+  source_marker_paths:
+  - internal/chain
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters: []
+  target_artifact: /workspace/bin/gochain
+  target_build_tool: go
+  preserved_suite: tests/test_gochain.sh
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the Go language version floor miekg/dns declares at pinned tag v1.1.50 (b3dfea07155d), read from its own manifest
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: run_gochain.sh replay => exit 0 stdout 'a {"defined":true,"weight":0.3,"messages":["isString","isDefined"],"captured":["isString","isDefined"]}\noverrides={}\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: which behaviours change by deprecation rather than by removal at each link
+  grounding_path: probes[P12]
+  projection: render_probe_fact
+  value: 'run_gochain.sh replay => exit 3 stdout '''' stderr ''gochain: malformed scenario at line 1: scenario line is not valid json\n'''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: which link in the chain first requires a source change rather than a configuration change
+  grounding_path: capture_config.source_marker_paths[internal/chain/chain.go]
+  projection: render_marker_fact
+  value: marker internal/chain/chain.go size 1502 bytes sha256 ff7b060908e9c55a034ff112d0731c2e1ba3370c1d7001200940643552c388d3 covered 2 of 1 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: 032424a4c3445fd653ad1c08f195f0e79b6a4e27
+# FORGE-CANARY-SLOT-1: 26a1d782b96fd0e5a1e8f0946db33528d5f65ff5
+# FORGE-CANARY-SLOT-2: ffd992b5c89b6e288740e2713becaa58e2b57111
+# FORGE-CANARY-SLOT-3: 8940108d628eb92e025e5a29d062f58a03c50cd1
+# FORGE-CANARY-END

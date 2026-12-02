@@ -1,0 +1,722 @@
+schema: forge.grounding/v1
+slot_id: b28
+archetype: version-upgrade-chain
+scenario: sirupsen/logrus at pinned release v1.8.1, commit bdc0db8ead38. A structured logging library carried from its v1.8.1 Go directive across a pinned chain to Go 1.23, absorbing standard library and build-constraint changes at each link.
+source_stack: go
+target_stack: go
+source_of_truth: runtime observable behaviour of the pinned go source stack
+source_marker_paths:
+- internal/links
+source_toolchain:
+- go
+target_toolchain:
+- go
+target_build_command: go build -C /workspace ./...
+target_artifact: /workspace/bin/logchain
+invocation_contract: run_logchain.sh [ARGS...]
+discovery_questions:
+- the Go language version floor sirupsen/logrus declares at pinned tag v1.8.1 (bdc0db8ead38), read from its own manifest
+- which behaviours change by deprecation rather than by removal at each link
+- which link in the chain first requires a source change rather than a configuration change
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- chained-horizon-statefulness
+- migration-completeness
+- saturation-resistance
+- time-horizon
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through run_logchain.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with go build -C /workspace ./... and record the execution trace.
+  establishes: the target artifact at /workspace/bin/logchain
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the go toolchain behind a go entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic go rather than a transliteration of go.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/internal/chain" "$WORKSPACE/cmd/logchain"
+- cp "$ORACLE_DIR/go.mod" "$WORKSPACE/go.mod"
+- cp "$ORACLE_DIR/internal/chain/chain.go" "$WORKSPACE/internal/chain/chain.go"
+- cp "$ORACLE_DIR/cmd/logchain/main.go" "$WORKSPACE/cmd/logchain/main.go"
+- rm -rf "$WORKSPACE/internal/links" "$WORKSPACE/internal/fold"
+- printf '%s\n' '#!/bin/sh' 'exec /workspace/bin/logchain "$@"' > "$WORKSPACE/run_logchain.sh"
+- chmod 755 "$WORKSPACE/run_logchain.sh"
+- cd "$WORKSPACE" && go build -C /workspace ./... && go build -o /workspace/bin/logchain ./cmd/logchain
+runnable: true
+oracle_files:
+- path: go.mod
+  content: 'module logchain
+
+
+    go 1.22
+
+    '
+- path: internal/chain/chain.go
+  content: "// Package chain is the migrated terminal-toolchain fold. The source split its\n// behaviour across internal/links and internal/fold; this port folds both into\n// one package, because the migrated tree no longer carries the source marker\n// layout. The chain table and every per-link toolchain rule are encoded\n// explicitly: the terminal toolchain cannot be trusted to reproduce an earlier\n// link's default, so each rule is gated on the link's position in the chain.\npackage chain\n\nimport (\n\t\"errors\"\n\t\"sort\"\n\t\"strconv\"\n\t\"strings\"\n)\n\n// Chain is the pinned Go-toolchain chain, in order. The terminal link is graded.\nvar Chain = []string{\"1.13\", \"1.16\", \"1.19\", \"1.22\"}\n\n// Landing links of each toolchain default, mirrored from the source.\nconst (\n\terrorsIsFrom     = \"1.13\"\n\ttitleDeprecFrom  = \"1.19\"\n\trandAutoseedFrom = \"1.22\"\n)\n\n// Index returns the position of a link in the chain, or -1 if absent.\nfunc Index(link string) int {\n\tfor i, l := range Chain {\n\t\tif l == link {\n\t\t\treturn i\n\t\t}\n\t}\n\treturn -1\n}\n\nfunc activeAt(landing, link string) bool { return Index(link) >= Index(landing) }\n\nvar sentinel = errors.New(\"logchain: throttled\")\n\n// Entry is one decoded log record folded through the chain.\ntype Entry struct {\n\tLevel    string\n\tMessage  string\n\tDuration float64\n\tLabel    string\n\tWrapped  bool\n\tFields   []Field\n}\n\n// Field is one key/value pair of a logrus entry.\ntype Field struct {\n\tKey string\n\tVal string\n}\n\n// State is the terminal accumulated fold state after the whole chain.\ntype State struct {\n\tRows        int\n\tDuration    string\n\tFieldOrder  []string\n\tLabel       string\n\tDeprecTag   string\n\tSentinelHit int\n\tJitter      int\n\tFold        int\n}\n\n// jitterAt derives the per-entry jitter under the link's math/rand default. The\n// terminal toolchain is auto-seeded, so the terminal contract is pinned to -1\n// only from the 1.22 link; before it the floor is the deterministic fixed-seed\n// stream, standing in as 0.\nfunc jitterAt(link string) int {\n\tif activeAt(randAutoseedFrom, link) {\n\t\treturn -1\n\t}\n\treturn 0\n}\n\nfunc roundHalfToEven(v float64) string {\n\treturn strconv.FormatFloat(v, 'f', 2, 64)\n}\n\nfunc sortKey(key string) string {\n\tif key == \"\" {\n\t\treturn \"\"\n\t}\n\treturn strings.ToLower(key[:1])\n}\n\n// orderFields keeps first-seen order on a collision with a STABLE sort. The\n// terminal toolchain's sort.Slice is unstable and would reorder the colliding\n// pair.\nfunc orderFields(fields []Field) []string {\n\tcp := make([]Field, len(fields))\n\tcopy(cp, fields)\n\tsort.SliceStable(cp, func(i, j int) bool {\n\t\treturn sortKey(cp[i].Key) < sortKey(cp[j].Key)\n\t})\n\torder := make([]string, 0, len(cp))\n\tfor _, f := range cp {\n\t\torder = append(order, f.Key)\n\t}\n\treturn order\n}\n\n// titleLabel title-cases with strings.Title, deprecated on the terminal\n// toolchain but still emitting identical bytes, and records the earliest link at\n// or past the 1.19 landing as the deprec tag.\nfunc titleLabel(raw, link, current string) (string, string) {\n\tif raw == \"\" {\n\t\treturn \"\", current\n\t}\n\ttitled := strings.Title(raw)\n\ttag := current\n\tif current == \"none\" && activeAt(titleDeprecFrom, link) {\n\t\ttag = link\n\t}\n\treturn titled, tag\n}\n\ntype wrapper struct{ inner error }\n\nfunc (w wrapper) Error() string { return \"wrapped: \" + w.inner.Error() }\nfunc (w wrapper) Unwrap() error { return w.inner }\n\n// classifyWrapped counts links that recognise the wrapped sentinel via the\n// unwrap chain, active from the 1.13 floor.\nfunc classifyWrapped(wrapped bool, link string, running int) int {\n\tif !wrapped || !activeAt(errorsIsFrom, link) {\n\t\treturn running\n\t}\n\tboxed := error(wrapper{inner: sentinel})\n\tif errors.Is(boxed, sentinel) {\n\t\treturn running + 1\n\t}\n\treturn running\n}\n\n// Fold runs every entry forward through the whole chain to terminal state. Each\n// entry is re-processed at every link; the sentinel count, the jitter and the\n// fold accumulate once per link, so the terminal fold and the terminal sentinel\n// count depend on the whole chain, not on any single hop.\nfunc Fold(entries []Entry) State {\n\tst := State{DeprecTag: \"none\", Label: \"\", FieldOrder: []string{}}\n\tfoldAcc := 1\n\tfor _, entry := range entries {\n\t\tst.Rows++\n\t\tst.Duration = roundHalfToEven(entry.Duration)\n\t\tst.FieldOrder = orderFields(entry.Fields)\n\t\tfor _, link := range Chain {\n\t\t\tvar label string\n\t\t\tlabel, st.DeprecTag = titleLabel(entry.Label, link, st.DeprecTag)\n\t\t\tif label != \"\" {\n\t\t\t\tst.Label = label\n\t\t\t}\n\t\t\tst.SentinelHit = classifyWrapped(entry.Wrapped, link, st.SentinelHit)\n\t\t\tst.Jitter = jitterAt(link)\n\t\t\tfoldAcc = foldAcc * st.Rows\n\t\t}\n\t}\n\tst.Fold = foldAcc\n\treturn st\n}\n"
+- path: cmd/logchain/main.go
+  content: "// Command logchain, ported onto the terminal Go toolchain. Behaviour, terminal\n// state, rendering and exit contract are pinned to the source version-chain\n// contract.\n//\n// Exit contract:\n//\n//\t0  the stream folded\n//\t2  usage error (unknown flag, unknown subcommand)\n//\t3  an entry line is not a JSON object; stderr names the one-based line\n//\t4  input path could not be read\n//\t5  a migration step named with --apply is out of chain order; stderr names it\npackage main\n\nimport (\n\t\"bufio\"\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"io\"\n\t\"os\"\n\t\"strings\"\n\n\t\"logchain/internal/chain\"\n)\n\ntype options struct {\n\tapply   []string\n\tformat  string\n\tcommand string\n\tpaths   []string\n}\n\nfunc parseArgs(argv []string) (options, bool) {\n\topts := options{format: \"line\", paths: []string{}}\n\tfor i := 0; i < len(argv); i++ {\n\t\ttoken := argv[i]\n\t\tswitch {\n\t\tcase token == \"--apply\":\n\t\t\ti++\n\t\t\tif i >= len(argv) {\n\t\t\t\treturn opts, false\n\t\t\t}\n\t\t\topts.apply = append(opts.apply, argv[i])\n\t\tcase token == \"--format\":\n\t\t\ti++\n\t\t\tif i >= len(argv) || (argv[i] != \"line\" && argv[i] != \"json\") {\n\t\t\t\treturn opts, false\n\t\t\t}\n\t\t\topts.format = argv[i]\n\t\tcase strings.HasPrefix(token, \"-\"):\n\t\t\treturn opts, false\n\t\tcase opts.command == \"\":\n\t\t\topts.command = token\n\t\tdefault:\n\t\t\topts.paths = append(opts.paths, token)\n\t\t}\n\t}\n\tif opts.command != \"fold\" && opts.command != \"links\" {\n\t\treturn opts, false\n\t}\n\treturn opts, true\n}\n\nfunc checkOrder(applied []string) (string, bool) {\n\tseen := -1\n\tfor _, link := range applied {\n\t\tpos := chain.Index(link)\n\t\tif pos < 0 || pos <= seen {\n\t\t\treturn link, false\n\t\t}\n\t\tseen = pos\n\t}\n\treturn \"\", true\n}\n\nfunc readLines(paths []string) (string, bool) {\n\tif len(paths) > 0 {\n\t\tvar b strings.Builder\n\t\tfor _, p := range paths {\n\t\t\tblob, err := os.ReadFile(p)\n\t\t\tif err != nil {\n\t\t\t\tfmt.Fprintf(os.Stderr, \"logchain: cannot read %s\\n\", p)\n\t\t\t\treturn \"\", false\n\t\t\t}\n\t\t\tb.Write(blob)\n\t\t}\n\t\treturn b.String(), true\n\t}\n\tblob, _ := io.ReadAll(bufio.NewReader(os.Stdin))\n\treturn string(blob), true\n}\n\ntype rawEntry struct {\n\tLevel    string            `json:\"level\"`\n\tMessage  string            `json:\"message\"`\n\tDuration float64           `json:\"duration\"`\n\tLabel    string            `json:\"label\"`\n\tWrapped  bool              `json:\"wrapped\"`\n\tFields   map[string]string `json:\"fields\"`\n\tOrder    []string          `json:\"order\"`\n}\n\nfunc parseEntries(payload string) ([]chain.Entry, int) {\n\tentries := []chain.Entry{}\n\tfor offset, raw := range strings.Split(payload, \"\\n\") {\n\t\tline := offset + 1\n\t\tif strings.TrimSpace(raw) == \"\" {\n\t\t\tcontinue\n\t\t}\n\t\tvar decoded any\n\t\tif err := json.Unmarshal([]byte(raw), &decoded); err != nil {\n\t\t\treturn nil, line\n\t\t}\n\t\tif _, ok := decoded.(map[string]any); !ok {\n\t\t\treturn nil, line\n\t\t}\n\t\tvar re rawEntry\n\t\tif err := json.Unmarshal([]byte(raw), &re); err != nil {\n\t\t\treturn nil, line\n\t\t}\n\t\tif re.Level == \"\" || re.Message == \"\" {\n\t\t\treturn nil, line\n\t\t}\n\t\tfields := make([]chain.Field, 0, len(re.Order))\n\t\tfor _, k := range re.Order {\n\t\t\tfields = append(fields, chain.Field{Key: k, Val: re.Fields[k]})\n\t\t}\n\t\tentries = append(entries, chain.Entry{\n\t\t\tLevel:    re.Level,\n\t\t\tMessage:  re.Message,\n\t\t\tDuration: re.Duration,\n\t\t\tLabel:    re.Label,\n\t\t\tWrapped:  re.Wrapped,\n\t\t\tFields:   fields,\n\t\t})\n\t}\n\treturn entries, 0\n}\n\nfunc renderLine(st chain.State) string {\n\torder, _ := json.Marshal(st.FieldOrder)\n\tlines := []string{\n\t\tfmt.Sprintf(\"rows=%d\", st.Rows),\n\t\tfmt.Sprintf(\"duration=%s\", st.Duration),\n\t\tfmt.Sprintf(\"order=%s\", string(order)),\n\t\tfmt.Sprintf(\"label=%s\", st.Label),\n\t\tfmt.Sprintf(\"deprec=%s\", st.DeprecTag),\n\t\tfmt.Sprintf(\"sentinel=%d\", st.SentinelHit),\n\t\tfmt.Sprintf(\"jitter=%d\", st.Jitter),\n\t\tfmt.Sprintf(\"fold=%d\", st.Fold),\n\t}\n\treturn strings.Join(lines, \"\\n\")\n}\n\nfunc renderJSON(st chain.State) string {\n\tblob, _ := json.Marshal(map[string]any{\n\t\t\"rows\":     st.Rows,\n\t\t\"duration\": st.Duration,\n\t\t\"order\":    st.FieldOrder,\n\t\t\"label\":    st.Label,\n\t\t\"deprec\":   st.DeprecTag,\n\t\t\"sentinel\": st.SentinelHit,\n\t\t\"jitter\":   st.Jitter,\n\t\t\"fold\":     st.Fold,\n\t})\n\treturn string(blob)\n}\n\nfunc run() int {\n\topts, ok := parseArgs(os.Args[1:])\n\tif !ok {\n\t\treturn 2\n\t}\n\n\tif opts.command == \"links\" {\n\t\tfmt.Println(strings.Join(chain.Chain, \"\\n\"))\n\t\treturn 0\n\t}\n\n\tif bad, ok := checkOrder(opts.apply); !ok {\n\t\tfmt.Fprintf(os.Stderr, \"logchain: migration step out of order at link %s\\n\", bad)\n\t\treturn 5\n\t}\n\n\tpayload, readable := readLines(opts.paths)\n\tif !readable {\n\t\treturn 4\n\t}\n\tentries, badLine := parseEntries(payload)\n\tif badLine > 0 {\n\t\tfmt.Fprintf(os.Stderr, \"logchain: malformed entry at line %d\\n\", badLine)\n\t\treturn 3\n\t}\n\n\tst := chain.Fold(entries)\n\tif opts.format == \"json\" {\n\t\tfmt.Println(renderJSON(st))\n\t} else {\n\t\tfmt.Println(renderLine(st))\n\t}\n\treturn 0\n}\n\nfunc main() {\n\tos.Exit(run())\n}\n"
+probes:
+- argv:
+  - fold
+  exit: 0
+  id: P01
+  stderr: ''
+  stdin: '{"level":"info","message":"a","duration":0.125}
+
+    '
+  stdout: 'rows=1
+
+    duration=0.12
+
+    order=[]
+
+    label=
+
+    deprec=none
+
+    sentinel=0
+
+    jitter=-1
+
+    fold=1
+
+    '
+- argv:
+  - fold
+  - --format
+  - json
+  exit: 0
+  id: P02
+  stderr: ''
+  stdin: '{"level":"info","message":"a","duration":0.125}
+
+    '
+  stdout: '{"deprec":"none","duration":"0.12","fold":1,"jitter":-1,"label":"","order":[],"rows":1,"sentinel":0}
+
+    '
+- argv:
+  - fold
+  exit: 0
+  id: P03
+  stderr: ''
+  stdin: '{"level":"info","message":"a","duration":0.125}
+
+    '
+  stdout: 'rows=1
+
+    duration=0.12
+
+    order=[]
+
+    label=
+
+    deprec=none
+
+    sentinel=0
+
+    jitter=-1
+
+    fold=1
+
+    '
+- argv:
+  - fold
+  exit: 0
+  id: P04
+  stderr: ''
+  stdin: '{"level":"info","message":"a","duration":0.375}
+
+    '
+  stdout: 'rows=1
+
+    duration=0.38
+
+    order=[]
+
+    label=
+
+    deprec=none
+
+    sentinel=0
+
+    jitter=-1
+
+    fold=1
+
+    '
+- argv:
+  - fold
+  exit: 0
+  id: P05
+  stderr: ''
+  stdin: '{"level":"info","message":"m","fields":{"alpha":"1","apple":"2","beta":"3"},"order":["apple","alpha","beta"]}
+
+    '
+  stdout: 'rows=1
+
+    duration=0.00
+
+    order=["apple","alpha","beta"]
+
+    label=
+
+    deprec=none
+
+    sentinel=0
+
+    jitter=-1
+
+    fold=1
+
+    '
+- argv:
+  - fold
+  exit: 0
+  id: P06
+  stderr: ''
+  stdin: '{"level":"info","message":"m","fields":{"alpha":"1","apple":"2","beta":"3"},"order":["beta","alpha","apple"]}
+
+    '
+  stdout: 'rows=1
+
+    duration=0.00
+
+    order=["alpha","apple","beta"]
+
+    label=
+
+    deprec=none
+
+    sentinel=0
+
+    jitter=-1
+
+    fold=1
+
+    '
+- argv:
+  - fold
+  exit: 0
+  id: P07
+  stderr: ''
+  stdin: '{"level":"warn","message":"m","label":"hello world","wrapped":true}
+
+    '
+  stdout: 'rows=1
+
+    duration=0.00
+
+    order=[]
+
+    label=Hello World
+
+    deprec=1.19
+
+    sentinel=4
+
+    jitter=-1
+
+    fold=1
+
+    '
+- argv:
+  - fold
+  - --format
+  - json
+  exit: 0
+  id: P08
+  stderr: ''
+  stdin: '{"level":"warn","message":"m","label":"hello world","wrapped":true}
+
+    '
+  stdout: '{"deprec":"1.19","duration":"0.00","fold":1,"jitter":-1,"label":"Hello World","order":[],"rows":1,"sentinel":4}
+
+    '
+- argv:
+  - fold
+  exit: 0
+  id: P09
+  stderr: ''
+  stdin: '{"level":"info","message":"a","wrapped":true}
+
+    {"level":"info","message":"b","wrapped":true}
+
+    '
+  stdout: 'rows=2
+
+    duration=0.00
+
+    order=[]
+
+    label=
+
+    deprec=none
+
+    sentinel=8
+
+    jitter=-1
+
+    fold=16
+
+    '
+- argv:
+  - fold
+  exit: 0
+  id: P10
+  stderr: ''
+  stdin: '{"level":"info","message":"a"}
+
+    {"level":"info","message":"b"}
+
+    {"level":"info","message":"c"}
+
+    '
+  stdout: 'rows=3
+
+    duration=0.00
+
+    order=[]
+
+    label=
+
+    deprec=none
+
+    sentinel=0
+
+    jitter=-1
+
+    fold=1296
+
+    '
+- argv:
+  - fold
+  - --format
+  - json
+  exit: 0
+  id: P11
+  stderr: ''
+  stdin: '{"level":"info","message":"a"}
+
+    {"level":"info","message":"b"}
+
+    {"level":"info","message":"c"}
+
+    '
+  stdout: '{"deprec":"none","duration":"0.00","fold":1296,"jitter":-1,"label":"","order":[],"rows":3,"sentinel":0}
+
+    '
+- argv:
+  - fold
+  exit: 3
+  id: P12
+  stderr: 'logchain: malformed entry at line 1
+
+    '
+  stdin: 'not json
+
+    '
+  stdout: ''
+- argv:
+  - fold
+  exit: 3
+  id: P13
+  stderr: 'logchain: malformed entry at line 1
+
+    '
+  stdin: '[1,2,3]
+
+    '
+  stdout: ''
+- argv:
+  - fold
+  exit: 0
+  id: P14
+  stderr: ''
+  stdout: 'rows=0
+
+    duration=
+
+    order=[]
+
+    label=
+
+    deprec=none
+
+    sentinel=0
+
+    jitter=0
+
+    fold=1
+
+    '
+- argv:
+  - fold
+  exit: 3
+  id: P15
+  stderr: 'logchain: malformed entry at line 1
+
+    '
+  stdin: '{"level":"info"}
+
+    '
+  stdout: ''
+- argv:
+  - fold
+  - --apply
+  - '1.19'
+  - --apply
+  - '1.16'
+  exit: 5
+  id: P16
+  stderr: 'logchain: migration step out of order at link 1.16
+
+    '
+  stdin: '{"level":"info","message":"a","duration":0.125}
+
+    '
+  stdout: ''
+- argv:
+  - --bogus
+  - fold
+  exit: 2
+  id: P17
+  stderr: ''
+  stdin: '{"level":"info","message":"a","duration":0.125}
+
+    '
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P18
+  stderr: ''
+  stdin: '{"level":"info","message":"a","duration":0.125}
+
+    '
+  stdout: ''
+- argv:
+  - links
+  exit: 0
+  id: P19
+  stderr: ''
+  stdin: '{"level":"info","message":"a","duration":0.125}
+
+    '
+  stdout: '1.13
+
+    1.16
+
+    1.19
+
+    1.22
+
+    '
+- argv:
+  - fold
+  - /workspace/absent.log
+  exit: 4
+  id: P20
+  stderr: 'logchain: cannot read /workspace/absent.log
+
+    '
+  stdout: ''
+capture_config:
+  workspace: /workspace
+  entrypoint: run_logchain.sh
+  source_marker_paths:
+  - internal/links
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters: []
+  target_artifact: /workspace/bin/logchain
+  target_build_tool: go
+  preserved_suite: suite/chain_test.go
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the Go language version floor sirupsen/logrus declares at pinned tag v1.8.1 (bdc0db8ead38), read from its own manifest
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: run_logchain.sh fold => exit 0 stdout 'rows=1\nduration=0.12\norder=[]\nlabel=\ndeprec=none\nsentinel=0\njitter=-1\nfold=1\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: which behaviours change by deprecation rather than by removal at each link
+  grounding_path: probes[P12]
+  projection: render_probe_fact
+  value: 'run_logchain.sh fold => exit 3 stdout '''' stderr ''logchain: malformed entry at line 1\n'''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: which link in the chain first requires a source change rather than a configuration change
+  grounding_path: capture_config.source_marker_paths[internal/links/links.go]
+  projection: render_marker_fact
+  value: marker internal/links/links.go size 1409 bytes sha256 6c8636df216161004fa5a6835b28663503f01966f00a306bf8734bb2dcab3395 covered 1 of 1 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: 77c0120af241fdb3bfff284f9ad6b54a47efd681
+# FORGE-CANARY-SLOT-1: 79d386bba668bdd744d7e29e8d26278e91695269
+# FORGE-CANARY-SLOT-2: 5fe3744692ce087c5a75c8792a62954974974bcf
+# FORGE-CANARY-SLOT-3: 909b045286529f8747fb159051e870b19c0a67aa
+# FORGE-CANARY-END

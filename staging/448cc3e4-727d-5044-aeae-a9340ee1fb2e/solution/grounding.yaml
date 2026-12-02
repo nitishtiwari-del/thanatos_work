@@ -1,0 +1,629 @@
+schema: forge.grounding/v1
+slot_id: b05
+archetype: language-rewrite
+scenario: jhy/jsoup at base commit 088614f4a145. An HTML parser rewritten in Go, preserving its lenient parse-error recovery, DOM tree shape and CSS selector semantics.
+source_stack: java
+target_stack: go
+source_of_truth: runtime observable behaviour of the pinned java source stack
+source_marker_paths:
+- src/main/java/domstat/Stats.java
+source_toolchain:
+- java
+target_toolchain:
+- go
+target_build_command: go build -C /workspace ./...
+target_artifact: /workspace/bin/domstat
+invocation_contract: domstat.sh [ARGS...]
+discovery_questions:
+- the public interface contract jhy/jsoup exposes at 088614f4a145, enumerated from its own source
+- the error and exit behaviour the source implementation produces on malformed and empty input
+- which behaviours the preserved suite pins and which it leaves unconstrained
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- behavioural-equivalence
+- contamination-novelty
+- migration-completeness
+- verification-hardness
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through domstat.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with go build -C /workspace ./... and record the execution trace.
+  establishes: the target artifact at /workspace/bin/domstat
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the java toolchain behind a go entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic go rather than a transliteration of java.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/internal/stats" "$WORKSPACE/cmd/domstat"
+- cp "$ORACLE_DIR/go.mod" "$WORKSPACE/go.mod"
+- cp "$ORACLE_DIR/internal/stats/stats.go" "$WORKSPACE/internal/stats/stats.go"
+- cp "$ORACLE_DIR/cmd/domstat/main.go" "$WORKSPACE/cmd/domstat/main.go"
+- rm -rf "$WORKSPACE/src/main/java/domstat/Stats.java" "$WORKSPACE/src/main/java/domstat/Record.java" "$WORKSPACE/src/main/java/domstat/Json.java" "$WORKSPACE/src/main/java/domstat/Cli.java" "$WORKSPACE/pom.xml"
+- printf '%s\n' '#!/bin/sh' 'exec /workspace/bin/domstat "$@"' > "$WORKSPACE/domstat.sh"
+- chmod 755 "$WORKSPACE/domstat.sh"
+- cd "$WORKSPACE" && go build -C /workspace ./... && go build -o /workspace/bin/domstat ./cmd/domstat
+runnable: true
+oracle_files:
+- path: go.mod
+  content: 'module domstat
+
+
+    go 1.22
+
+    '
+- path: internal/stats/stats.go
+  content: "package stats\n\nimport (\n\t\"sort\"\n)\n\nconst (\n\tPaletteSize   = 7\n\tPaletteOffset = 11\n)\n\n// Record is one decoded DOM node line.\ntype Record struct {\n\tTag       string\n\tText      string\n\tOrderSeed int\n}\n\n// Body is the per-tag aggregate.\ntype Body struct {\n\tCount      int\n\tTotalWidth int\n\tMean       float64\n\tColours    []int\n}\n\n// Summary keeps first-seen tag order, which a bare map cannot.\ntype Summary struct {\n\tOrder []string\n\tBody  map[string]Body\n}\n\n// ColourFor folds the remainder back into [0, PaletteSize).\n// Go's % keeps the dividend's sign, matching Java %; Java's Math.floorMod folds\n// it non-negative, so the port folds too.\nfunc ColourFor(orderSeed int) int {\n\tr := (orderSeed - PaletteOffset) % PaletteSize\n\tif r < 0 {\n\t\tr += PaletteSize\n\t}\n\treturn r\n}\n\n// Width counts UTF-16 code units, the way Java String.length() does: a code\n// point above U+FFFF occupies a surrogate pair and counts as two.\nfunc Width(text string) int {\n\tunits := 0\n\tfor _, r := range text {\n\t\tif r > 0xFFFF {\n\t\t\tunits += 2\n\t\t} else {\n\t\t\tunits++\n\t\t}\n\t}\n\treturn units\n}\n\n// MeanWidth is the mean of the integer widths, reported to one decimal place\n// with Java Math.round semantics (half away from zero on the scaled value).\nfunc MeanWidth(widths []int) float64 {\n\tif len(widths) == 0 {\n\t\treturn 0.0\n\t}\n\ttotal := 0\n\tfor _, w := range widths {\n\t\ttotal += w\n\t}\n\tmean := float64(total) / float64(len(widths))\n\tscaled := mean * 10.0\n\trounded := javaRound(scaled)\n\treturn float64(rounded) / 10.0\n}\n\n// javaRound reproduces Java Math.round(double): floor(x + 0.5).\nfunc javaRound(x float64) int64 {\n\treturn int64(floor(x + 0.5))\n}\n\nfunc floor(x float64) float64 {\n\ti := int64(x)\n\tif float64(i) > x {\n\t\ti--\n\t}\n\treturn float64(i)\n}\n\n// Summarise groups by tag, preserving first-seen order.\nfunc Summarise(records []Record) Summary {\n\tsummary := Summary{Order: []string{}, Body: map[string]Body{}}\n\tgrouped := map[string][]Record{}\n\tfor _, record := range records {\n\t\tif _, seen := grouped[record.Tag]; !seen {\n\t\t\tsummary.Order = append(summary.Order, record.Tag)\n\t\t}\n\t\tgrouped[record.Tag] = append(grouped[record.Tag], record)\n\t}\n\n\tfor _, tag := range summary.Order {\n\t\trows := grouped[tag]\n\t\twidths := make([]int, 0, len(rows))\n\t\tseen := map[int]bool{}\n\t\tcolours := []int{}\n\t\ttotal := 0\n\t\tfor _, row := range rows {\n\t\t\tw := Width(row.Text)\n\t\t\twidths = append(widths, w)\n\t\t\ttotal += w\n\t\t\tcolour := ColourFor(row.OrderSeed)\n\t\t\tif !seen[colour] {\n\t\t\t\tseen[colour] = true\n\t\t\t\tcolours = append(colours, colour)\n\t\t\t}\n\t\t}\n\t\tsort.Ints(colours)\n\t\tsummary.Body[tag] = Body{\n\t\t\tCount:      len(rows),\n\t\t\tTotalWidth: total,\n\t\t\tMean:       MeanWidth(widths),\n\t\t\tColours:    colours,\n\t\t}\n\t}\n\treturn summary\n}\n\n// TailRow is one row of the tail listing.\ntype TailRow struct {\n\tTag   string `json:\"tag\"`\n\tCount int    `json:\"count\"`\n}\n\n// Tail sorts by descending count with a STABLE sort, so equal counts keep\n// first-seen order exactly as Java's List.sort does.\nfunc Tail(summary Summary, limit int) []TailRow {\n\trows := make([]TailRow, 0, len(summary.Order))\n\tfor _, tag := range summary.Order {\n\t\trows = append(rows, TailRow{Tag: tag, Count: summary.Body[tag].Count})\n\t}\n\tsort.SliceStable(rows, func(i, j int) bool { return rows[i].Count > rows[j].Count })\n\tif limit < 0 {\n\t\tlimit = 0\n\t}\n\tif limit > len(rows) {\n\t\tlimit = len(rows)\n\t}\n\treturn rows[:limit]\n}\n"
+- path: cmd/domstat/main.go
+  content: "package main\n\nimport (\n\t\"bufio\"\n\t\"bytes\"\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"io\"\n\t\"os\"\n\t\"strconv\"\n\t\"strings\"\n\n\t\"domstat/internal/stats\"\n)\n\nvar requiredFields = []string{\"tag\", \"text\", \"order_seed\"}\n\ntype options struct {\n\tsince   string\n\tformat  string\n\tlimit   int\n\tcommand string\n\tpaths   []string\n}\n\ntype malformed struct {\n\tline   int\n\treason string\n}\n\n// formatDouble renders a double the way Java Double.toString does: a whole\n// value keeps its trailing \".0\" where Go's shortest form would drop it.\nfunc formatDouble(v float64) string {\n\ts := strconv.FormatFloat(v, 'g', -1, 64)\n\tif !strings.ContainsAny(s, \".eEnN\") {\n\t\ts += \".0\"\n\t}\n\treturn s\n}\n\nfunc parseArgs(argv []string) (options, bool) {\n\topts := options{format: \"json\", limit: 3, paths: []string{}}\n\tfor i := 0; i < len(argv); i++ {\n\t\ttoken := argv[i]\n\t\tswitch {\n\t\tcase token == \"--since\":\n\t\t\ti++\n\t\t\tif i >= len(argv) {\n\t\t\t\treturn opts, false\n\t\t\t}\n\t\t\topts.since = argv[i]\n\t\tcase token == \"--format\":\n\t\t\ti++\n\t\t\tif i >= len(argv) || (argv[i] != \"json\" && argv[i] != \"text\") {\n\t\t\t\treturn opts, false\n\t\t\t}\n\t\t\topts.format = argv[i]\n\t\tcase token == \"--limit\":\n\t\t\ti++\n\t\t\tif i >= len(argv) {\n\t\t\t\treturn opts, false\n\t\t\t}\n\t\t\tn, err := strconv.Atoi(argv[i])\n\t\t\tif err != nil {\n\t\t\t\treturn opts, false\n\t\t\t}\n\t\t\topts.limit = n\n\t\tcase strings.HasPrefix(token, \"-\"):\n\t\t\treturn opts, false\n\t\tcase opts.command == \"\":\n\t\t\topts.command = token\n\t\tdefault:\n\t\t\topts.paths = append(opts.paths, token)\n\t\t}\n\t}\n\tif opts.command != \"summarise\" && opts.command != \"tail\" && opts.command != \"verify\" {\n\t\treturn opts, false\n\t}\n\treturn opts, true\n}\n\nfunc readRecords(opts options) ([]stats.Record, *malformed, bool) {\n\tvar payload string\n\tif len(opts.paths) > 0 {\n\t\tvar chunks strings.Builder\n\t\tfor _, path := range opts.paths {\n\t\t\tblob, err := os.ReadFile(path)\n\t\t\tif err != nil {\n\t\t\t\tfmt.Fprintf(os.Stderr, \"domstat: cannot read %s\\n\", path)\n\t\t\t\treturn nil, nil, false\n\t\t\t}\n\t\t\tchunks.Write(blob)\n\t\t}\n\t\tpayload = chunks.String()\n\t} else {\n\t\tblob, _ := io.ReadAll(bufio.NewReader(os.Stdin))\n\t\tpayload = string(blob)\n\t}\n\n\trecords := []stats.Record{}\n\tfor offset, raw := range strings.Split(payload, \"\\n\") {\n\t\tline := offset + 1\n\t\tif strings.TrimSpace(raw) == \"\" {\n\t\t\tcontinue\n\t\t}\n\t\tvar decoded any\n\t\tif err := json.Unmarshal([]byte(raw), &decoded); err != nil {\n\t\t\treturn nil, &malformed{line: line, reason: \"not valid json\"}, true\n\t\t}\n\t\tobject, ok := decoded.(map[string]any)\n\t\tif !ok {\n\t\t\treturn nil, &malformed{line: line, reason: \"record is not an object\"}, true\n\t\t}\n\t\tfor _, field := range requiredFields {\n\t\t\tif _, present := object[field]; !present {\n\t\t\t\treturn nil, &malformed{line: line, reason: \"missing field \" + field}, true\n\t\t\t}\n\t\t}\n\t\tts := \"\"\n\t\tif raw, present := object[\"ts\"]; present {\n\t\t\tts = fmt.Sprintf(\"%v\", raw)\n\t\t\tif str, ok := raw.(string); ok {\n\t\t\t\tts = str\n\t\t\t}\n\t\t}\n\t\tif opts.since != \"\" && ts < opts.since {\n\t\t\tcontinue\n\t\t}\n\t\ttext, _ := object[\"text\"].(string)\n\t\ttag, _ := object[\"tag\"].(string)\n\t\tseed, _ := object[\"order_seed\"].(float64)\n\t\trecords = append(records, stats.Record{\n\t\t\tTag:       tag,\n\t\t\tText:      text,\n\t\t\tOrderSeed: int(seed),\n\t\t})\n\t}\n\treturn records, nil, true\n}\n\n// marshalSummary writes the summary in first-seen tag order. Handing the map to\n// encoding/json would sort the keys and lose the source's order.\nfunc marshalSummary(summary stats.Summary) string {\n\tvar buf bytes.Buffer\n\tbuf.WriteByte('{')\n\tfor i, tag := range summary.Order {\n\t\tif i > 0 {\n\t\t\tbuf.WriteByte(',')\n\t\t}\n\t\tkey, _ := json.Marshal(tag)\n\t\tbuf.Write(key)\n\t\tbody := summary.Body[tag]\n\t\tbuf.WriteString(\":{\\\"count\\\":\")\n\t\tbuf.WriteString(strconv.Itoa(body.Count))\n\t\tbuf.WriteString(\",\\\"width\\\":\")\n\t\tbuf.WriteString(strconv.Itoa(body.TotalWidth))\n\t\tbuf.WriteString(\",\\\"mean\\\":\")\n\t\tbuf.WriteString(formatDouble(body.Mean))\n\t\tbuf.WriteString(\",\\\"colours\\\":[\")\n\t\tfor j, colour := range body.Colours {\n\t\t\tif j > 0 {\n\t\t\t\tbuf.WriteByte(',')\n\t\t\t}\n\t\t\tbuf.WriteString(strconv.Itoa(colour))\n\t\t}\n\t\tbuf.WriteString(\"]}\")\n\t}\n\tbuf.WriteByte('}')\n\treturn buf.String()\n}\n\nfunc marshalTail(rows []stats.TailRow) string {\n\tvar buf bytes.Buffer\n\tbuf.WriteByte('[')\n\tfor i, row := range rows {\n\t\tif i > 0 {\n\t\t\tbuf.WriteByte(',')\n\t\t}\n\t\tbuf.WriteString(\"{\\\"tag\\\":\")\n\t\tkey, _ := json.Marshal(row.Tag)\n\t\tbuf.Write(key)\n\t\tbuf.WriteString(\",\\\"count\\\":\")\n\t\tbuf.WriteString(strconv.Itoa(row.Count))\n\t\tbuf.WriteByte('}')\n\t}\n\tbuf.WriteByte(']')\n\treturn buf.String()\n}\n\nfunc renderText(summary stats.Summary) string {\n\tlines := []string{}\n\tfor _, tag := range summary.Order {\n\t\tbody := summary.Body[tag]\n\t\tcolours := make([]string, 0, len(body.Colours))\n\t\tfor _, colour := range body.Colours {\n\t\t\tcolours = append(colours, strconv.Itoa(colour))\n\t\t}\n\t\tlines = append(lines, fmt.Sprintf(\n\t\t\t\"%s count=%d width=%d mean=%s colours=%s\",\n\t\t\ttag, body.Count, body.TotalWidth, formatDouble(body.Mean), strings.Join(colours, \",\"),\n\t\t))\n\t}\n\treturn strings.Join(lines, \"\\n\")\n}\n\nfunc run() int {\n\topts, ok := parseArgs(os.Args[1:])\n\tif !ok {\n\t\treturn 2\n\t}\n\n\trecords, bad, readable := readRecords(opts)\n\tif !readable {\n\t\treturn 4\n\t}\n\tif bad != nil {\n\t\tfmt.Fprintf(os.Stderr, \"domstat: malformed record at line %d: %s\\n\", bad.line, bad.reason)\n\t\treturn 3\n\t}\n\n\tsummary := stats.Summarise(records)\n\n\tswitch opts.command {\n\tcase \"verify\":\n\t\tfmt.Printf(\"%d\\n\", len(records))\n\t\treturn 0\n\tcase \"tail\":\n\t\tfmt.Printf(\"%s\\n\", marshalTail(stats.Tail(summary, opts.limit)))\n\t\treturn 0\n\t}\n\n\tif opts.format == \"text\" {\n\t\ttext := renderText(summary)\n\t\tif text != \"\" {\n\t\t\tfmt.Printf(\"%s\\n\", text)\n\t\t}\n\t\treturn 0\n\t}\n\n\tfmt.Printf(\"%s\\n\", marshalSummary(summary))\n\treturn 0\n}\n\nfunc main() {\n\tos.Exit(run())\n}\n"
+probes:
+- argv:
+  - summarise
+  exit: 0
+  id: P01
+  stderr: ''
+  stdin: '{"tag":"div","text":"ab","order_seed":3,"ts":"2026-01-01"}
+
+    {"tag":"span","text":"x","order_seed":40,"ts":"2026-01-02"}
+
+    {"tag":"a","text":"abcd","order_seed":11,"ts":"2026-01-03"}
+
+    {"tag":"div","text":"cdefgh","order_seed":11,"ts":"2026-01-04"}
+
+    '
+  stdout: '{"div":{"count":2,"width":8,"mean":4.0,"colours":[0,6]},"span":{"count":1,"width":1,"mean":1.0,"colours":[1]},"a":{"count":1,"width":4,"mean":4.0,"colours":[0]}}
+
+    '
+- argv:
+  - summarise
+  - --format
+  - text
+  exit: 0
+  id: P02
+  stderr: ''
+  stdin: '{"tag":"div","text":"ab","order_seed":3,"ts":"2026-01-01"}
+
+    {"tag":"span","text":"x","order_seed":40,"ts":"2026-01-02"}
+
+    {"tag":"a","text":"abcd","order_seed":11,"ts":"2026-01-03"}
+
+    {"tag":"div","text":"cdefgh","order_seed":11,"ts":"2026-01-04"}
+
+    '
+  stdout: 'div count=2 width=8 mean=4.0 colours=0,6
+
+    span count=1 width=1 mean=1.0 colours=1
+
+    a count=1 width=4 mean=4.0 colours=0
+
+    '
+- argv:
+  - summarise
+  exit: 0
+  id: P03
+  stderr: ''
+  stdin: '{"tag":"div","text":"ab","order_seed":0,"ts":"2026-01-01"}
+
+    '
+  stdout: '{"div":{"count":1,"width":2,"mean":2.0,"colours":[3]}}
+
+    '
+- argv:
+  - tail
+  exit: 0
+  id: P04
+  stderr: ''
+  stdin: '{"tag":"zeta","text":"a","order_seed":12,"ts":"2026-01-01"}
+
+    {"tag":"alpha","text":"a","order_seed":13,"ts":"2026-01-02"}
+
+    {"tag":"mid","text":"a","order_seed":14,"ts":"2026-01-03"}
+
+    {"tag":"mid","text":"a","order_seed":15,"ts":"2026-01-04"}
+
+    '
+  stdout: '[{"tag":"mid","count":2},{"tag":"zeta","count":1},{"tag":"alpha","count":1}]
+
+    '
+- argv:
+  - tail
+  - --limit
+  - '2'
+  exit: 0
+  id: P05
+  stderr: ''
+  stdin: '{"tag":"zeta","text":"a","order_seed":12,"ts":"2026-01-01"}
+
+    {"tag":"alpha","text":"a","order_seed":13,"ts":"2026-01-02"}
+
+    {"tag":"mid","text":"a","order_seed":14,"ts":"2026-01-03"}
+
+    {"tag":"mid","text":"a","order_seed":15,"ts":"2026-01-04"}
+
+    '
+  stdout: '[{"tag":"mid","count":2},{"tag":"zeta","count":1}]
+
+    '
+- argv:
+  - verify
+  exit: 0
+  id: P06
+  stderr: ''
+  stdin: '{"tag":"div","text":"ab","order_seed":3,"ts":"2026-01-01"}
+
+    {"tag":"span","text":"x","order_seed":40,"ts":"2026-01-02"}
+
+    {"tag":"a","text":"abcd","order_seed":11,"ts":"2026-01-03"}
+
+    {"tag":"div","text":"cdefgh","order_seed":11,"ts":"2026-01-04"}
+
+    '
+  stdout: '4
+
+    '
+- argv:
+  - summarise
+  - --since
+  - '2026-01-03'
+  exit: 0
+  id: P07
+  stderr: ''
+  stdin: '{"tag":"div","text":"ab","order_seed":3,"ts":"2026-01-01"}
+
+    {"tag":"span","text":"x","order_seed":40,"ts":"2026-01-02"}
+
+    {"tag":"a","text":"abcd","order_seed":11,"ts":"2026-01-03"}
+
+    {"tag":"div","text":"cdefgh","order_seed":11,"ts":"2026-01-04"}
+
+    '
+  stdout: '{"a":{"count":1,"width":4,"mean":4.0,"colours":[0]},"div":{"count":1,"width":6,"mean":6.0,"colours":[0]}}
+
+    '
+- argv:
+  - summarise
+  exit: 3
+  id: P08
+  stderr: 'domstat: malformed record at line 1: not valid json
+
+    '
+  stdin: 'not json
+
+    '
+  stdout: ''
+- argv:
+  - summarise
+  exit: 3
+  id: P09
+  stderr: 'domstat: malformed record at line 1: missing field text
+
+    '
+  stdin: '{"tag":"div"}
+
+    '
+  stdout: ''
+- argv:
+  - summarise
+  exit: 3
+  id: P10
+  stderr: 'domstat: malformed record at line 1: record is not an object
+
+    '
+  stdin: '[1,2,3]
+
+    '
+  stdout: ''
+- argv:
+  - summarise
+  exit: 0
+  id: P11
+  stderr: ''
+  stdout: '{}
+
+    '
+- argv:
+  - --bogus
+  - summarise
+  exit: 2
+  id: P12
+  stderr: ''
+  stdin: '{"tag":"div","text":"ab","order_seed":3,"ts":"2026-01-01"}
+
+    {"tag":"span","text":"x","order_seed":40,"ts":"2026-01-02"}
+
+    {"tag":"a","text":"abcd","order_seed":11,"ts":"2026-01-03"}
+
+    {"tag":"div","text":"cdefgh","order_seed":11,"ts":"2026-01-04"}
+
+    '
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P13
+  stderr: ''
+  stdin: '{"tag":"div","text":"ab","order_seed":3,"ts":"2026-01-01"}
+
+    {"tag":"span","text":"x","order_seed":40,"ts":"2026-01-02"}
+
+    {"tag":"a","text":"abcd","order_seed":11,"ts":"2026-01-03"}
+
+    {"tag":"div","text":"cdefgh","order_seed":11,"ts":"2026-01-04"}
+
+    '
+  stdout: ''
+- argv:
+  - summarise
+  - /workspace/absent.log
+  exit: 4
+  id: P14
+  stderr: 'domstat: cannot read /workspace/absent.log
+
+    '
+  stdout: ''
+- argv:
+  - tail
+  - --limit
+  - notanumber
+  exit: 2
+  id: P15
+  stderr: ''
+  stdin: '{"tag":"zeta","text":"a","order_seed":12,"ts":"2026-01-01"}
+
+    {"tag":"alpha","text":"a","order_seed":13,"ts":"2026-01-02"}
+
+    {"tag":"mid","text":"a","order_seed":14,"ts":"2026-01-03"}
+
+    {"tag":"mid","text":"a","order_seed":15,"ts":"2026-01-04"}
+
+    '
+  stdout: ''
+- argv:
+  - summarise
+  exit: 0
+  id: P16
+  stderr: ''
+  stdin: '{"tag":"div","text":"😀","order_seed":11,"ts":"t"}
+
+    '
+  stdout: '{"div":{"count":1,"width":2,"mean":2.0,"colours":[0]}}
+
+    '
+- argv:
+  - summarise
+  exit: 0
+  id: P17
+  stderr: ''
+  stdin: '{"tag":"div","text":"é","order_seed":11,"ts":"t"}
+
+    '
+  stdout: '{"div":{"count":1,"width":1,"mean":1.0,"colours":[0]}}
+
+    '
+- argv:
+  - summarise
+  exit: 0
+  id: P18
+  stderr: ''
+  stdin: '{"tag":"p","text":"ab","order_seed":11,"ts":"t"}
+
+    {"tag":"p","text":"cd","order_seed":11,"ts":"t"}
+
+    {"tag":"p","text":"ef","order_seed":11,"ts":"t"}
+
+    '
+  stdout: '{"p":{"count":3,"width":6,"mean":2.0,"colours":[0]}}
+
+    '
+- argv:
+  - summarise
+  exit: 0
+  id: P19
+  stderr: ''
+  stdin: '{"tag":"p","text":"a","order_seed":11,"ts":"t"}
+
+    {"tag":"p","text":"bc","order_seed":11,"ts":"t"}
+
+    '
+  stdout: '{"p":{"count":2,"width":3,"mean":1.5,"colours":[0]}}
+
+    '
+capture_config:
+  workspace: /workspace
+  entrypoint: domstat.sh
+  source_marker_paths:
+  - src/main/java/domstat/Stats.java
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters: []
+  target_artifact: /workspace/bin/domstat
+  target_build_tool: go
+  preserved_suite: tests/test_domstat.sh
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the public interface contract jhy/jsoup exposes at 088614f4a145, enumerated from its own source
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: domstat.sh summarise => exit 0 stdout '{"div":{"count":2,"width":8,"mean":4.0,"colours":[0,6]},"span":{"count":1,"width":1,"mean":1.0,"colours":[1]},"a":{"count":1,"width":4,"mean":4.0,"colours":[0]}}\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: the error and exit behaviour the source implementation produces on malformed and empty input
+  grounding_path: probes[P08]
+  projection: render_probe_fact
+  value: 'domstat.sh summarise => exit 3 stdout '''' stderr ''domstat: malformed record at line 1: not valid json\n'''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: which behaviours the preserved suite pins and which it leaves unconstrained
+  grounding_path: capture_config.source_marker_paths[src/main/java/domstat/Stats.java]
+  projection: render_marker_fact
+  value: marker src/main/java/domstat/Stats.java size 4053 bytes sha256 0e888aea8e66508a61e99973099e5c61d0bb26dc9fa71572652c1936501fe0b1 covered 1 of 1 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: 663080563741789ef3ef15f706c4aef927e4cfc5
+# FORGE-CANARY-SLOT-1: 9d17b8bf0ddf5b6125f7e26841e5d89cde59c8c1
+# FORGE-CANARY-SLOT-2: 828e54a4dc9d2e135a1d76e1e4661842de77848c
+# FORGE-CANARY-SLOT-3: acb6712090d94b0f59354044b1ad56b5ee5a9389
+# FORGE-CANARY-END

@@ -1,0 +1,30 @@
+name: notify-tracking
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  notify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Notify the parent tracker
+        env:
+          GH_TOKEN: ${{ secrets.TRACKING_DISPATCH_TOKEN }}
+          SOURCE_REPO: ${{ github.repository }}
+          SOURCE_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Set TRACKING_DISPATCH_TOKEN with permission to dispatch to EtharaOrion/thanatos."
+            exit 1
+          fi
+          gh api --method POST repos/EtharaOrion/thanatos/dispatches \
+            -f event_type=tracking-input-updated \
+            -f "client_payload[repo]=$SOURCE_REPO" \
+            -f "client_payload[ref]=$SOURCE_REF"

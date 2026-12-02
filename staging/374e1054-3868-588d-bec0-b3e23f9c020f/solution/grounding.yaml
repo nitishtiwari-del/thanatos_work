@@ -1,0 +1,612 @@
+schema: forge.grounding/v1
+slot_id: b23
+archetype: version-upgrade-chain
+scenario: sindresorhus/got at pinned release v11.8.2, commit f896aa52abc4. An HTTP request library carried from a Node 10 floor across a pinned runtime chain to Node 20, resolving breaking runtime and dependency changes at each link.
+source_stack: typescript-javascript
+target_stack: typescript-javascript
+source_of_truth: runtime observable behaviour of the pinned typescript-javascript source stack
+source_marker_paths:
+- src/chain.js
+source_toolchain:
+- typescript-javascript
+target_toolchain:
+- typescript-javascript
+target_build_command: npm --prefix /workspace run build
+target_artifact: /workspace
+invocation_contract: gotchain.sh [ARGS...]
+discovery_questions:
+- the Node runtime and TypeScript compiler version floor sindresorhus/got declares at pinned tag v11.8.2 (f896aa52abc4), read from its own manifest
+- which behaviours change by deprecation rather than by removal at each link
+- which link in the chain first requires a source change rather than a configuration change
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- chained-horizon-statefulness
+- migration-completeness
+- saturation-resistance
+- time-horizon
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through gotchain.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with npm --prefix /workspace run build and record the execution trace.
+  establishes: the target artifact at /workspace
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the typescript-javascript toolchain behind a typescript-javascript entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic typescript-javascript rather than a transliteration of typescript-javascript.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/src"
+- cp "$ORACLE_DIR/package.json" "$WORKSPACE/package.json"
+- cp "$ORACLE_DIR/tsconfig.json" "$WORKSPACE/tsconfig.json"
+- cp "$ORACLE_DIR/src/node.d.ts" "$WORKSPACE/src/node.d.ts"
+- cp "$ORACLE_DIR/src/chain.ts" "$WORKSPACE/src/chain.ts"
+- cp "$ORACLE_DIR/src/resolve.ts" "$WORKSPACE/src/resolve.ts"
+- cp "$ORACLE_DIR/src/headers.ts" "$WORKSPACE/src/headers.ts"
+- cp "$ORACLE_DIR/src/retry.ts" "$WORKSPACE/src/retry.ts"
+- cp "$ORACLE_DIR/src/app.ts" "$WORKSPACE/src/app.ts"
+- cp "$ORACLE_DIR/src/main.ts" "$WORKSPACE/src/main.ts"
+- rm -rf "$WORKSPACE/src/chain.js" "$WORKSPACE/src/resolve.js" "$WORKSPACE/src/headers.js" "$WORKSPACE/src/retry.js" "$WORKSPACE/bin"
+- printf '%s\n' '#!/bin/sh' 'exec node /workspace/dist/main.js "$@"' > "$WORKSPACE/gotchain.sh"
+- chmod 755 "$WORKSPACE/gotchain.sh"
+- cd "$WORKSPACE" && npm --prefix /workspace run build
+runnable: true
+oracle_files:
+- path: package.json
+  content: "{\n  \"name\": \"gotchain\",\n  \"version\": \"20.0.0\",\n  \"private\": true,\n  \"description\": \"Node 20 terminal-link port of the got v11.8.2 runtime-chain surface.\",\n  \"bin\": {\n    \"gotchain\": \"dist/main.js\"\n  },\n  \"scripts\": {\n    \"build\": \"tsc -p tsconfig.json\"\n  },\n  \"engines\": {\n    \"node\": \">=20\"\n  }\n}\n"
+- path: tsconfig.json
+  content: "{\n  \"compilerOptions\": {\n    \"target\": \"ES2022\",\n    \"module\": \"CommonJS\",\n    \"moduleResolution\": \"node\",\n    \"strict\": true,\n    \"outDir\": \"dist\",\n    \"rootDir\": \"src\",\n    \"esModuleInterop\": true,\n    \"skipLibCheck\": true,\n    \"types\": []\n  },\n  \"include\": [\"src/**/*.ts\"]\n}\n"
+- path: src/node.d.ts
+  content: "// Minimal ambient declarations for the Node surface this port uses. The\n// warmed image carries @types/node in its npm cache, but installing it would\n// grow a node_modules tree into the migrated workspace that C1-MIGRATION-ABSENCE\n// would then have to reason about. Declaring exactly the APIs the CLI touches\n// keeps the build self-contained and the migrated tree minimal.\n\ndeclare const process: {\n  argv: string[]\n  exit(code: number): never\n  stdout: { write(text: string): void }\n  stderr: { write(text: string): void }\n}\n\ndeclare module 'fs' {\n  export function readFileSync(path: number | string, encoding: string): string\n}\n\ndeclare const module: { exports: unknown }\ndeclare function require(name: string): any\n"
+- path: src/chain.ts
+  content: "// The pinned Node runtime chain, re-created offline. The links MUST compose in\n// the fixed order 10 -> 14 -> 18 -> 20: the terminal state is a function of the\n// composition, not of any single link. The link at which each default flips is\n// pinned to the source contract, not inferred from the terminal link alone.\n\nexport const CHAIN = ['10', '14', '18', '20']\n\n// Node 17 flipped the dns.lookup default from ipv4first to verbatim; in the\n// pinned chain the flip lands when the runtime crosses from 14 to 18.\nexport const VERBATIM_FROM = '18'\n\n// The WHATWG URL parse (strip default port, lowercase host) lands at the 18 link.\nexport const WHATWG_FROM = '18'\n\nexport const DEFAULT_PORT: Record<string, number> = { 'https:': 443, 'http:': 80 }\n\nexport interface ChainState {\n  verbatim: boolean\n  whatwg: boolean\n  deprecations: string[]\n  ledger: string[]\n}\n\n// Fold the full chain left to right and return the composed terminal state plus\n// the per-link ledger. A terminal flag is whatever the last link that touched it\n// set; composing the links out of order would leave a flag wrong.\nexport function applyChain (plan: Record<string, unknown>): ChainState {\n  const ledger: string[] = []\n  let verbatim = false\n  let whatwg = false\n  const deprecations: string[] = []\n\n  for (const link of CHAIN) {\n    if (link >= VERBATIM_FROM) {\n      verbatim = true\n    }\n    if (link >= WHATWG_FROM) {\n      whatwg = true\n    }\n    if (plan.dnsOrder === 'ipv4first' && link >= VERBATIM_FROM) {\n      deprecations.push('ipv4first@' + link)\n    }\n    ledger.push(link + ':' + (verbatim ? 'v' : 'i') + (whatwg ? 'w' : 'l'))\n  }\n\n  return { verbatim, whatwg, deprecations, ledger }\n}\n"
+- path: src/resolve.ts
+  content: "// The DNS and URL resolution layer, re-created offline. resolveAddresses\n// reproduces the dns.lookup ordering contract (IPv4-first before the verbatim\n// flip, record order after it); normalizeAuthority reproduces the\n// url.parse-versus-WHATWG-URL authority contract.\n\nimport { DEFAULT_PORT } from './chain'\n\n// Before the verbatim flip, every IPv4 (a record with no ':') is moved ahead of\n// every IPv6, preserving relative order within each family. After the flip the\n// record order is kept verbatim.\nexport function resolveAddresses (addresses: string[], verbatim: boolean): string[] {\n  if (verbatim) {\n    return addresses.slice()\n  }\n  const v4 = addresses.filter((a) => a.indexOf(':') === -1)\n  const v6 = addresses.filter((a) => a.indexOf(':') !== -1)\n  return v4.concat(v6)\n}\n\n// Under the legacy parse the explicit default port is preserved and the host is\n// kept verbatim. Under the WHATWG parse the default port is stripped, the host is\n// lowercased, and a single trailing dot is dropped.\nexport function normalizeAuthority (\n  scheme: string,\n  host: string,\n  port: number | null,\n  whatwg: boolean\n): string {\n  let outHost = host\n  let outPort = port\n  if (whatwg) {\n    outHost = host.toLowerCase()\n    if (outHost.length > 1 && outHost.charAt(outHost.length - 1) === '.') {\n      outHost = outHost.slice(0, outHost.length - 1)\n    }\n    if (outPort !== null && DEFAULT_PORT[scheme] === outPort) {\n      outPort = null\n    }\n  }\n  return outPort === null ? outHost : outHost + ':' + String(outPort)\n}\n"
+- path: src/headers.ts
+  content: "// The outgoing-header layer, re-created offline. got lowercases every outgoing\n// header name and preserves the first-seen insertion order of the set; a later\n// entry for the same lowercased name overwrites the value but does NOT move its\n// position. A sorted order or a preserved casing both diverge.\n\nexport function lowercaseHeaders (pairs: Array<[unknown, unknown]>): Array<[string, string]> {\n  const order: string[] = []\n  const values: Record<string, string> = Object.create(null)\n  for (const pair of pairs) {\n    const name = String(pair[0]).toLowerCase()\n    if (!Object.prototype.hasOwnProperty.call(values, name)) {\n      order.push(name)\n    }\n    values[name] = String(pair[1])\n  }\n  const out: Array<[string, string]> = []\n  for (const name of order) {\n    out.push([name, values[name]])\n  }\n  return out\n}\n"
+- path: src/retry.ts
+  content: "// The retry-backoff layer, re-created offline. The retry delay is\n// 1000 * 2 ** (attempt - 1) milliseconds, reported as a fixed-point string with\n// ONE decimal place, so a whole value keeps its trailing .0 where JSON.stringify\n// would render a bare integer.\n\nexport function backoffString (attempt: number): string {\n  const ms = 1000 * Math.pow(2, attempt - 1)\n  return ms.toFixed(1)\n}\n"
+- path: src/app.ts
+  content: "// The chain-folding application, re-created offline. observe carries one plan\n// through the full ordered chain and returns the terminal observable, or a\n// removal marker when the plan requests an option removed at the terminal link.\n// Every observable is pinned to the source contract so the two legs agree byte\n// for byte.\n\nimport { applyChain } from './chain'\nimport { resolveAddresses, normalizeAuthority } from './resolve'\nimport { lowercaseHeaders } from './headers'\nimport { backoffString } from './retry'\n\n// Options the terminal link (Node 20) no longer accepts. Requesting one is a\n// REMOVAL, not a deprecation, and exits 3.\nconst REMOVED_AT_TERMINAL: Record<string, boolean> = { rejectUnauthorizedFalse: true }\n\nexport interface Observable {\n  removed?: string\n  authority?: string\n  resolved?: string[]\n  headers?: Array<[string, string]>\n  backoff?: string\n  verbatim?: boolean\n  deprecations?: string[]\n  ledger?: string[]\n}\n\nfunction defaultPortFor (scheme: string): number {\n  if (scheme === 'http:') {\n    return 80\n  }\n  return 443\n}\n\nexport function observe (plan: Record<string, unknown>): Observable {\n  const state = applyChain(plan)\n\n  for (const key of Object.keys(plan)) {\n    if (Object.prototype.hasOwnProperty.call(REMOVED_AT_TERMINAL, key)) {\n      return { removed: key }\n    }\n  }\n\n  const scheme = plan.scheme === undefined ? 'https:' : String(plan.scheme)\n  const host = plan.host === undefined ? 'EXAMPLE.com' : String(plan.host)\n  const port = plan.port === undefined ? defaultPortFor(scheme) : Number(plan.port)\n  const authority = normalizeAuthority(scheme, host, port, state.whatwg)\n\n  const addresses = Array.isArray(plan.addresses) ? (plan.addresses as unknown[]).map(String) : []\n  const resolved = resolveAddresses(addresses, state.verbatim)\n\n  const headerPairs = Array.isArray(plan.headers) ? (plan.headers as Array<[unknown, unknown]>) : []\n  const headers = lowercaseHeaders(headerPairs)\n\n  const attempt = plan.attempt === undefined ? 1 : Number(plan.attempt)\n  const backoff = backoffString(attempt)\n\n  return {\n    authority,\n    resolved,\n    headers,\n    backoff,\n    verbatim: state.verbatim,\n    deprecations: state.deprecations,\n    ledger: state.ledger\n  }\n}\n\nexport const CHAIN_LINE = '10,14,18,20'\n"
+- path: src/main.ts
+  content: "// Command line front door for gotchain, ported onto the Node 20 terminal link.\n// The behaviour, authority, resolved order, backoff, ledger line and exit\n// contract are pinned to the source contract.\n//\n// Exit contract:\n//     0  the stream replayed (a deprecated option warns on stderr, still exits 0)\n//     2  usage error (unknown flag, unknown subcommand) or a malformed plan line\n//     3  a plan requests an option REMOVED at the terminal link; stderr names it\n//     4  input path could not be read\n\nimport * as fs from 'fs'\n\nimport { observe, Observable, CHAIN_LINE } from './app'\n\ninterface Options {\n  format: string\n  command: string\n  paths: string[]\n}\n\nfunction parseArgs (argv: string[]): Options {\n  const opts: Options = { format: 'line', command: '', paths: [] }\n  let index = 0\n  while (index < argv.length) {\n    const token = argv[index]\n    if (token === '--format') {\n      index += 1\n      if (index >= argv.length || (argv[index] !== 'line' && argv[index] !== 'json')) {\n        process.exit(2)\n      }\n      opts.format = argv[index]\n    } else if (token.indexOf('-') === 0) {\n      process.exit(2)\n    } else if (opts.command === '') {\n      opts.command = token\n    } else {\n      opts.paths.push(token)\n    }\n    index += 1\n  }\n  if (opts.command !== 'replay' && opts.command !== 'chain') {\n    process.exit(2)\n  }\n  return opts\n}\n\nfunction readInput (paths: string[]): string {\n  if (paths.length > 0) {\n    const chunks: string[] = []\n    for (const path of paths) {\n      try {\n        chunks.push(fs.readFileSync(path, 'utf8'))\n      } catch (err) {\n        process.stderr.write('gotchain: cannot read ' + path + '\\n')\n        process.exit(4)\n      }\n    }\n    return chunks.join('')\n  }\n  try {\n    return fs.readFileSync(0, 'utf8')\n  } catch (err) {\n    return ''\n  }\n}\n\nfunction parsePlans (payload: string): Array<Record<string, unknown>> {\n  const plans: Array<Record<string, unknown>> = []\n  const lines = payload.split('\\n')\n  for (let offset = 0; offset < lines.length; offset += 1) {\n    const raw = lines[offset]\n    if (raw.trim().length === 0) {\n      continue\n    }\n    let decoded: unknown\n    try {\n      decoded = JSON.parse(raw)\n    } catch (err) {\n      process.stderr.write(\n        'gotchain: malformed plan at line ' + (offset + 1) + ': plan line is not valid json\\n'\n      )\n      process.exit(2)\n    }\n    if (decoded === null || typeof decoded !== 'object' || Array.isArray(decoded)) {\n      process.stderr.write(\n        'gotchain: malformed plan at line ' + (offset + 1) + ': plan line is not an object\\n'\n      )\n      process.exit(2)\n    }\n    plans.push(decoded as Record<string, unknown>)\n  }\n  return plans\n}\n\nfunction renderLine (obs: Observable): string {\n  const headerText = (obs.headers as Array<[string, string]>).map((h) => h[0] + '=' + h[1]).join(',')\n  return (\n    'authority=' + obs.authority\n    + ' resolved=' + (obs.resolved as string[]).join(',')\n    + ' headers=' + headerText\n    + ' backoff=' + obs.backoff\n  )\n}\n\nfunction main (): void {\n  const argv = process.argv.slice(2)\n  const opts = parseArgs(argv)\n\n  if (opts.command === 'chain') {\n    process.stdout.write(CHAIN_LINE + '\\n')\n    return\n  }\n\n  const payload = readInput(opts.paths)\n  const plans = parsePlans(payload)\n\n  const out: string[] = []\n  let lastLedger: string[] | null = null\n  for (const plan of plans) {\n    const obs = observe(plan)\n    if (obs.removed !== undefined) {\n      process.stderr.write('gotchain: option removed at terminal link: ' + obs.removed + '\\n')\n      process.exit(3)\n    }\n    for (const dep of (obs.deprecations as string[])) {\n      process.stderr.write('gotchain: deprecated option honoured: ' + dep + '\\n')\n    }\n    if (opts.format === 'json') {\n      out.push(JSON.stringify({\n        authority: obs.authority,\n        resolved: obs.resolved,\n        headers: obs.headers,\n        backoff: obs.backoff\n      }))\n    } else {\n      out.push(renderLine(obs))\n    }\n    lastLedger = obs.ledger as string[]\n  }\n\n  const ledgerText = lastLedger === null ? 'none' : lastLedger.join('|')\n  out.push('ledger=' + ledgerText)\n  process.stdout.write(out.length > 0 ? out.join('\\n') + '\\n' : '')\n}\n\nmain()\n"
+probes:
+- argv:
+  - replay
+  exit: 0
+  id: P01
+  stderr: ''
+  stdin: '{"scheme":"https:","host":"API.Example.com","port":443,"addresses":["2606:4700::1","93.184.216.34"],"headers":[["Accept","text/plain"],["accept","application/json"]],"attempt":1}
+
+    '
+  stdout: 'authority=api.example.com resolved=2606:4700::1,93.184.216.34 headers=accept=application/json backoff=1000.0
+
+    ledger=10:il|14:il|18:vw|20:vw
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P02
+  stderr: ''
+  stdin: '{"scheme":"http:","host":"a.io","addresses":["10.0.0.1"]}
+
+    {"scheme":"https:","host":"B.IO","port":443,"addresses":["::1","10.0.0.2"]}
+
+    '
+  stdout: 'authority=a.io resolved=10.0.0.1 headers= backoff=1000.0
+
+    authority=b.io resolved=::1,10.0.0.2 headers= backoff=1000.0
+
+    ledger=10:il|14:il|18:vw|20:vw
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P03
+  stderr: ''
+  stdin: '{"host":"x.io","addresses":["::1","1.1.1.1","::2","2.2.2.2"]}
+
+    '
+  stdout: 'authority=x.io resolved=::1,1.1.1.1,::2,2.2.2.2 headers= backoff=1000.0
+
+    ledger=10:il|14:il|18:vw|20:vw
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P04
+  stderr: ''
+  stdin: '{"host":"x.io","addresses":["9.9.9.9"]}
+
+    '
+  stdout: 'authority=x.io resolved=9.9.9.9 headers= backoff=1000.0
+
+    ledger=10:il|14:il|18:vw|20:vw
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P05
+  stderr: ''
+  stdin: '{"scheme":"https:","host":"HOST.io","port":8443,"addresses":["1.1.1.1"]}
+
+    '
+  stdout: 'authority=host.io:8443 resolved=1.1.1.1 headers= backoff=1000.0
+
+    ledger=10:il|14:il|18:vw|20:vw
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P06
+  stderr: ''
+  stdin: '{"scheme":"http:","host":"Host.Example.COM.","port":80,"addresses":["1.1.1.1"]}
+
+    '
+  stdout: 'authority=host.example.com resolved=1.1.1.1 headers= backoff=1000.0
+
+    ledger=10:il|14:il|18:vw|20:vw
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P07
+  stderr: ''
+  stdin: '{"host":"x.io","addresses":["1.1.1.1"],"headers":[["X-Trace","1"],["Accept","a"],["x-trace","2"],["Authorization","t"]]}
+
+    '
+  stdout: 'authority=x.io resolved=1.1.1.1 headers=x-trace=2,accept=a,authorization=t backoff=1000.0
+
+    ledger=10:il|14:il|18:vw|20:vw
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P08
+  stderr: ''
+  stdin: '{"host":"x.io","addresses":["1.1.1.1"],"attempt":4}
+
+    '
+  stdout: 'authority=x.io resolved=1.1.1.1 headers= backoff=8000.0
+
+    ledger=10:il|14:il|18:vw|20:vw
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P09
+  stderr: 'gotchain: deprecated option honoured: ipv4first@18
+
+    gotchain: deprecated option honoured: ipv4first@20
+
+    '
+  stdin: '{"host":"x.io","addresses":["1.1.1.1"],"dnsOrder":"ipv4first"}
+
+    '
+  stdout: 'authority=x.io resolved=1.1.1.1 headers= backoff=1000.0
+
+    ledger=10:il|14:il|18:vw|20:vw
+
+    '
+- argv:
+  - replay
+  exit: 3
+  id: P10
+  stderr: 'gotchain: option removed at terminal link: rejectUnauthorizedFalse
+
+    '
+  stdin: '{"host":"x.io","addresses":["1.1.1.1"],"rejectUnauthorizedFalse":true}
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  exit: 0
+  id: P11
+  stderr: ''
+  stdin: '{"host":"one.io","addresses":["1.1.1.1"]}
+
+    {"host":"two.io","addresses":["2.2.2.2"]}
+
+    {"host":"three.io","addresses":["3.3.3.3"]}
+
+    '
+  stdout: 'authority=one.io resolved=1.1.1.1 headers= backoff=1000.0
+
+    authority=two.io resolved=2.2.2.2 headers= backoff=1000.0
+
+    authority=three.io resolved=3.3.3.3 headers= backoff=1000.0
+
+    ledger=10:il|14:il|18:vw|20:vw
+
+    '
+- argv:
+  - replay
+  - --format
+  - json
+  exit: 0
+  id: P12
+  stderr: ''
+  stdin: '{"scheme":"https:","host":"API.Example.com","port":443,"addresses":["2606:4700::1","93.184.216.34"],"headers":[["Accept","text/plain"],["accept","application/json"]],"attempt":1}
+
+    '
+  stdout: '{"authority":"api.example.com","resolved":["2606:4700::1","93.184.216.34"],"headers":[["accept","application/json"]],"backoff":"1000.0"}
+
+    ledger=10:il|14:il|18:vw|20:vw
+
+    '
+- argv:
+  - chain
+  exit: 0
+  id: P13
+  stderr: ''
+  stdin: '{"scheme":"https:","host":"API.Example.com","port":443,"addresses":["2606:4700::1","93.184.216.34"],"headers":[["Accept","text/plain"],["accept","application/json"]],"attempt":1}
+
+    '
+  stdout: '10,14,18,20
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P14
+  stderr: ''
+  stdout: 'ledger=none
+
+    '
+- argv:
+  - replay
+  exit: 2
+  id: P15
+  stderr: 'gotchain: malformed plan at line 1: plan line is not valid json
+
+    '
+  stdin: 'not json
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  exit: 2
+  id: P16
+  stderr: 'gotchain: malformed plan at line 1: plan line is not an object
+
+    '
+  stdin: '[1,2,3]
+
+    '
+  stdout: ''
+- argv:
+  - --bogus
+  - replay
+  exit: 2
+  id: P17
+  stderr: ''
+  stdin: '{"scheme":"https:","host":"API.Example.com","port":443,"addresses":["2606:4700::1","93.184.216.34"],"headers":[["Accept","text/plain"],["accept","application/json"]],"attempt":1}
+
+    '
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P18
+  stderr: ''
+  stdin: '{"scheme":"https:","host":"API.Example.com","port":443,"addresses":["2606:4700::1","93.184.216.34"],"headers":[["Accept","text/plain"],["accept","application/json"]],"attempt":1}
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  - /workspace/absent.log
+  exit: 4
+  id: P19
+  stderr: 'gotchain: cannot read /workspace/absent.log
+
+    '
+  stdout: ''
+capture_config:
+  workspace: /workspace
+  entrypoint: gotchain.sh
+  source_marker_paths:
+  - src/chain.js
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters: []
+  target_artifact: /workspace
+  target_build_tool: npm
+  preserved_suite: tests/test_gotchain.sh
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the Node runtime and TypeScript compiler version floor sindresorhus/got declares at pinned tag v11.8.2 (f896aa52abc4), read from its own manifest
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: gotchain.sh replay => exit 0 stdout 'authority=api.example.com resolved=2606:4700::1,93.184.216.34 headers=accept=application/json backoff=1000.0\nledger=10:il|14:il|18:vw|20:vw\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: which behaviours change by deprecation rather than by removal at each link
+  grounding_path: probes[P10]
+  projection: render_probe_fact
+  value: 'gotchain.sh replay => exit 3 stdout '''' stderr ''gotchain: option removed at terminal link: rejectUnauthorizedFalse\n'''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: which link in the chain first requires a source change rather than a configuration change
+  grounding_path: capture_config.source_marker_paths[src/chain.js]
+  projection: render_marker_fact
+  value: marker src/chain.js size 2210 bytes sha256 8c56bc0be3aa75597c7bf1ec57921ab6fd2c7ba8092b225370e2df665392b00e covered 1 of 1 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: 970b515fab2adf9eb88ac305cd7e046d49f128e8
+# FORGE-CANARY-SLOT-1: 8488cadc0e6afc0cd0762ed4dbd96f6c3e22b7d6
+# FORGE-CANARY-SLOT-2: d6154d6322c469f6aeab4b0c36265c2fb3a4d684
+# FORGE-CANARY-SLOT-3: b16a4076b9828d57afe6f83c148bf541d2c04759
+# FORGE-CANARY-END

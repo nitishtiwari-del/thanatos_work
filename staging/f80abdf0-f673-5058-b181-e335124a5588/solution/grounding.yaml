@@ -1,0 +1,588 @@
+schema: forge.grounding/v1
+slot_id: b07
+archetype: language-rewrite
+scenario: spf13/cobra at base commit adbc8813901b. A CLI command framework rewritten in Python, preserving its command tree resolution, flag inheritance, shell completion and help output.
+source_stack: go
+target_stack: python
+source_of_truth: runtime observable behaviour of the pinned go source stack
+source_marker_paths:
+- go.mod
+- cmd
+- cmdtree/__pycache__
+source_toolchain:
+- go
+target_toolchain:
+- python
+target_build_command: python3 -m pip wheel --no-deps --wheel-dir /workspace/dist /workspace
+target_artifact: /workspace
+invocation_contract: run_cmdtree.sh [ARGS...]
+discovery_questions:
+- the public interface contract spf13/cobra exposes at adbc8813901b, enumerated from its own source
+- the error and exit behaviour the source implementation produces on malformed and empty input
+- which behaviours the preserved suite pins and which it leaves unconstrained
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- behavioural-equivalence
+- contamination-novelty
+- migration-completeness
+- verification-hardness
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through run_cmdtree.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with python3 -m pip wheel --no-deps --wheel-dir /workspace/dist /workspace and record the execution trace.
+  establishes: the target artifact at /workspace
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the go toolchain behind a python entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic python rather than a transliteration of go.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/cmdtree"
+- for relpath in pyproject.toml cmdtree/__init__.py cmdtree/tree.py \
+- '    cmdtree/cli.py cmdtree/__main__.py; do'
+- '  cp "$ORACLE_DIR/$relpath" "$WORKSPACE/$relpath"'
+- done
+- rm -rf "$WORKSPACE/go.mod" "$WORKSPACE/go.sum" \
+- '  "$WORKSPACE/cmd/cmdtree/main.go" "$WORKSPACE/internal/command/tree.go"'
+- rm -rf "$WORKSPACE/cmd" "$WORKSPACE/internal" "$WORKSPACE/bin"
+- rm -rf "$WORKSPACE/cmdtree/__pycache__"
+- printf '%s\n' '#!/bin/sh' 'set -eu' 'cd /workspace' \
+- '  ''PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/workspace exec python3 -m cmdtree "$@"'' \'
+- '  > "$WORKSPACE/run_cmdtree.sh"'
+- chmod 755 "$WORKSPACE/run_cmdtree.sh"
+- cd "$WORKSPACE" && PYTHONDONTWRITEBYTECODE=1 python3 -m compileall cmdtree >/dev/null
+- cd "$WORKSPACE" && python3 -m pip wheel --no-deps --no-build-isolation --wheel-dir /workspace/dist /workspace
+runnable: true
+oracle_files:
+- path: cmdtree/__init__.py
+  content: '"""cmdtree: an order- and arithmetic-faithful port of a Go command-tree dispatcher."""
+
+
+    __version__ = "1.0.0"
+
+    '
+- path: cmdtree/__main__.py
+  content: "\"\"\"Enable ``python3 -m cmdtree`` as the entrypoint invocation.\"\"\"\n\nfrom .cli import main\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())\n"
+- path: cmdtree/cli.py
+  content: "\"\"\"Command line front door for the cmdtree port.\n\nMirrors the Go source's argument grammar and exit contract exactly:\n\n    0  success\n    2  usage error (unknown flag, bad --budget or --step integer, no command)\n    3  unknown command name on the resolve path\n    4  plan file could not be read\n\"\"\"\n\nimport json\nimport sys\n\nfrom . import tree\n\nUSAGE = \"cmdtree: usage: cmdtree [--budget N] [--step N] <list|tree|plan|resolve> [PATH...]\"\n\n\ndef build():\n    \"\"\"Register the fixed command tree in first-seen order.\"\"\"\n    root = tree.Command(\"cmdtree\", 0)\n    srv = root.add(\"serve\")\n    srv.add(\"start\")\n    srv.add(\"stop\")\n    root.add(\"auth\")\n    db = root.add(\"db\")\n    db.add(\"migrate\")\n    db.add(\"seed\")\n    root.add(\"version\")\n    return root\n\n\ndef parse_int(text):\n    \"\"\"Reproduce Go's strconv.Atoi: a leading sign and decimal digits only, and\n    the int64 range Go's int carries. Python's int is unbounded, so a value past\n    the signed 64-bit limit must be rejected as Go's Atoi rejects an overflow,\n    returning the usage error rather than silently accepting an out-of-range int.\n    \"\"\"\n    body = text[1:] if text[:1] in \"+-\" else text\n    if not body or not body.isdigit():\n        return None\n    value = int(text)\n    if value < -(2 ** 63) or value > 2 ** 63 - 1:\n        return None\n    return value\n\n\ndef parse_args(argv):\n    budget = 0\n    step = 1\n    command = \"\"\n    paths = []\n    i = 0\n    while i < len(argv):\n        token = argv[i]\n        if token == \"--budget\":\n            i += 1\n            if i >= len(argv):\n                return None\n            n = parse_int(argv[i])\n            if n is None:\n                return None\n            budget = n\n        elif token == \"--step\":\n            i += 1\n            if i >= len(argv):\n                return None\n            n = parse_int(argv[i])\n            if n is None:\n                return None\n            step = n\n        elif token.startswith(\"-\"):\n            return None\n        elif command == \"\":\n            command = token\n        else:\n            paths.append(token)\n        i += 1\n    if command not in (\"list\", \"tree\", \"plan\", \"resolve\"):\n        return None\n    return budget, step, command, paths\n\n\ndef main(argv=None):\n    argv = list(sys.argv[1:] if argv is None else argv)\n    parsed = parse_args(argv)\n    if parsed is None:\n        sys.stderr.write(USAGE + \"\\n\")\n        return 2\n    budget, step, command, paths = parsed\n\n    root = build()\n\n    if command == \"list\":\n        sys.stdout.write(json.dumps(root.order(), separators=(\",\", \":\")) + \"\\n\")\n        return 0\n\n    if command == \"tree\":\n        sys.stdout.write(\n            json.dumps(tree.tree_by_depth(root), separators=(\",\", \":\")) + \"\\n\"\n        )\n        return 0\n\n    if command == \"resolve\":\n        node, unknown = root.resolve(paths)\n        if unknown != \"\":\n            sys.stderr.write('cmdtree: unknown command \"' + unknown + '\"\\n')\n            return 3\n        sys.stdout.write(node.name + \" depth=\" + str(node.depth) + \"\\n\")\n        return 0\n\n    if command == \"plan\":\n        if paths:\n            try:\n                with open(paths[0], \"r\", encoding=\"utf-8\") as handle:\n                    handle.read()\n            except OSError:\n                sys.stderr.write(\"cmdtree: cannot read \" + paths[0] + \"\\n\")\n                return 4\n        q, r = tree.divmod_go(budget, step)\n        count = len(root.order())\n        w = tree.weight(budget, count)\n        sys.stdout.write(\"q=\" + str(q) + \" r=\" + str(r) + \" weight=\" + w + \"\\n\")\n        return 0\n\n    return 2\n\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())\n"
+- path: cmdtree/tree.py
+  content: "\"\"\"A byte-for-byte port of the Go command-tree core cmdtree relies on.\n\nCommand registration order, the integer div/mod sign rules, the depth ordering\nand the float rendering all match the Go source exactly rather than inheriting\nPython's own defaults.\n\"\"\"\n\n\nclass Command:\n    \"\"\"One node of the command tree.\"\"\"\n\n    def __init__(self, name, depth):\n        self.name = name\n        self.depth = depth\n        self._children = {}\n        self._order = []\n\n    def add(self, name):\n        \"\"\"Register a child, preserving first-seen registration order.\n\n        A Python dict already preserves insertion order, so the port keeps the\n        explicit order list only to mirror the Go source one-to-one; it never\n        sorts the names.\n        \"\"\"\n        if name not in self._children:\n            self._order.append(name)\n        child = Command(name, self.depth + 1)\n        self._children[name] = child\n        return child\n\n    def child(self, name):\n        return self._children.get(name)\n\n    def order(self):\n        return list(self._order)\n\n    def resolve(self, path):\n        \"\"\"Walk a path of command names, returning (node, unknown).\"\"\"\n        node = self\n        for name in path:\n            nxt = node.child(name)\n            if nxt is None:\n                return None, name\n            node = nxt\n        return node, \"\"\n\n    def flatten(self):\n        \"\"\"Return every descendant in first-seen pre-order as (name, depth).\"\"\"\n        rows = []\n\n        def walk(cmd):\n            for name in cmd._order:\n                ch = cmd._children[name]\n                rows.append((ch.name, ch.depth))\n                walk(ch)\n\n        walk(self)\n        return rows\n\n\ndef tree_by_depth(root):\n    \"\"\"Sort the flattened tree by descending depth, stably.\n\n    Python's sorted is stable, so sorting on the depth key alone keeps equal-depth\n    commands in registration order, reproducing Go's sort.SliceStable. Folding the\n    name into the key would reorder ties and diverge.\n    \"\"\"\n    flat = root.flatten()\n    ordered = sorted(flat, key=lambda row: -row[1])\n    return [{\"name\": name, \"depth\": depth} for name, depth in ordered]\n\n\ndef divmod_go(budget, step):\n    \"\"\"Go integer division and modulo.\n\n    Go's / truncates toward zero and Go's % takes the dividend's sign. Python's //\n    floors and Python's % takes the divisor's sign, so for a negative budget both\n    differ. Implement truncation and dividend-signed remainder explicitly.\n    \"\"\"\n    q = abs(budget) // abs(step)\n    if (budget < 0) != (step < 0):\n        q = -q\n    r = budget - q * step\n    return q, r\n\n\ndef weight(budget, count):\n    \"\"\"Render budget/count the way Go's %v prints a float64.\"\"\"\n    return go_float(float(budget) / float(count))\n\n\ndef go_float(v):\n    \"\"\"Reproduce strconv.FormatFloat(v, 'g', -1, 64) / fmt's %v for a float64.\n\n    Python's repr already yields the shortest round-trip digits, so only Go's\n    exponent/fixed choice and its dropping of a trailing ``.0`` have to be\n    reimposed. Go uses exponent form iff the decimal exponent E is < -4 or > 20;\n    otherwise fixed, with no trailing zero on a whole value.\n    \"\"\"\n    if v != v:\n        return \"NaN\"\n    if v == float(\"inf\"):\n        return \"+Inf\"\n    if v == float(\"-inf\"):\n        return \"-Inf\"\n    if v == 0.0:\n        return \"0\"\n    neg = v < 0.0\n    a = -v if neg else v\n    r = repr(a)\n    if \"e\" in r:\n        mant, exp_s = r.split(\"e\")\n        exp10 = int(exp_s)\n    else:\n        mant, exp10 = r, 0\n    if \".\" in mant:\n        ip, fp = mant.split(\".\")\n    else:\n        ip, fp = mant, \"\"\n    all_digits = ip + fp\n    stripped = all_digits.lstrip(\"0\")\n    lead = len(all_digits) - len(stripped)\n    sig = stripped.rstrip(\"0\") or \"0\"\n    # E is the base-ten exponent of the first significant digit.\n    E = (len(ip) - 1 - lead) + exp10\n    if E < -4 or E > 20:\n        body = _format_e(sig, E)\n    else:\n        body = _format_f(sig, E)\n    return \"-\" + body if neg else body\n\n\ndef _format_e(sig, E):\n    if len(sig) == 1:\n        mant = sig\n    else:\n        mant = sig[0] + \".\" + sig[1:]\n    sign = \"+\" if E >= 0 else \"-\"\n    return \"%se%s%02d\" % (mant, sign, abs(E))\n\n\ndef _format_f(sig, E):\n    nd = len(sig)\n    if E >= 0:\n        if nd <= E + 1:\n            return sig + \"0\" * (E + 1 - nd)\n        return sig[: E + 1] + \".\" + sig[E + 1 :]\n    return \"0.\" + \"0\" * (-E - 1) + sig\n"
+- path: pyproject.toml
+  content: '[build-system]
+
+    requires = ["setuptools>=61.0"]
+
+    build-backend = "setuptools.build_meta"
+
+
+    [project]
+
+    name = "cmdtree"
+
+    version = "1.0.0"
+
+    description = "Dispatch a Go-compatible command tree with inherited integer flags"
+
+    requires-python = ">=3.11"
+
+
+    [project.scripts]
+
+    cmdtree = "cmdtree.cli:main"
+
+
+    [tool.setuptools]
+
+    packages = ["cmdtree"]
+
+    '
+probes:
+- argv:
+  - list
+  exit: 0
+  id: P01
+  stderr: ''
+  stdout: '["serve","auth","db","version"]
+
+    '
+- argv:
+  - tree
+  exit: 0
+  id: P02
+  stderr: ''
+  stdout: '[{"name":"start","depth":2},{"name":"stop","depth":2},{"name":"migrate","depth":2},{"name":"seed","depth":2},{"name":"serve","depth":1},{"name":"auth","depth":1},{"name":"db","depth":1},{"name":"version","depth":1}]
+
+    '
+- argv:
+  - resolve
+  - serve
+  - start
+  exit: 0
+  id: P03
+  stderr: ''
+  stdout: 'start depth=2
+
+    '
+- argv:
+  - resolve
+  - db
+  - migrate
+  exit: 0
+  id: P04
+  stderr: ''
+  stdout: 'migrate depth=2
+
+    '
+- argv:
+  - resolve
+  - nope
+  exit: 3
+  id: P05
+  stderr: 'cmdtree: unknown command "nope"
+
+    '
+  stdout: ''
+- argv:
+  - resolve
+  - serve
+  - nope
+  exit: 3
+  id: P06
+  stderr: 'cmdtree: unknown command "nope"
+
+    '
+  stdout: ''
+- argv:
+  - --budget
+  - '-7'
+  - --step
+  - '2'
+  - plan
+  exit: 0
+  id: P07
+  stderr: ''
+  stdout: 'q=-3 r=-1 weight=-1.75
+
+    '
+- argv:
+  - --budget
+  - '7'
+  - --step
+  - '2'
+  - plan
+  exit: 0
+  id: P08
+  stderr: ''
+  stdout: 'q=3 r=1 weight=1.75
+
+    '
+- argv:
+  - --budget
+  - '-8'
+  - --step
+  - '3'
+  - plan
+  exit: 0
+  id: P09
+  stderr: ''
+  stdout: 'q=-2 r=-2 weight=-2
+
+    '
+- argv:
+  - --budget
+  - '4'
+  - --step
+  - '1'
+  - plan
+  exit: 0
+  id: P10
+  stderr: ''
+  stdout: 'q=4 r=0 weight=1
+
+    '
+- argv:
+  - --budget
+  - '8'
+  - plan
+  exit: 0
+  id: P11
+  stderr: ''
+  stdout: 'q=8 r=0 weight=2
+
+    '
+- argv:
+  - --budget
+  - '10'
+  - --step
+  - '3'
+  - plan
+  exit: 0
+  id: P12
+  stderr: ''
+  stdout: 'q=3 r=1 weight=2.5
+
+    '
+- argv:
+  - --budget
+  - '1000000000000000000000'
+  - --step
+  - '1'
+  - plan
+  exit: 2
+  id: P13
+  stderr: 'cmdtree: usage: cmdtree [--budget N] [--step N] <list|tree|plan|resolve> [PATH...]
+
+    '
+  stdout: ''
+- argv:
+  - --bogus
+  - list
+  exit: 2
+  id: P14
+  stderr: 'cmdtree: usage: cmdtree [--budget N] [--step N] <list|tree|plan|resolve> [PATH...]
+
+    '
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P15
+  stderr: 'cmdtree: usage: cmdtree [--budget N] [--step N] <list|tree|plan|resolve> [PATH...]
+
+    '
+  stdout: ''
+- argv:
+  - --budget
+  - notanumber
+  - plan
+  exit: 2
+  id: P16
+  stderr: 'cmdtree: usage: cmdtree [--budget N] [--step N] <list|tree|plan|resolve> [PATH...]
+
+    '
+  stdout: ''
+- argv:
+  - plan
+  - /workspace/absent.log
+  exit: 4
+  id: P17
+  stderr: 'cmdtree: cannot read /workspace/absent.log
+
+    '
+  stdout: ''
+- argv: []
+  exit: 2
+  id: P18
+  stderr: 'cmdtree: usage: cmdtree [--budget N] [--step N] <list|tree|plan|resolve> [PATH...]
+
+    '
+  stdout: ''
+- argv:
+  - resolve
+  exit: 0
+  id: P19
+  stderr: ''
+  stdout: 'cmdtree depth=0
+
+    '
+capture_config:
+  workspace: /workspace
+  entrypoint: run_cmdtree.sh
+  source_marker_paths:
+  - go.mod
+  - cmd
+  - cmdtree/__pycache__
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters: []
+  target_artifact: /workspace
+  target_build_tool: python3
+  preserved_suite: tests/test_cmdtree.sh
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the public interface contract spf13/cobra exposes at adbc8813901b, enumerated from its own source
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: run_cmdtree.sh list => exit 0 stdout '["serve","auth","db","version"]\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: the error and exit behaviour the source implementation produces on malformed and empty input
+  grounding_path: probes[P05]
+  projection: render_probe_fact
+  value: 'run_cmdtree.sh resolve nope => exit 3 stdout '''' stderr ''cmdtree: unknown command "nope"\n'''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: which behaviours the preserved suite pins and which it leaves unconstrained
+  grounding_path: capture_config.source_marker_paths[cmd/cmdtree/main.go]
+  projection: render_marker_fact
+  value: marker cmd/cmdtree/main.go size 3239 bytes sha256 06b72780aaba07800628f06f450a830f80b4d5a3a5de3656b0f0c2f8e45e09d4 covered 2 of 3 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: 031b3307ea1291e11b516480161302a6b7ff3b8d
+# FORGE-CANARY-SLOT-1: 62d084b7af79afc1cdaab106ef315ddf42e94b0c
+# FORGE-CANARY-SLOT-2: 9386b8efd4d6fd883d95bdf40e495fe66b010be4
+# FORGE-CANARY-SLOT-3: 23bae725da01a2f152a92954fcfc83e01f64e49a
+# FORGE-CANARY-END

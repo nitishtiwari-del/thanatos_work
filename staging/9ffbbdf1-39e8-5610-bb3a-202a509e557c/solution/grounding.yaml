@@ -1,0 +1,630 @@
+schema: forge.grounding/v1
+slot_id: b30
+archetype: version-upgrade-chain
+scenario: serde-rs/json at pinned release v1.0.100, commit d2fce19685bf. A JSON serialization library carried from a Rust 1.71 and edition 2021 floor across a pinned toolchain chain to Rust 1.85 and edition 2024, resolving the edition migration and trait-resolution changes it introduces.
+source_stack: rust
+target_stack: rust
+source_of_truth: runtime observable behaviour of the pinned rust source stack
+source_marker_paths:
+- src/links.rs
+source_toolchain:
+- rust
+target_toolchain:
+- rust
+target_build_command: cargo build --release --manifest-path /workspace/Cargo.toml
+target_artifact: /workspace
+invocation_contract: run_jsonchain.sh [ARGS...]
+discovery_questions:
+- the Rust toolchain and edition floor serde-rs/json declares at pinned tag v1.0.100 (d2fce19685bf), read from its own manifest
+- which behaviours change by deprecation rather than by removal at each link
+- which link in the chain first requires a source change rather than a configuration change
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- chained-horizon-statefulness
+- migration-completeness
+- saturation-resistance
+- time-horizon
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through run_jsonchain.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with cargo build --release --manifest-path /workspace/Cargo.toml and record the execution trace.
+  establishes: the target artifact at /workspace
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the rust toolchain behind a rust entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic rust rather than a transliteration of rust.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/src"
+- cp "$ORACLE_DIR/Cargo.toml" "$WORKSPACE/Cargo.toml"
+- cp "$ORACLE_DIR/src/json.rs" "$WORKSPACE/src/json.rs"
+- cp "$ORACLE_DIR/src/chain.rs" "$WORKSPACE/src/chain.rs"
+- cp "$ORACLE_DIR/src/main.rs" "$WORKSPACE/src/main.rs"
+- rm -rf "$WORKSPACE/src/links.rs" "$WORKSPACE/src/fold.rs"
+- printf '%s\n' '#!/bin/sh' 'set -eu' 'cd /workspace' 'exec /workspace/target/release/jsonchain "$@"' > "$WORKSPACE/run_jsonchain.sh"
+- chmod 755 "$WORKSPACE/run_jsonchain.sh"
+- cd "$WORKSPACE" && cargo build --release --manifest-path /workspace/Cargo.toml
+runnable: true
+oracle_files:
+- path: Cargo.toml
+  content: '[package]
+
+    name = "jsonchain"
+
+    version = "2.0.0"
+
+    edition = "2024"
+
+    rust-version = "1.85"
+
+
+    [[bin]]
+
+    name = "jsonchain"
+
+    path = "src/main.rs"
+
+
+    [profile.release]
+
+    opt-level = 1
+
+    '
+- path: src/json.rs
+  content: "// A minimal JSON line decoder, standard library only, carried unchanged from\n// the source onto edition 2024. It decodes the migration-record shape the fold\n// needs; the edition-chain behaviour this slot grades lives in the fold module,\n// not in the codec.\n\n#[derive(Clone)]\npub enum Value {\n    Str(String),\n    Num(f64),\n    Bool(bool),\n    Null,\n    Obj(Object),\n    Arr,\n}\n\n#[derive(Clone)]\npub struct Object {\n    pub keys: Vec<String>,\n    pub vals: Vec<Value>,\n}\n\nimpl Object {\n    pub fn get(&self, key: &str) -> Option<&Value> {\n        self.keys.iter().position(|k| k == key).map(|i| &self.vals[i])\n    }\n    pub fn get_str(&self, key: &str) -> Option<String> {\n        match self.get(key) {\n            Some(Value::Str(s)) => Some(s.clone()),\n            _ => None,\n        }\n    }\n    pub fn get_num(&self, key: &str) -> Option<f64> {\n        match self.get(key) {\n            Some(Value::Num(n)) => Some(*n),\n            _ => None,\n        }\n    }\n    pub fn get_obj(&self, key: &str) -> Option<&Object> {\n        match self.get(key) {\n            Some(Value::Obj(o)) => Some(o),\n            _ => None,\n        }\n    }\n}\n\npub fn parse_object(s: &str) -> Result<Option<Object>, ()> {\n    let chars: Vec<char> = s.chars().collect();\n    let mut p = Parser { chars, i: 0 };\n    p.skip_ws();\n    let is_object = p.peek() == Some('{');\n    let node = p.parse_value()?;\n    p.skip_ws();\n    if p.i != p.chars.len() {\n        return Err(());\n    }\n    match (is_object, node) {\n        (true, Value::Obj(obj)) => Ok(Some(obj)),\n        _ => Ok(None),\n    }\n}\n\nstruct Parser {\n    chars: Vec<char>,\n    i: usize,\n}\n\nimpl Parser {\n    fn peek(&self) -> Option<char> {\n        self.chars.get(self.i).copied()\n    }\n\n    fn skip_ws(&mut self) {\n        while let Some(c) = self.peek() {\n            if c == ' ' || c == '\\t' || c == '\\n' || c == '\\r' {\n                self.i += 1;\n            } else {\n                break;\n            }\n        }\n    }\n\n    fn parse_value(&mut self) -> Result<Value, ()> {\n        self.skip_ws();\n        match self.peek() {\n            Some('{') => self.parse_object_value(),\n            Some('[') => {\n                self.parse_array()?;\n                Ok(Value::Arr)\n            }\n            Some('\"') => Ok(Value::Str(self.parse_string()?)),\n            Some('t') | Some('f') => Ok(Value::Bool(self.parse_bool()?)),\n            Some('n') => {\n                self.parse_null()?;\n                Ok(Value::Null)\n            }\n            Some(c) if c == '-' || c.is_ascii_digit() => Ok(Value::Num(self.parse_number()?)),\n            _ => Err(()),\n        }\n    }\n\n    fn parse_object_value(&mut self) -> Result<Value, ()> {\n        self.i += 1;\n        let mut keys: Vec<String> = Vec::new();\n        let mut vals: Vec<Value> = Vec::new();\n        self.skip_ws();\n        if self.peek() == Some('}') {\n            self.i += 1;\n            return Ok(Value::Obj(Object { keys, vals }));\n        }\n        loop {\n            self.skip_ws();\n            if self.peek() != Some('\"') {\n                return Err(());\n            }\n            let key = self.parse_string()?;\n            self.skip_ws();\n            if self.peek() != Some(':') {\n                return Err(());\n            }\n            self.i += 1;\n            let val = self.parse_value()?;\n            keys.push(key);\n            vals.push(val);\n            self.skip_ws();\n            match self.peek() {\n                Some(',') => {\n                    self.i += 1;\n                    continue;\n                }\n                Some('}') => {\n                    self.i += 1;\n                    break;\n                }\n                _ => return Err(()),\n            }\n        }\n        Ok(Value::Obj(Object { keys, vals }))\n    }\n\n    fn parse_array(&mut self) -> Result<(), ()> {\n        self.i += 1;\n        self.skip_ws();\n        if self.peek() == Some(']') {\n            self.i += 1;\n            return Ok(());\n        }\n        loop {\n            self.parse_value()?;\n            self.skip_ws();\n            match self.peek() {\n                Some(',') => {\n                    self.i += 1;\n                    continue;\n                }\n                Some(']') => {\n                    self.i += 1;\n                    break;\n                }\n                _ => return Err(()),\n            }\n        }\n        Ok(())\n    }\n\n    fn parse_string(&mut self) -> Result<String, ()> {\n        self.i += 1;\n        let mut out = String::new();\n        loop {\n            match self.peek() {\n                None => return Err(()),\n                Some('\"') => {\n                    self.i += 1;\n                    return Ok(out);\n                }\n                Some('\\\\') => {\n                    self.i += 1;\n                    match self.peek() {\n                        Some('\"') => out.push('\"'),\n                        Some('\\\\') => out.push('\\\\'),\n                        Some('/') => out.push('/'),\n                        Some('n') => out.push('\\n'),\n                        Some('t') => out.push('\\t'),\n                        Some('r') => out.push('\\r'),\n                        _ => return Err(()),\n                    }\n                    self.i += 1;\n                }\n                Some(c) => {\n                    out.push(c);\n                    self.i += 1;\n                }\n            }\n        }\n    }\n\n    fn parse_number(&mut self) -> Result<f64, ()> {\n        let start = self.i;\n        if self.peek() == Some('-') {\n            self.i += 1;\n        }\n        while let Some(c) = self.peek() {\n            if c.is_ascii_digit() || c == '.' || c == 'e' || c == 'E' || c == '+' || c == '-' {\n                self.i += 1;\n            } else {\n                break;\n            }\n        }\n        let slice: String = self.chars[start..self.i].iter().collect();\n        slice.parse::<f64>().map_err(|_| ())\n    }\n\n    fn parse_bool(&mut self) -> Result<bool, ()> {\n        if self.chars[self.i..].starts_with(&['t', 'r', 'u', 'e']) {\n            self.i += 4;\n            Ok(true)\n        } else if self.chars[self.i..].starts_with(&['f', 'a', 'l', 's', 'e']) {\n            self.i += 5;\n            Ok(false)\n        } else {\n            Err(())\n        }\n    }\n\n    fn parse_null(&mut self) -> Result<(), ()> {\n        if self.chars[self.i..].starts_with(&['n', 'u', 'l', 'l']) {\n            self.i += 4;\n            Ok(())\n        } else {\n            Err(())\n        }\n    }\n}\n"
+- path: src/chain.rs
+  content: "// The edition-chain fold, re-expressed for the terminal 2024 / 1.85 toolchain.\n//\n// The source split its behaviour across links.rs and fold.rs; this port folds\n// both into one module, because the migrated tree no longer carries the source\n// marker layout. The chain table and every per-link edition and toolchain rule\n// are encoded explicitly: the terminal toolchain cannot be trusted to reproduce\n// an earlier link's default, so each rule is gated on the link's position in the\n// chain.\n\nuse crate::json::Object;\n\npub struct Link {\n    pub toolchain: &'static str,\n    pub edition: &'static str,\n}\n\npub const CHAIN: &[Link] = &[\n    Link { toolchain: \"1.36\", edition: \"2018\" },\n    Link { toolchain: \"1.56\", edition: \"2021\" },\n    Link { toolchain: \"1.75\", edition: \"2021\" },\n    Link { toolchain: \"1.85\", edition: \"2024\" },\n];\n\npub const INTO_ITER_OWNED_FROM: usize = 1;\npub const DISJOINT_CAPTURE_FROM: usize = 1;\npub const NEVER_FALLBACK_FROM: usize = 3;\npub const SATURATING_FOLD_FROM: usize = 2;\npub const TERMINAL: usize = 3;\n\npub fn active_at(landing: usize, link: usize) -> bool {\n    link >= landing\n}\n\npub fn index_of(toolchain: &str) -> Option<usize> {\n    CHAIN.iter().position(|l| l.toolchain == toolchain)\n}\n\npub struct Terminal {\n    pub owned: u64,\n    pub render: String,\n}\n\npub struct State {\n    pub order: Vec<String>,\n    pub keys: Vec<String>,\n    pub terminals: Vec<Terminal>,\n    pub drops: u64,\n    pub fold: u64,\n    pub total: f64,\n}\n\n// Render an f64 through Rust's shortest round-trip, matching the source: a whole\n// value renders \"4\" and a half renders \"2.5\", never a fixed-precision form.\npub fn render_f64(v: f64) -> String {\n    v.to_string()\n}\n\nfn absorb_owned(elems: usize, link: usize) -> u64 {\n    // The terminal edition yields owned values at every link; gate the absorption\n    // behind the 2021 link so the 2018 link absorbs nothing, matching the source.\n    if active_at(INTO_ITER_OWNED_FROM, link) {\n        elems as u64\n    } else {\n        0\n    }\n}\n\nfn capture_drops(arity: u64, link: usize) -> u64 {\n    // Gate the whole-struct drop on the 2018 link; drop one from the 2021 link.\n    if active_at(DISJOINT_CAPTURE_FROM, link) {\n        1\n    } else {\n        arity\n    }\n}\n\nfn fallback_render(link: usize) -> String {\n    // Gate the diverging \"never\" render on the edition 2024 terminal link.\n    if active_at(NEVER_FALLBACK_FROM, link) {\n        \"never\".to_string()\n    } else {\n        \"()\".to_string()\n    }\n}\n\nfn fold_weight(running: u64, weight: u64, link: usize) -> u64 {\n    // saturating_add exists on 1.85, so gate saturation on the 1.75 link and wrap\n    // before it, matching the source toolchain policy change.\n    if active_at(SATURATING_FOLD_FROM, link) {\n        running.saturating_add(weight)\n    } else {\n        running.wrapping_add(weight)\n    }\n}\n\npub fn fold(records: &[(String, Object)]) -> State {\n    let mut state = State {\n        order: Vec::new(),\n        keys: Vec::new(),\n        terminals: Vec::new(),\n        drops: 0,\n        fold: 0,\n        total: 0.0,\n    };\n    for (key, body) in records {\n        let elems = match body.get_num(\"elems\") {\n            Some(n) => n as usize,\n            None => 1,\n        };\n        let arity = match body.get_num(\"arity\") {\n            Some(n) => n as u64,\n            None => 1,\n        };\n        let weight_f = body.get_num(\"weight\").unwrap_or(0.0);\n        let weight = weight_f as u64;\n        let mut owned: u64 = 0;\n        for link in 0..CHAIN.len() {\n            owned += absorb_owned(elems, link);\n            state.drops = state.drops.wrapping_add(capture_drops(arity, link));\n            state.fold = fold_weight(state.fold, weight, link);\n        }\n        state.total += weight_f;\n        let render = fallback_render(TERMINAL);\n        if !state.keys.contains(key) {\n            state.order.push(key.clone());\n        }\n        state.keys.push(key.clone());\n        state.terminals.push(Terminal { owned, render });\n    }\n    state\n}\n"
+- path: src/main.rs
+  content: "// Command line front door for jsonchain, ported onto the terminal 2024 / 1.85\n// toolchain. Behaviour, terminal state, rendering and exit contract are pinned to\n// the source version-chain contract.\n//\n// Invocation:\n//   jsonchain [--apply LINK] [--format FORMAT] <replay|links> [PATH...]\n//\n// Exit contract:\n//   0  the stream replayed\n//   2  usage error\n//   3  a record line is not a JSON object; stderr names the one-based line\n//   4  input path could not be read\n//   5  a migration step named with --apply is out of chain order\n\nmod chain;\nmod json;\n\nuse std::io::{Read, Write};\n\nstruct Options {\n    apply: Vec<String>,\n    format: String,\n    command: String,\n    paths: Vec<String>,\n}\n\nstruct Malformed {\n    line: usize,\n    reason: String,\n}\n\nfn parse_args(argv: &[String]) -> Option<Options> {\n    let mut opts = Options {\n        apply: Vec::new(),\n        format: \"line\".to_string(),\n        command: String::new(),\n        paths: Vec::new(),\n    };\n    let mut i = 0;\n    while i < argv.len() {\n        let token = &argv[i];\n        if token == \"--apply\" {\n            i += 1;\n            if i >= argv.len() {\n                return None;\n            }\n            opts.apply.push(argv[i].clone());\n        } else if token == \"--format\" {\n            i += 1;\n            if i >= argv.len() || (argv[i] != \"line\" && argv[i] != \"json\") {\n                return None;\n            }\n            opts.format = argv[i].clone();\n        } else if token.starts_with('-') {\n            return None;\n        } else if opts.command.is_empty() {\n            opts.command = token.clone();\n        } else {\n            opts.paths.push(token.clone());\n        }\n        i += 1;\n    }\n    if opts.command != \"replay\" && opts.command != \"links\" {\n        return None;\n    }\n    Some(opts)\n}\n\nfn check_order(applied: &[String]) -> Result<(), String> {\n    let mut seen: i64 = -1;\n    for link in applied {\n        match chain::index_of(link) {\n            None => return Err(link.clone()),\n            Some(position) => {\n                if position as i64 <= seen {\n                    return Err(link.clone());\n                }\n                seen = position as i64;\n            }\n        }\n    }\n    Ok(())\n}\n\nenum ReadResult {\n    Ok(String),\n    Unreadable,\n}\n\nfn read_payload(opts: &Options) -> ReadResult {\n    if !opts.paths.is_empty() {\n        let mut chunks = String::new();\n        for path in &opts.paths {\n            match std::fs::read_to_string(path) {\n                Ok(blob) => chunks.push_str(&blob),\n                Err(_) => {\n                    let _ = writeln!(std::io::stderr(), \"jsonchain: cannot read {}\", path);\n                    return ReadResult::Unreadable;\n                }\n            }\n        }\n        ReadResult::Ok(chunks)\n    } else {\n        let mut blob = String::new();\n        let _ = std::io::stdin().read_to_string(&mut blob);\n        ReadResult::Ok(blob)\n    }\n}\n\nfn parse_records(payload: &str) -> Result<Vec<(String, json::Object)>, Malformed> {\n    let mut records: Vec<(String, json::Object)> = Vec::new();\n    for (offset, raw) in payload.split('\\n').enumerate() {\n        let line = offset + 1;\n        if raw.trim().is_empty() {\n            continue;\n        }\n        let object = match json::parse_object(raw) {\n            Err(()) => {\n                return Err(Malformed { line, reason: \"record line is not valid json\".to_string() })\n            }\n            Ok(None) => {\n                return Err(Malformed { line, reason: \"record line is not an object\".to_string() })\n            }\n            Ok(Some(obj)) => obj,\n        };\n        let key = match object.get_str(\"key\") {\n            Some(k) => k,\n            None => {\n                return Err(Malformed { line, reason: \"missing field key\".to_string() })\n            }\n        };\n        if object.get(\"elems\").is_none() {\n            return Err(Malformed { line, reason: \"missing field elems\".to_string() });\n        }\n        records.push((key, object));\n    }\n    Ok(records)\n}\n\nfn esc(s: &str) -> String {\n    let mut out = String::new();\n    for c in s.chars() {\n        match c {\n            '\"' => out.push_str(\"\\\\\\\"\"),\n            '\\\\' => out.push_str(\"\\\\\\\\\"),\n            _ => out.push(c),\n        }\n    }\n    out\n}\n\nfn render(state: &chain::State, fmt: &str) -> String {\n    let mut lines: Vec<String> = Vec::new();\n    if fmt == \"json\" {\n        let mut body = String::from(\"{\\\"terminal\\\":{\");\n        for (i, key) in state.order.iter().enumerate() {\n            let position = state.keys.iter().rposition(|k| k == key).unwrap();\n            let t = &state.terminals[position];\n            if i > 0 {\n                body.push(',');\n            }\n            body.push_str(&format!(\n                \"\\\"{}\\\":{{\\\"owned\\\":{},\\\"render\\\":\\\"{}\\\"}}\",\n                esc(key),\n                t.owned,\n                esc(&t.render)\n            ));\n        }\n        body.push_str(&format!(\n            \"}},\\\"drops\\\":{},\\\"fold\\\":{},\\\"total\\\":\\\"{}\\\"}}\",\n            state.drops,\n            state.fold,\n            chain::render_f64(state.total)\n        ));\n        return body;\n    }\n    for key in &state.order {\n        let position = state.keys.iter().rposition(|k| k == key).unwrap();\n        let t = &state.terminals[position];\n        lines.push(format!(\n            \"{} {{\\\"owned\\\":{},\\\"render\\\":\\\"{}\\\"}}\",\n            key,\n            t.owned,\n            esc(&t.render)\n        ));\n    }\n    lines.push(format!(\"drops={}\", state.drops));\n    lines.push(format!(\"fold={}\", state.fold));\n    lines.push(format!(\"total={}\", chain::render_f64(state.total)));\n    lines.join(\"\\n\")\n}\n\nfn run() -> i32 {\n    let argv: Vec<String> = std::env::args().skip(1).collect();\n    let opts = match parse_args(&argv) {\n        Some(o) => o,\n        None => return 2,\n    };\n\n    if opts.command == \"links\" {\n        let names: Vec<String> = chain::CHAIN\n            .iter()\n            .map(|l| format!(\"{} {}\", l.toolchain, l.edition))\n            .collect();\n        println!(\"{}\", names.join(\"\\n\"));\n        return 0;\n    }\n\n    if let Err(link) = check_order(&opts.apply) {\n        let _ = writeln!(\n            std::io::stderr(),\n            \"jsonchain: migration step out of order at link {}\",\n            link\n        );\n        return 5;\n    }\n\n    let payload = match read_payload(&opts) {\n        ReadResult::Unreadable => return 4,\n        ReadResult::Ok(p) => p,\n    };\n\n    let records = match parse_records(&payload) {\n        Err(bad) => {\n            let _ = writeln!(\n                std::io::stderr(),\n                \"jsonchain: malformed record at line {}: {}\",\n                bad.line,\n                bad.reason\n            );\n            return 3;\n        }\n        Ok(r) => r,\n    };\n\n    let state = chain::fold(&records);\n    let text = render(&state, &opts.format);\n    if !text.is_empty() {\n        println!(\"{}\", text);\n    }\n    0\n}\n\nfn main() {\n    std::process::exit(run());\n}\n"
+probes:
+- argv:
+  - replay
+  exit: 0
+  id: P01
+  stderr: ''
+  stdin: '{"key":"a","elems":2,"arity":3,"weight":4}
+
+    '
+  stdout: 'a {"owned":6,"render":"never"}
+
+    drops=6
+
+    fold=16
+
+    total=4
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P02
+  stderr: ''
+  stdin: '{"key":"h","elems":1,"arity":1,"weight":2.5}
+
+    '
+  stdout: 'h {"owned":3,"render":"never"}
+
+    drops=4
+
+    fold=8
+
+    total=2.5
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P03
+  stderr: ''
+  stdin: '{"key":"a","elems":2,"arity":2,"weight":3}
+
+    {"key":"b","elems":3,"arity":4,"weight":5}
+
+    '
+  stdout: 'a {"owned":6,"render":"never"}
+
+    b {"owned":9,"render":"never"}
+
+    drops=12
+
+    fold=32
+
+    total=8
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P04
+  stderr: ''
+  stdin: '{"key":"big","elems":1,"arity":1,"weight":18446744073709551615}
+
+    '
+  stdout: 'big {"owned":3,"render":"never"}
+
+    drops=4
+
+    fold=18446744073709551615
+
+    total=18446744073709552000
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P05
+  stderr: ''
+  stdin: '{"key":"near","elems":1,"arity":1,"weight":6000000000000000000}
+
+    '
+  stdout: 'near {"owned":3,"render":"never"}
+
+    drops=4
+
+    fold=18446744073709551615
+
+    total=6000000000000000000
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P06
+  stderr: ''
+  stdin: '{"key":"wide","elems":1,"arity":9,"weight":1}
+
+    '
+  stdout: 'wide {"owned":3,"render":"never"}
+
+    drops=12
+
+    fold=4
+
+    total=1
+
+    '
+- argv:
+  - replay
+  - --format
+  - json
+  exit: 0
+  id: P07
+  stderr: ''
+  stdin: '{"key":"a","elems":2,"arity":2,"weight":3}
+
+    {"key":"b","elems":3,"arity":4,"weight":5}
+
+    '
+  stdout: '{"terminal":{"a":{"owned":6,"render":"never"},"b":{"owned":9,"render":"never"}},"drops":12,"fold":32,"total":"8"}
+
+    '
+- argv:
+  - replay
+  - --format
+  - json
+  exit: 0
+  id: P08
+  stderr: ''
+  stdin: '{"key":"a","elems":2,"arity":3,"weight":4}
+
+    '
+  stdout: '{"terminal":{"a":{"owned":6,"render":"never"}},"drops":6,"fold":16,"total":"4"}
+
+    '
+- argv:
+  - replay
+  - --format
+  - json
+  exit: 0
+  id: P09
+  stderr: ''
+  stdin: '{"key":"h","elems":1,"arity":1,"weight":2.5}
+
+    '
+  stdout: '{"terminal":{"h":{"owned":3,"render":"never"}},"drops":4,"fold":8,"total":"2.5"}
+
+    '
+- argv:
+  - replay
+  exit: 3
+  id: P10
+  stderr: 'jsonchain: malformed record at line 1: record line is not valid json
+
+    '
+  stdin: 'not json
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  exit: 3
+  id: P11
+  stderr: 'jsonchain: malformed record at line 1: record line is not an object
+
+    '
+  stdin: '[1,2,3]
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  exit: 3
+  id: P12
+  stderr: 'jsonchain: malformed record at line 1: missing field elems
+
+    '
+  stdin: '{"key":"a"}
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  - --apply
+  - '1.75'
+  - --apply
+  - '1.56'
+  exit: 5
+  id: P13
+  stderr: 'jsonchain: migration step out of order at link 1.56
+
+    '
+  stdin: '{"key":"a","elems":2,"arity":3,"weight":4}
+
+    '
+  stdout: ''
+- argv:
+  - --bogus
+  - replay
+  exit: 2
+  id: P14
+  stderr: ''
+  stdin: '{"key":"a","elems":2,"arity":3,"weight":4}
+
+    '
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P15
+  stderr: ''
+  stdin: '{"key":"a","elems":2,"arity":3,"weight":4}
+
+    '
+  stdout: ''
+- argv:
+  - links
+  exit: 0
+  id: P16
+  stderr: ''
+  stdin: '{"key":"a","elems":2,"arity":3,"weight":4}
+
+    '
+  stdout: '1.36 2018
+
+    1.56 2021
+
+    1.75 2021
+
+    1.85 2024
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P17
+  stderr: ''
+  stdout: 'drops=0
+
+    fold=0
+
+    total=0
+
+    '
+- argv:
+  - replay
+  - /workspace/absent.log
+  exit: 4
+  id: P18
+  stderr: 'jsonchain: cannot read /workspace/absent.log
+
+    '
+  stdout: ''
+capture_config:
+  workspace: /workspace
+  entrypoint: run_jsonchain.sh
+  source_marker_paths:
+  - src/links.rs
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters: []
+  target_artifact: /workspace
+  target_build_tool: cargo
+  preserved_suite: tests/test_jsonchain.sh
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the Rust toolchain and edition floor serde-rs/json declares at pinned tag v1.0.100 (d2fce19685bf), read from its own manifest
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: run_jsonchain.sh replay => exit 0 stdout 'a {"owned":6,"render":"never"}\ndrops=6\nfold=16\ntotal=4\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: which behaviours change by deprecation rather than by removal at each link
+  grounding_path: probes[P10]
+  projection: render_probe_fact
+  value: 'run_jsonchain.sh replay => exit 3 stdout '''' stderr ''jsonchain: malformed record at line 1: record line is not valid json\n'''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: which link in the chain first requires a source change rather than a configuration change
+  grounding_path: capture_config.source_marker_paths[src/links.rs]
+  projection: render_marker_fact
+  value: marker src/links.rs size 1977 bytes sha256 f0cacae9f054ef7f5cdbf2141b598aa712e1b19d5d1ca986279aef8e0e56d904 covered 1 of 1 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: c9febc41b0d27c29aac7932a4deb487541d07d27
+# FORGE-CANARY-SLOT-1: 00ddc266ecec821b6045309a56b40a76fd522292
+# FORGE-CANARY-SLOT-2: b51218bdc4d8bc6df19380e51d4026d78b807a98
+# FORGE-CANARY-SLOT-3: 8b24e97959f80f616ed13725ff17b82233a82a76
+# FORGE-CANARY-END

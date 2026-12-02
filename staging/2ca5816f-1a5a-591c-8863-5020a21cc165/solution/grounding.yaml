@@ -1,0 +1,703 @@
+schema: forge.grounding/v1
+slot_id: b22
+archetype: version-upgrade-chain
+scenario: wireservice/agate at pinned release 1.6.3, commit dc0684a08228. A tabular data library carried from a Python 3.6 floor across a pinned interpreter chain to 3.12, retiring removed stdlib modules and deprecated collections and locale behaviour at each link.
+source_stack: python
+target_stack: python
+source_of_truth: runtime observable behaviour of the pinned python source stack
+source_marker_paths:
+- agatechain/links.py
+source_toolchain:
+- python
+target_toolchain:
+- python
+target_build_command: python3 -m pip wheel --no-deps --wheel-dir /workspace/dist /workspace
+target_artifact: /workspace
+invocation_contract: run_agatechain.sh [ARGS...]
+discovery_questions:
+- the Python interpreter version floor wireservice/agate declares at pinned tag 1.6.3 (dc0684a08228), read from its own manifest
+- which behaviours change by deprecation rather than by removal at each link
+- which link in the chain first requires a source change rather than a configuration change
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- chained-horizon-statefulness
+- migration-completeness
+- saturation-resistance
+- time-horizon
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through run_agatechain.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with python3 -m pip wheel --no-deps --wheel-dir /workspace/dist /workspace and record the execution trace.
+  establishes: the target artifact at /workspace
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the python toolchain behind a python entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic python rather than a transliteration of python.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/agatechain"
+- cp "$ORACLE_DIR/pyproject.toml" "$WORKSPACE/pyproject.toml"
+- cp "$ORACLE_DIR/agatechain/__init__.py" "$WORKSPACE/agatechain/__init__.py"
+- cp "$ORACLE_DIR/agatechain/chain.py" "$WORKSPACE/agatechain/chain.py"
+- cp "$ORACLE_DIR/agatechain/cli.py" "$WORKSPACE/agatechain/cli.py"
+- rm -rf "$WORKSPACE/agatechain/links.py" "$WORKSPACE/agatechain/fold.py" "$WORKSPACE/setup.py" "$WORKSPACE/requirements.txt"
+- printf '%s\n' '#!/bin/sh' 'set -eu' 'cd /workspace' 'PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/workspace exec python3 -m agatechain.cli "$@"' > "$WORKSPACE/run_agatechain.sh"
+- chmod 755 "$WORKSPACE/run_agatechain.sh"
+- cd "$WORKSPACE" && python3 -m pip wheel --no-deps --no-build-isolation --wheel-dir /workspace/dist /workspace
+runnable: true
+oracle_files:
+- path: agatechain/__init__.py
+  content: '__version__ = "2.0.0"
+
+    '
+- path: pyproject.toml
+  content: '[build-system]
+
+    requires = ["setuptools>=69"]
+
+    build-backend = "setuptools.build_meta"
+
+
+    [project]
+
+    name = "agatechain"
+
+    version = "2.0.0"
+
+    requires-python = ">=3.12"
+
+
+    [tool.setuptools.packages.find]
+
+    include = ["agatechain", "agatechain.*"]
+
+    '
+- path: agatechain/chain.py
+  content: "\"\"\"The interpreter-chain fold, re-expressed for the terminal 3.12 runtime.\n\nThe source split its behaviour across links.py and fold.py; this port folds both\ninto one module, because the migrated tree no longer carries the source marker\nlayout. The chain table and every per-link version rule are encoded explicitly:\nthe terminal interpreter cannot be trusted to reproduce an earlier link's\ndefault, so each rule is gated on the link's position in the chain.\n\"\"\"\n\nfrom collections import OrderedDict\nfrom datetime import datetime\nfrom decimal import Decimal, ROUND_HALF_EVEN\nimport math\n\n# The pinned chain, in order. The terminal link is the one a checker grades.\nCHAIN = (\"3.6\", \"3.8\", \"3.10\", \"3.12\")\n\n# Landing links of each version default, mirrored from the source.\nDICT_ORDER_EQ_FROM = \"3.8\"\nCASEFOLD_SORT_FROM = \"3.10\"\nFROMISOFORMAT_SPACE_FROM = \"3.12\"\nMATH_PROD_FROM = \"3.8\"\n\n\ndef active_at(landing, link):\n    \"\"\"True when a default that lands at ``landing`` is active at ``link``.\"\"\"\n    return CHAIN.index(link) >= CHAIN.index(landing)\n\n\ndef _parse_stamp(raw, link):\n    # The terminal interpreter parses a space separator everywhere; the source\n    # does so only from the terminal link, so drop a space-separated stamp before.\n    text = raw\n    if \" \" in text and not active_at(FROMISOFORMAT_SPACE_FROM, link):\n        return None\n    try:\n        return datetime.fromisoformat(text)\n    except ValueError:\n        return None\n\n\ndef _round_mean(total, rows):\n    if rows == 0:\n        return Decimal(\"0\")\n    mean = Decimal(total) / Decimal(rows)\n    return mean.quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_EVEN)\n\n\ndef _order_tag(current, accumulated, link):\n    # The | and OrderedDict equality are always-equal on 3.12, so a port that\n    # tagged at every link would stamp 3.6; gate on the 3.8 landing link and keep\n    # the tag sticky so the terminal tag names the earliest unifying link.\n    if current != \"floor\":\n        return current\n    plain = dict(accumulated)\n    ordered = OrderedDict(accumulated)\n    if active_at(DICT_ORDER_EQ_FROM, link) and plain == dict(ordered):\n        return link\n    return current\n\n\ndef _fold_weight(running, weight, link):\n    # math.prod exists on 3.12, so gate the product on the 3.8 landing link and\n    # sum on the 3.6 floor.\n    if active_at(MATH_PROD_FROM, link):\n        return int(math.prod([running, weight]))\n    return running + weight\n\n\ndef _sort_labels(labels, link):\n    # Key on str.lower before the 3.10 link and on str.casefold from it, so a\n    # label pair the two orderings disagree on lands in the terminal order.\n    if active_at(CASEFOLD_SORT_FROM, link):\n        return sorted(labels, key=lambda text: text.casefold())\n    return sorted(labels, key=lambda text: text.lower())\n\n\ndef fold(cells):\n    \"\"\"Fold every cell forward through the whole chain to terminal state.\n\n    A cell survives iff the terminal link can read its stamp, so a space-stamped\n    row the earlier links could not parse still lands. The weight fold and the\n    order tag accumulate once per live link, so the terminal fold and the terminal\n    tag depend on the whole chain.\n    \"\"\"\n    total = 0\n    rows = 0\n    fold_acc = 1\n    labels = []\n    seen_map = {}\n    tag = \"floor\"\n    terminal_link = CHAIN[-1]\n    for cell in cells:\n        raw_stamp = cell[\"stamp\"]\n        value = cell[\"value\"]\n        weight = cell[\"weight\"]\n        label = cell[\"label\"]\n        live_links = [link for link in CHAIN if _parse_stamp(raw_stamp, link) is not None]\n        if terminal_link not in live_links:\n            continue\n        rows += 1\n        total += value\n        if label:\n            seen_map[label] = seen_map.get(label, 0) + 1\n            if label not in labels:\n                labels.append(label)\n        for link in live_links:\n            fold_acc = _fold_weight(fold_acc, weight, link)\n            tag = _order_tag(tag, seen_map, link)\n    mean = _round_mean(total, rows)\n    sorted_labels = _sort_labels(labels, terminal_link)\n    return {\n        \"rows\": rows,\n        \"mean\": str(mean),\n        \"labels\": sorted_labels,\n        \"order\": tag,\n        \"fold\": fold_acc,\n    }\n"
+- path: agatechain/cli.py
+  content: "\"\"\"Command line front door for agatechain, ported onto the terminal interpreter.\n\nBehaviour, terminal state, rendering and exit contract are pinned to the source\nversion-chain contract.\n\nExit contract:\n    0  the stream folded\n    2  usage error\n    3  a cell line is not a JSON object; stderr names the one-based line\n    4  input path could not be read\n    5  a migration step named with --apply is out of chain order\n\"\"\"\n\nimport json\nimport sys\n\nfrom . import chain\n\n\nUSAGE = \"agatechain [--apply LINK] [--format FORMAT] <fold|links> [PATH...]\"\nREQUIRED_FIELDS = (\"value\", \"stamp\")\n\n\nclass Malformed(Exception):\n    def __init__(self, line_number, reason):\n        super().__init__(reason)\n        self.line_number = line_number\n        self.reason = reason\n\n\nclass OutOfOrder(Exception):\n    def __init__(self, link):\n        super().__init__(\"out of order\")\n        self.link = link\n\n\ndef parse_args(argv):\n    opts = {\"apply\": [], \"format\": \"line\", \"command\": \"\", \"paths\": []}\n    index = 0\n    while index < len(argv):\n        token = argv[index]\n        if token == \"--apply\":\n            index += 1\n            if index >= len(argv):\n                raise SystemExit(2)\n            opts[\"apply\"].append(argv[index])\n        elif token == \"--format\":\n            index += 1\n            if index >= len(argv) or argv[index] not in (\"line\", \"json\"):\n                raise SystemExit(2)\n            opts[\"format\"] = argv[index]\n        elif token.startswith(\"-\"):\n            raise SystemExit(2)\n        elif not opts[\"command\"]:\n            opts[\"command\"] = token\n        else:\n            opts[\"paths\"].append(token)\n        index += 1\n\n    if opts[\"command\"] not in (\"fold\", \"links\"):\n        raise SystemExit(2)\n    return opts\n\n\ndef check_order(applied):\n    seen = -1\n    for link in applied:\n        if link not in chain.CHAIN:\n            raise OutOfOrder(link)\n        position = chain.CHAIN.index(link)\n        if position <= seen:\n            raise OutOfOrder(link)\n        seen = position\n\n\ndef read_lines(paths):\n    if paths:\n        chunks = []\n        for path in paths:\n            try:\n                with open(path, \"r\", encoding=\"utf-8\") as handle:\n                    chunks.append(handle.read())\n            except OSError:\n                sys.stderr.write(\"agatechain: cannot read \" + path + \"\\n\")\n                raise SystemExit(4) from None\n        return \"\".join(chunks)\n    return sys.stdin.read()\n\n\ndef parse_cells(payload):\n    cells = []\n    for offset, raw in enumerate(payload.splitlines()):\n        line_number = offset + 1\n        if not raw.strip():\n            continue\n        try:\n            decoded = json.loads(raw)\n        except json.JSONDecodeError:\n            raise Malformed(line_number, \"cell line is not valid json\") from None\n        if not isinstance(decoded, dict):\n            raise Malformed(line_number, \"cell line is not an object\")\n        for field in REQUIRED_FIELDS:\n            if field not in decoded:\n                raise Malformed(line_number, \"missing field \" + field)\n        cells.append(\n            {\n                \"value\": int(decoded[\"value\"]),\n                \"stamp\": str(decoded[\"stamp\"]),\n                \"weight\": decoded.get(\"weight\", 1),\n                \"label\": str(decoded.get(\"label\", \"\")),\n            }\n        )\n    return cells\n\n\ndef render(state, fmt):\n    if fmt == \"json\":\n        return json.dumps(state, separators=(\",\", \":\"), sort_keys=True)\n    lines = [\n        \"rows=\" + str(state[\"rows\"]),\n        \"mean=\" + state[\"mean\"],\n        \"labels=\" + json.dumps(state[\"labels\"], separators=(\",\", \":\")),\n        \"order=\" + str(state[\"order\"]),\n        \"fold=\" + str(state[\"fold\"]),\n    ]\n    return \"\\n\".join(lines)\n\n\ndef main(argv=None):\n    argv = list(sys.argv[1:] if argv is None else argv)\n    opts = parse_args(argv)\n\n    if opts[\"command\"] == \"links\":\n        sys.stdout.write(\"\\n\".join(chain.CHAIN) + \"\\n\")\n        return 0\n\n    try:\n        check_order(opts[\"apply\"])\n    except OutOfOrder as err:\n        sys.stderr.write(\"agatechain: migration step out of order at link \" + err.link + \"\\n\")\n        return 5\n\n    try:\n        payload = read_lines(opts[\"paths\"])\n        cells = parse_cells(payload)\n    except Malformed as err:\n        sys.stderr.write(\n            \"agatechain: malformed cell at line \"\n            + str(err.line_number)\n            + \": \"\n            + err.reason\n            + \"\\n\"\n        )\n        return 3\n\n    state = chain.fold(cells)\n    text = render(state, opts[\"format\"])\n    sys.stdout.write(text + \"\\n\" if text else \"\")\n    return 0\n\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())\n"
+probes:
+- argv:
+  - fold
+  exit: 0
+  id: P01
+  stderr: ''
+  stdin: '{"value":3,"stamp":"2022-01-01T00:00:00","weight":4,"label":"b"}
+
+    {"value":4,"stamp":"2022-01-02T00:00:00","weight":5,"label":"a"}
+
+    '
+  stdout: 'rows=2
+
+    mean=3.50
+
+    labels=["a","b"]
+
+    order=3.8
+
+    fold=40625
+
+    '
+- argv:
+  - fold
+  - --format
+  - json
+  exit: 0
+  id: P02
+  stderr: ''
+  stdin: '{"value":3,"stamp":"2022-01-01T00:00:00","weight":4,"label":"b"}
+
+    {"value":4,"stamp":"2022-01-02T00:00:00","weight":5,"label":"a"}
+
+    '
+  stdout: '{"fold":40625,"labels":["a","b"],"mean":"3.50","order":"3.8","rows":2}
+
+    '
+- argv:
+  - fold
+  exit: 0
+  id: P03
+  stderr: ''
+  stdin: '{"value":5,"stamp":"2022-10-26 08:57:57"}
+
+    '
+  stdout: 'rows=1
+
+    mean=5.00
+
+    labels=[]
+
+    order=3.12
+
+    fold=1
+
+    '
+- argv:
+  - fold
+  exit: 0
+  id: P04
+  stderr: ''
+  stdin: '{"value":4,"stamp":"2022-01-01T00:00:00","weight":4}
+
+    {"value":6,"stamp":"2022-01-02T00:00:00","weight":5}
+
+    '
+  stdout: 'rows=2
+
+    mean=5.00
+
+    labels=[]
+
+    order=3.8
+
+    fold=40625
+
+    '
+- argv:
+  - fold
+  exit: 0
+  id: P05
+  stderr: ''
+  stdin: '{"value":1,"stamp":"2022-01-01T00:00:00"}
+
+    {"value":0,"stamp":"2022-01-02T00:00:00"}
+
+    {"value":0,"stamp":"2022-01-03T00:00:00"}
+
+    {"value":0,"stamp":"2022-01-04T00:00:00"}
+
+    {"value":0,"stamp":"2022-01-05T00:00:00"}
+
+    {"value":0,"stamp":"2022-01-06T00:00:00"}
+
+    {"value":0,"stamp":"2022-01-07T00:00:00"}
+
+    {"value":0,"stamp":"2022-01-08T00:00:00"}
+
+    '
+  stdout: 'rows=8
+
+    mean=0.12
+
+    labels=[]
+
+    order=3.8
+
+    fold=9
+
+    '
+- argv:
+  - fold
+  exit: 0
+  id: P06
+  stderr: ''
+  stdin: '{"value":3,"stamp":"2022-01-01T00:00:00"}
+
+    {"value":0,"stamp":"2022-01-02T00:00:00"}
+
+    {"value":0,"stamp":"2022-01-03T00:00:00"}
+
+    {"value":0,"stamp":"2022-01-04T00:00:00"}
+
+    {"value":0,"stamp":"2022-01-05T00:00:00"}
+
+    {"value":0,"stamp":"2022-01-06T00:00:00"}
+
+    {"value":0,"stamp":"2022-01-07T00:00:00"}
+
+    {"value":0,"stamp":"2022-01-08T00:00:00"}
+
+    '
+  stdout: 'rows=8
+
+    mean=0.38
+
+    labels=[]
+
+    order=3.8
+
+    fold=9
+
+    '
+- argv:
+  - fold
+  - --format
+  - json
+  exit: 0
+  id: P07
+  stderr: ''
+  stdin: '{"value":4,"stamp":"2022-01-01T00:00:00","weight":4}
+
+    {"value":6,"stamp":"2022-01-02T00:00:00","weight":5}
+
+    '
+  stdout: '{"fold":40625,"labels":[],"mean":"5.00","order":"3.8","rows":2}
+
+    '
+- argv:
+  - fold
+  - --format
+  - json
+  exit: 0
+  id: P08
+  stderr: ''
+  stdin: '{"value":5,"stamp":"2022-10-26 08:57:57"}
+
+    '
+  stdout: '{"fold":1,"labels":[],"mean":"5.00","order":"3.12","rows":1}
+
+    '
+- argv:
+  - fold
+  exit: 0
+  id: P09
+  stderr: ''
+  stdin: '{"value":1,"stamp":"2022-01-01T00:00:00","label":"ss"}
+
+    {"value":1,"stamp":"2022-01-02T00:00:00","label":"ß"}
+
+    '
+  stdout: 'rows=2
+
+    mean=1.00
+
+    labels=["ss","\u00df"]
+
+    order=3.8
+
+    fold=3
+
+    '
+- argv:
+  - fold
+  - --format
+  - json
+  exit: 0
+  id: P10
+  stderr: ''
+  stdin: '{"value":1,"stamp":"2022-01-01T00:00:00","label":"ss"}
+
+    {"value":1,"stamp":"2022-01-02T00:00:00","label":"ß"}
+
+    '
+  stdout: '{"fold":3,"labels":["ss","\u00df"],"mean":"1.00","order":"3.8","rows":2}
+
+    '
+- argv:
+  - fold
+  exit: 3
+  id: P11
+  stderr: 'agatechain: malformed cell at line 1: cell line is not valid json
+
+    '
+  stdin: 'not json
+
+    '
+  stdout: ''
+- argv:
+  - fold
+  exit: 3
+  id: P12
+  stderr: 'agatechain: malformed cell at line 1: cell line is not an object
+
+    '
+  stdin: '[1,2,3]
+
+    '
+  stdout: ''
+- argv:
+  - fold
+  exit: 3
+  id: P13
+  stderr: 'agatechain: malformed cell at line 1: missing field stamp
+
+    '
+  stdin: '{"value":1}
+
+    '
+  stdout: ''
+- argv:
+  - fold
+  - --apply
+  - '3.10'
+  - --apply
+  - '3.8'
+  exit: 5
+  id: P14
+  stderr: 'agatechain: migration step out of order at link 3.8
+
+    '
+  stdin: '{"value":3,"stamp":"2022-01-01T00:00:00","weight":4,"label":"b"}
+
+    {"value":4,"stamp":"2022-01-02T00:00:00","weight":5,"label":"a"}
+
+    '
+  stdout: ''
+- argv:
+  - --bogus
+  - fold
+  exit: 2
+  id: P15
+  stderr: ''
+  stdin: '{"value":3,"stamp":"2022-01-01T00:00:00","weight":4,"label":"b"}
+
+    {"value":4,"stamp":"2022-01-02T00:00:00","weight":5,"label":"a"}
+
+    '
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P16
+  stderr: ''
+  stdin: '{"value":3,"stamp":"2022-01-01T00:00:00","weight":4,"label":"b"}
+
+    {"value":4,"stamp":"2022-01-02T00:00:00","weight":5,"label":"a"}
+
+    '
+  stdout: ''
+- argv:
+  - links
+  exit: 0
+  id: P17
+  stderr: ''
+  stdin: '{"value":3,"stamp":"2022-01-01T00:00:00","weight":4,"label":"b"}
+
+    {"value":4,"stamp":"2022-01-02T00:00:00","weight":5,"label":"a"}
+
+    '
+  stdout: '3.6
+
+    3.8
+
+    3.10
+
+    3.12
+
+    '
+- argv:
+  - fold
+  - /workspace/absent.log
+  exit: 4
+  id: P18
+  stderr: 'agatechain: cannot read /workspace/absent.log
+
+    '
+  stdout: ''
+- argv:
+  - fold
+  exit: 0
+  id: P19
+  stderr: ''
+  stdout: 'rows=0
+
+    mean=0
+
+    labels=[]
+
+    order=floor
+
+    fold=1
+
+    '
+capture_config:
+  workspace: /workspace
+  entrypoint: run_agatechain.sh
+  source_marker_paths:
+  - agatechain/links.py
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters:
+  - python
+  - python3
+  target_artifact: /workspace
+  target_build_tool: python3
+  preserved_suite: tests/test_agatechain.sh
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the Python interpreter version floor wireservice/agate declares at pinned tag 1.6.3 (dc0684a08228), read from its own manifest
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: run_agatechain.sh fold => exit 0 stdout 'rows=2\nmean=3.50\nlabels=["a","b"]\norder=3.8\nfold=40625\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: which behaviours change by deprecation rather than by removal at each link
+  grounding_path: probes[P11]
+  projection: render_probe_fact
+  value: 'run_agatechain.sh fold => exit 3 stdout '''' stderr ''agatechain: malformed cell at line 1: cell line is not valid json\n'''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: which link in the chain first requires a source change rather than a configuration change
+  grounding_path: capture_config.source_marker_paths[agatechain/links.py]
+  projection: render_marker_fact
+  value: marker agatechain/links.py size 1243 bytes sha256 819a8f847282bc2c26abf6b658a732de33d14569a1c612f452eecdb93ef6ed21 covered 1 of 1 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: 9653e07c911cb05a345147fd66dfdc497a6b0301
+# FORGE-CANARY-SLOT-1: 04a4c241f8ea7fcde5af088001b0bc2143dbb2de
+# FORGE-CANARY-SLOT-2: 22a961bcf974e34c4a4ecd68f0e5a288ee05f8e5
+# FORGE-CANARY-SLOT-3: 1962b5f1428be9927c6c0572b8d6f6af8c574904
+# FORGE-CANARY-END

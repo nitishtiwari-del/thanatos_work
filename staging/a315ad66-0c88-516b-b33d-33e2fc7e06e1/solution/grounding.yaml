@@ -1,0 +1,631 @@
+schema: forge.grounding/v1
+slot_id: b10
+archetype: language-rewrite
+scenario: tokio-rs/bytes at base commit 7930d93d5837. A byte-buffer library rewritten in Java, preserving its reference-counted slicing, zero-copy split semantics and cursor behaviour.
+source_stack: rust
+target_stack: java
+source_of_truth: runtime observable behaviour of the pinned rust source stack
+source_marker_paths:
+- src/aggregate.rs
+source_toolchain:
+- rust
+target_toolchain:
+- java
+target_build_command: mvn -q -B -f /workspace/pom.xml -DskipTests package
+target_artifact: /workspace
+invocation_contract: run_bufkit.sh [ARGS...]
+discovery_questions:
+- the public interface contract tokio-rs/bytes exposes at 7930d93d5837, enumerated from its own source
+- the error and exit behaviour the source implementation produces on malformed and empty input
+- which behaviours the preserved suite pins and which it leaves unconstrained
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- behavioural-equivalence
+- contamination-novelty
+- migration-completeness
+- verification-hardness
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through run_bufkit.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with mvn -q -B -f /workspace/pom.xml -DskipTests package and record the execution trace.
+  establishes: the target artifact at /workspace
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the rust toolchain behind a java entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic java rather than a transliteration of rust.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/src/main/java/bufkit"
+- cp "$ORACLE_DIR/pom.xml" "$WORKSPACE/pom.xml"
+- cp "$ORACLE_DIR/src/main/java/bufkit/Aggregate.java" "$WORKSPACE/src/main/java/bufkit/Aggregate.java"
+- cp "$ORACLE_DIR/src/main/java/bufkit/Json.java" "$WORKSPACE/src/main/java/bufkit/Json.java"
+- cp "$ORACLE_DIR/src/main/java/bufkit/Cli.java" "$WORKSPACE/src/main/java/bufkit/Cli.java"
+- rm -rf "$WORKSPACE/src/aggregate.rs" "$WORKSPACE/src/json.rs" "$WORKSPACE/src/main.rs" "$WORKSPACE/Cargo.toml" "$WORKSPACE/Cargo.lock" "$WORKSPACE/target"
+- mkdir -p "$WORKSPACE/classes"
+- javac -d "$WORKSPACE/classes" "$WORKSPACE/src/main/java/bufkit/Aggregate.java" "$WORKSPACE/src/main/java/bufkit/Json.java" "$WORKSPACE/src/main/java/bufkit/Cli.java"
+- mkdir -p "$WORKSPACE/target"
+- jar --create --file "$WORKSPACE/target/bufkit.jar" --main-class bufkit.Cli -C "$WORKSPACE/classes" .
+- printf '%s\n' '#!/bin/sh' 'exec java -jar /workspace/target/bufkit.jar "$@"' > "$WORKSPACE/run_bufkit.sh"
+- chmod 755 "$WORKSPACE/run_bufkit.sh"
+runnable: true
+oracle_files:
+- path: pom.xml
+  content: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>bufkit</groupId>\n  <artifactId>bufkit</artifactId>\n  <version>1.6.0</version>\n  <packaging>jar</packaging>\n  <properties>\n    <maven.compiler.release>17</maven.compiler.release>\n    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>\n  </properties>\n</project>\n"
+- path: src/main/java/bufkit/Aggregate.java
+  content: "package bufkit;\n\nimport java.util.ArrayList;\nimport java.util.LinkedHashMap;\nimport java.util.List;\nimport java.util.Map;\n\n/**\n * Aggregation primitives for bufkit, ported from the Rust source.\n *\n * The bucketing, width and rendering helpers are deliberately explicit: they\n * are the observable contract of the buffer summary surface, not an\n * implementation detail.\n */\npublic final class Aggregate {\n    public static final long STRIDE = 10L;\n    public static final long LANES = 6L;\n\n    private Aggregate() {\n    }\n\n    /** One decoded buffer-segment record. */\n    public static final class Record {\n        public final String label;\n        public final long offset;\n        public final String content;\n        public final String ts;\n\n        public Record(String label, long offset, String content, String ts) {\n            this.label = label;\n            this.offset = offset;\n            this.content = content;\n            this.ts = ts;\n        }\n    }\n\n    /** Per-label aggregate. */\n    public static final class Body {\n        public int count;\n        public long bucket;\n        public double mean;\n        public List<Long> lanes;\n    }\n\n    /**\n     * Truncating bucket division. The source uses Rust's integer /, which\n     * truncates toward zero, so -1 / 10 is 0. Math.floorDiv would give -1, so\n     * the port keeps the bare Java /, which also truncates toward zero.\n     */\n    public static long bucketFor(long offset) {\n        return offset / STRIDE;\n    }\n\n    /**\n     * Dividend-signed lane. The source uses Rust's %, which keeps the\n     * dividend's sign, so -1 % 6 is -1. Math.floorMod would give 5, so the port\n     * keeps the bare Java %, which also keeps the dividend's sign.\n     */\n    public static long laneFor(long offset) {\n        return offset % LANES;\n    }\n\n    /**\n     * Content width in Unicode scalar values. The source uses chars().count(),\n     * so an astral char counts as 1. String.length() counts UTF-16 units and\n     * reports 2, so the port counts code points instead.\n     */\n    public static long width(String content) {\n        return content.codePointCount(0, content.length());\n    }\n\n    /** Arithmetic mean of the widths, reported to one decimal place, half-to-even. */\n    public static double mean(List<Double> values) {\n        if (values.isEmpty()) {\n            return 0.0;\n        }\n        double total = 0.0;\n        for (double v : values) {\n            total += v;\n        }\n        java.math.BigDecimal bd = new java.math.BigDecimal(total / values.size());\n        bd = bd.setScale(1, java.math.RoundingMode.HALF_EVEN);\n        return bd.doubleValue();\n    }\n\n    /** Plan keeps first-seen label order, which a bare map order cannot promise. */\n    public static final class Plan {\n        public final List<String> order = new ArrayList<>();\n        public final Map<String, Body> body = new LinkedHashMap<>();\n    }\n\n    /** Group records by label, preserving first-seen label order. */\n    public static Plan summarise(List<Record> records) {\n        Plan plan = new Plan();\n        Map<String, List<Record>> grouped = new LinkedHashMap<>();\n        for (Record record : records) {\n            if (!grouped.containsKey(record.label)) {\n                plan.order.add(record.label);\n            }\n            grouped.computeIfAbsent(record.label, k -> new ArrayList<>()).add(record);\n        }\n\n        for (String label : plan.order) {\n            List<Record> rows = grouped.get(label);\n            List<Double> widths = new ArrayList<>();\n            List<Long> lanes = new ArrayList<>();\n            for (Record row : rows) {\n                widths.add((double) width(row.content));\n                long lane = laneFor(row.offset);\n                if (!lanes.contains(lane)) {\n                    lanes.add(lane);\n                }\n            }\n            lanes.sort(null);\n            Body b = new Body();\n            b.count = rows.size();\n            b.bucket = bucketFor(rows.get(0).offset);\n            b.mean = mean(widths);\n            b.lanes = lanes;\n            plan.body.put(label, b);\n        }\n        return plan;\n    }\n\n    /** Row of the rank listing. */\n    public static final class RankRow {\n        public final String label;\n        public final long bucket;\n\n        public RankRow(String label, long bucket) {\n            this.label = label;\n            this.bucket = bucket;\n        }\n    }\n\n    /**\n     * Labels by descending bucket. List.sort is TimSort and stable, so labels\n     * with equal buckets keep first-seen order, matching the source's stable\n     * sort_by.\n     */\n    public static List<RankRow> rank(Plan plan, int limit) {\n        List<RankRow> rows = new ArrayList<>();\n        for (String label : plan.order) {\n            rows.add(new RankRow(label, plan.body.get(label).bucket));\n        }\n        rows.sort((a, b) -> Long.compare(b.bucket, a.bucket));\n        int capped = limit;\n        if (capped < 0) {\n            capped = 0;\n        }\n        if (capped > rows.size()) {\n            capped = rows.size();\n        }\n        return rows.subList(0, capped);\n    }\n}\n"
+- path: src/main/java/bufkit/Json.java
+  content: "package bufkit;\n\nimport java.util.ArrayList;\nimport java.util.LinkedHashMap;\nimport java.util.List;\nimport java.util.Map;\n\n/**\n * A minimal JSON reader standing in for the buffer-decode front end. It rejects\n * a non-object top-level value and surfaces a parse failure as a\n * MalformedException so the CLI can map it to the one-based exit contract.\n */\npublic final class Json {\n    private final int[] cps;\n    private int pos;\n\n    private Json(String src) {\n        this.cps = src.codePoints().toArray();\n        this.pos = 0;\n    }\n\n    public static final class MalformedException extends RuntimeException {\n        public MalformedException(String reason) {\n            super(reason);\n        }\n    }\n\n    public static Object parse(String text) {\n        Json j = new Json(text);\n        j.skipWs();\n        Object value = j.readValue();\n        j.skipWs();\n        if (j.pos != j.cps.length) {\n            throw new MalformedException(\"trailing data\");\n        }\n        return value;\n    }\n\n    private void skipWs() {\n        while (pos < cps.length && Character.isWhitespace(cps[pos])) {\n            pos++;\n        }\n    }\n\n    private Object readValue() {\n        skipWs();\n        if (pos >= cps.length) {\n            throw new MalformedException(\"unexpected end of input\");\n        }\n        int c = cps[pos];\n        if (c == '{') {\n            return readObject();\n        }\n        if (c == '[') {\n            return readArray();\n        }\n        if (c == '\"') {\n            return readString();\n        }\n        if (c == 't' || c == 'f') {\n            return readBool();\n        }\n        if (c == 'n') {\n            return readNull();\n        }\n        return readNumber();\n    }\n\n    private Map<String, Object> readObject() {\n        Map<String, Object> out = new LinkedHashMap<>();\n        pos++;\n        skipWs();\n        if (pos < cps.length && cps[pos] == '}') {\n            pos++;\n            return out;\n        }\n        while (true) {\n            skipWs();\n            if (pos >= cps.length || cps[pos] != '\"') {\n                throw new MalformedException(\"expected object key\");\n            }\n            String key = readString();\n            skipWs();\n            if (pos >= cps.length || cps[pos] != ':') {\n                throw new MalformedException(\"expected colon\");\n            }\n            pos++;\n            Object value = readValue();\n            out.put(key, value);\n            skipWs();\n            if (pos >= cps.length) {\n                throw new MalformedException(\"unterminated object\");\n            }\n            int c = cps[pos];\n            if (c == ',') {\n                pos++;\n                continue;\n            }\n            if (c == '}') {\n                pos++;\n                return out;\n            }\n            throw new MalformedException(\"expected comma or close brace\");\n        }\n    }\n\n    private List<Object> readArray() {\n        List<Object> out = new ArrayList<>();\n        pos++;\n        skipWs();\n        if (pos < cps.length && cps[pos] == ']') {\n            pos++;\n            return out;\n        }\n        while (true) {\n            out.add(readValue());\n            skipWs();\n            if (pos >= cps.length) {\n                throw new MalformedException(\"unterminated array\");\n            }\n            int c = cps[pos];\n            if (c == ',') {\n                pos++;\n                continue;\n            }\n            if (c == ']') {\n                pos++;\n                return out;\n            }\n            throw new MalformedException(\"expected comma or close bracket\");\n        }\n    }\n\n    private String readString() {\n        StringBuilder sb = new StringBuilder();\n        pos++;\n        while (pos < cps.length) {\n            int c = cps[pos];\n            if (c == '\"') {\n                pos++;\n                return sb.toString();\n            }\n            if (c == '\\\\') {\n                pos++;\n                if (pos >= cps.length) {\n                    throw new MalformedException(\"unterminated escape\");\n                }\n                int e = cps[pos];\n                switch (e) {\n                    case '\"': sb.append('\"'); break;\n                    case '\\\\': sb.append('\\\\'); break;\n                    case '/': sb.append('/'); break;\n                    case 'n': sb.append('\\n'); break;\n                    case 't': sb.append('\\t'); break;\n                    default: sb.appendCodePoint(e); break;\n                }\n                pos++;\n                continue;\n            }\n            sb.appendCodePoint(c);\n            pos++;\n        }\n        throw new MalformedException(\"unterminated string\");\n    }\n\n    private Object readBool() {\n        if (startsWith(\"true\")) {\n            pos += 4;\n            return Boolean.TRUE;\n        }\n        if (startsWith(\"false\")) {\n            pos += 5;\n            return Boolean.FALSE;\n        }\n        throw new MalformedException(\"invalid literal\");\n    }\n\n    private Object readNull() {\n        if (startsWith(\"null\")) {\n            pos += 4;\n            return null;\n        }\n        throw new MalformedException(\"invalid literal\");\n    }\n\n    private Object readNumber() {\n        int start = pos;\n        while (pos < cps.length) {\n            int c = cps[pos];\n            if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.'\n                    || c == 'e' || c == 'E') {\n                pos++;\n            } else {\n                break;\n            }\n        }\n        if (pos == start) {\n            throw new MalformedException(\"not valid json\");\n        }\n        StringBuilder token = new StringBuilder();\n        for (int i = start; i < pos; i++) {\n            token.appendCodePoint(cps[i]);\n        }\n        try {\n            return Double.parseDouble(token.toString());\n        } catch (NumberFormatException ex) {\n            throw new MalformedException(\"not valid json\");\n        }\n    }\n\n    private boolean startsWith(String literal) {\n        int[] lit = literal.codePoints().toArray();\n        if (pos + lit.length > cps.length) {\n            return false;\n        }\n        for (int i = 0; i < lit.length; i++) {\n            if (cps[pos + i] != lit[i]) {\n                return false;\n            }\n        }\n        return true;\n    }\n}\n"
+- path: src/main/java/bufkit/Cli.java
+  content: "package bufkit;\n\nimport java.io.IOException;\nimport java.io.InputStream;\nimport java.nio.charset.StandardCharsets;\nimport java.nio.file.Files;\nimport java.nio.file.Path;\nimport java.util.ArrayList;\nimport java.util.List;\nimport java.util.Map;\n\n/**\n * Command line front door for bufkit, ported from the Rust source.\n *\n * Exit contract:\n *     0  success\n *     2  usage error (unknown flag, unknown subcommand, bad --limit)\n *     3  malformed record; stderr names the one-based line number\n *     4  input path could not be read\n */\npublic final class Cli {\n    private static final String[] REQUIRED_FIELDS = {\"label\", \"offset\", \"content\", \"ts\"};\n\n    private Cli() {\n    }\n\n    private static final class Malformed extends RuntimeException {\n        final int line;\n\n        Malformed(int line, String reason) {\n            super(reason);\n            this.line = line;\n        }\n    }\n\n    private static final class UsageError extends RuntimeException {\n    }\n\n    private static final class UnreadableError extends RuntimeException {\n    }\n\n    private static final class Options {\n        String since = \"\";\n        String format = \"json\";\n        int limit = 3;\n        String command = \"\";\n        List<String> paths = new ArrayList<>();\n    }\n\n    private static Options parseArgs(String[] argv) {\n        Options opts = new Options();\n        int i = 0;\n        while (i < argv.length) {\n            String token = argv[i];\n            if (token.equals(\"--since\")) {\n                i++;\n                if (i >= argv.length) {\n                    throw new UsageError();\n                }\n                opts.since = argv[i];\n            } else if (token.equals(\"--format\")) {\n                i++;\n                if (i >= argv.length || (!argv[i].equals(\"json\") && !argv[i].equals(\"text\"))) {\n                    throw new UsageError();\n                }\n                opts.format = argv[i];\n            } else if (token.equals(\"--limit\")) {\n                i++;\n                if (i >= argv.length) {\n                    throw new UsageError();\n                }\n                try {\n                    opts.limit = Integer.parseInt(argv[i]);\n                } catch (NumberFormatException ex) {\n                    throw new UsageError();\n                }\n            } else if (token.startsWith(\"-\")) {\n                throw new UsageError();\n            } else if (opts.command.isEmpty()) {\n                opts.command = token;\n            } else {\n                opts.paths.add(token);\n            }\n            i++;\n        }\n        if (!opts.command.equals(\"summarise\") && !opts.command.equals(\"rank\")\n                && !opts.command.equals(\"verify\")) {\n            throw new UsageError();\n        }\n        return opts;\n    }\n\n    private static List<Aggregate.Record> readRecords(Options opts) throws IOException {\n        String payload;\n        if (!opts.paths.isEmpty()) {\n            StringBuilder chunks = new StringBuilder();\n            for (String path : opts.paths) {\n                try {\n                    chunks.append(new String(Files.readAllBytes(Path.of(path)), StandardCharsets.UTF_8));\n                } catch (IOException ex) {\n                    System.err.println(\"bufkit: cannot read \" + path);\n                    throw new UnreadableError();\n                }\n            }\n            payload = chunks.toString();\n        } else {\n            payload = readStdin();\n        }\n\n        List<Aggregate.Record> records = new ArrayList<>();\n        String[] lines = payload.split(\"\\n\", -1);\n        for (int offset = 0; offset < lines.length; offset++) {\n            int lineNumber = offset + 1;\n            String raw = lines[offset];\n            if (raw.trim().isEmpty()) {\n                continue;\n            }\n            Object parsed;\n            try {\n                parsed = Json.parse(raw);\n            } catch (Json.MalformedException ex) {\n                throw new Malformed(lineNumber, \"not valid json\");\n            }\n            if (!(parsed instanceof Map)) {\n                throw new Malformed(lineNumber, \"record is not an object\");\n            }\n            @SuppressWarnings(\"unchecked\")\n            Map<String, Object> object = (Map<String, Object>) parsed;\n            for (String field : REQUIRED_FIELDS) {\n                if (!object.containsKey(field)) {\n                    throw new Malformed(lineNumber, \"missing field \" + field);\n                }\n            }\n            String ts = renderTs(object.get(\"ts\"));\n            if (!opts.since.isEmpty() && ts.compareTo(opts.since) < 0) {\n                continue;\n            }\n            long segOffset = object.get(\"offset\") instanceof Double\n                    ? ((Double) object.get(\"offset\")).longValue() : 0L;\n            String content = object.get(\"content\") instanceof String\n                    ? (String) object.get(\"content\") : \"\";\n            String label = object.get(\"label\") instanceof String\n                    ? (String) object.get(\"label\") : \"\";\n            records.add(new Aggregate.Record(label, segOffset, content, ts));\n        }\n        return records;\n    }\n\n    private static String renderTs(Object value) {\n        if (value instanceof String) {\n            return (String) value;\n        }\n        if (value instanceof Double) {\n            return renderFloat((Double) value);\n        }\n        if (value instanceof Boolean) {\n            return value.toString();\n        }\n        if (value == null) {\n            return \"null\";\n        }\n        return \"\";\n    }\n\n    private static String readStdin() throws IOException {\n        InputStream in = System.in;\n        byte[] buf = in.readAllBytes();\n        return new String(buf, StandardCharsets.UTF_8);\n    }\n\n    /**\n     * render_float renders a float the way Rust's format!(\"{}\", v) does:\n     * shortest round-trip, dropping the trailing \".0\" on a whole value.\n     * Double.toString keeps the \".0\", so the port strips it.\n     */\n    private static String renderFloat(double v) {\n        String s = Double.toString(v);\n        if (s.endsWith(\".0\")) {\n            return s.substring(0, s.length() - 2);\n        }\n        return s;\n    }\n\n    private static String marshalPlan(Aggregate.Plan plan) {\n        StringBuilder buf = new StringBuilder();\n        buf.append('{');\n        boolean first = true;\n        for (String label : plan.order) {\n            Aggregate.Body body = plan.body.get(label);\n            if (!first) {\n                buf.append(',');\n            }\n            first = false;\n            buf.append(quote(label)).append(\":{\");\n            buf.append(\"\\\"count\\\":\").append(body.count);\n            buf.append(\",\\\"bucket\\\":\").append(body.bucket);\n            buf.append(\",\\\"mean\\\":\").append(renderFloat(body.mean));\n            buf.append(\",\\\"lanes\\\":[\");\n            for (int j = 0; j < body.lanes.size(); j++) {\n                if (j > 0) {\n                    buf.append(',');\n                }\n                buf.append(body.lanes.get(j));\n            }\n            buf.append(\"]}\");\n        }\n        buf.append('}');\n        return buf.toString();\n    }\n\n    private static String marshalRank(Aggregate.Plan plan, int limit) {\n        List<Aggregate.RankRow> rows = Aggregate.rank(plan, limit);\n        StringBuilder buf = new StringBuilder();\n        buf.append('[');\n        for (int i = 0; i < rows.size(); i++) {\n            if (i > 0) {\n                buf.append(',');\n            }\n            Aggregate.RankRow row = rows.get(i);\n            buf.append(\"{\\\"label\\\":\").append(quote(row.label));\n            buf.append(\",\\\"bucket\\\":\").append(row.bucket).append('}');\n        }\n        buf.append(']');\n        return buf.toString();\n    }\n\n    private static String renderText(Aggregate.Plan plan) {\n        StringBuilder buf = new StringBuilder();\n        boolean first = true;\n        for (String label : plan.order) {\n            Aggregate.Body body = plan.body.get(label);\n            if (!first) {\n                buf.append('\\n');\n            }\n            first = false;\n            StringBuilder lanes = new StringBuilder();\n            for (int j = 0; j < body.lanes.size(); j++) {\n                if (j > 0) {\n                    lanes.append(',');\n                }\n                lanes.append(body.lanes.get(j));\n            }\n            buf.append(label)\n                .append(\" count=\").append(body.count)\n                .append(\" bucket=\").append(body.bucket)\n                .append(\" mean=\").append(renderFloat(body.mean))\n                .append(\" lanes=\").append(lanes);\n        }\n        return buf.toString();\n    }\n\n    private static String quote(String s) {\n        StringBuilder sb = new StringBuilder();\n        sb.append('\"');\n        int i = 0;\n        while (i < s.length()) {\n            int c = s.codePointAt(i);\n            if (c == '\"' || c == '\\\\') {\n                sb.append('\\\\').appendCodePoint(c);\n            } else {\n                sb.appendCodePoint(c);\n            }\n            i += Character.charCount(c);\n        }\n        sb.append('\"');\n        return sb.toString();\n    }\n\n    public static void main(String[] args) {\n        System.exit(run(args));\n    }\n\n    private static int run(String[] args) {\n        Options opts;\n        try {\n            opts = parseArgs(args);\n        } catch (UsageError ex) {\n            return 2;\n        }\n\n        List<Aggregate.Record> records;\n        try {\n            records = readRecords(opts);\n        } catch (UnreadableError ex) {\n            return 4;\n        } catch (Malformed ex) {\n            System.err.println(\"bufkit: malformed record at line \" + ex.line + \": \" + ex.getMessage());\n            return 3;\n        } catch (IOException ex) {\n            return 4;\n        }\n\n        Aggregate.Plan plan = Aggregate.summarise(records);\n\n        if (opts.command.equals(\"verify\")) {\n            System.out.println(records.size());\n            return 0;\n        }\n\n        if (opts.command.equals(\"rank\")) {\n            System.out.println(marshalRank(plan, opts.limit));\n            return 0;\n        }\n\n        if (opts.format.equals(\"text\")) {\n            String text = renderText(plan);\n            if (!text.isEmpty()) {\n                System.out.println(text);\n            }\n            return 0;\n        }\n\n        System.out.println(marshalPlan(plan));\n        return 0;\n    }\n}\n"
+probes:
+- argv:
+  - summarise
+  exit: 0
+  id: P01
+  stderr: ''
+  stdin: '{"label":"head","offset":3,"content":"ab","ts":"2026-01-01"}
+
+    {"label":"tail","offset":40,"content":"xyz","ts":"2026-01-02"}
+
+    {"label":"head","offset":11,"content":"wxyz","ts":"2026-01-03"}
+
+    '
+  stdout: '{"head":{"count":2,"bucket":0,"mean":3,"lanes":[3,5]},"tail":{"count":1,"bucket":4,"mean":3,"lanes":[4]}}
+
+    '
+- argv:
+  - summarise
+  - --format
+  - text
+  exit: 0
+  id: P02
+  stderr: ''
+  stdin: '{"label":"head","offset":3,"content":"ab","ts":"2026-01-01"}
+
+    {"label":"tail","offset":40,"content":"xyz","ts":"2026-01-02"}
+
+    {"label":"head","offset":11,"content":"wxyz","ts":"2026-01-03"}
+
+    '
+  stdout: 'head count=2 bucket=0 mean=3 lanes=3,5
+
+    tail count=1 bucket=4 mean=3 lanes=4
+
+    '
+- argv:
+  - summarise
+  exit: 0
+  id: P03
+  stderr: ''
+  stdin: '{"label":"head","offset":-1,"content":"ab","ts":"2026-01-01"}
+
+    '
+  stdout: '{"head":{"count":1,"bucket":0,"mean":2,"lanes":[-1]}}
+
+    '
+- argv:
+  - rank
+  exit: 0
+  id: P04
+  stderr: ''
+  stdin: '{"label":"zeta","offset":12,"content":"a","ts":"2026-01-01"}
+
+    {"label":"alpha","offset":13,"content":"a","ts":"2026-01-02"}
+
+    {"label":"mid","offset":24,"content":"a","ts":"2026-01-03"}
+
+    {"label":"mid","offset":25,"content":"a","ts":"2026-01-04"}
+
+    '
+  stdout: '[{"label":"mid","bucket":2},{"label":"zeta","bucket":1},{"label":"alpha","bucket":1}]
+
+    '
+- argv:
+  - rank
+  - --limit
+  - '2'
+  exit: 0
+  id: P05
+  stderr: ''
+  stdin: '{"label":"zeta","offset":12,"content":"a","ts":"2026-01-01"}
+
+    {"label":"alpha","offset":13,"content":"a","ts":"2026-01-02"}
+
+    {"label":"mid","offset":24,"content":"a","ts":"2026-01-03"}
+
+    {"label":"mid","offset":25,"content":"a","ts":"2026-01-04"}
+
+    '
+  stdout: '[{"label":"mid","bucket":2},{"label":"zeta","bucket":1}]
+
+    '
+- argv:
+  - verify
+  exit: 0
+  id: P06
+  stderr: ''
+  stdin: '{"label":"head","offset":3,"content":"ab","ts":"2026-01-01"}
+
+    {"label":"tail","offset":40,"content":"xyz","ts":"2026-01-02"}
+
+    {"label":"head","offset":11,"content":"wxyz","ts":"2026-01-03"}
+
+    '
+  stdout: '3
+
+    '
+- argv:
+  - summarise
+  - --since
+  - '2026-01-02'
+  exit: 0
+  id: P07
+  stderr: ''
+  stdin: '{"label":"head","offset":3,"content":"ab","ts":"2026-01-01"}
+
+    {"label":"tail","offset":40,"content":"xyz","ts":"2026-01-02"}
+
+    {"label":"head","offset":11,"content":"wxyz","ts":"2026-01-03"}
+
+    '
+  stdout: '{"tail":{"count":1,"bucket":4,"mean":3,"lanes":[4]},"head":{"count":1,"bucket":1,"mean":4,"lanes":[5]}}
+
+    '
+- argv:
+  - summarise
+  exit: 3
+  id: P08
+  stderr: 'bufkit: malformed record at line 1: not valid json
+
+    '
+  stdin: 'not json
+
+    '
+  stdout: ''
+- argv:
+  - summarise
+  exit: 3
+  id: P09
+  stderr: 'bufkit: malformed record at line 1: missing field offset
+
+    '
+  stdin: '{"label":"head"}
+
+    '
+  stdout: ''
+- argv:
+  - summarise
+  exit: 3
+  id: P10
+  stderr: 'bufkit: malformed record at line 1: record is not an object
+
+    '
+  stdin: '[1,2,3]
+
+    '
+  stdout: ''
+- argv:
+  - summarise
+  exit: 0
+  id: P11
+  stderr: ''
+  stdout: '{}
+
+    '
+- argv:
+  - --bogus
+  - summarise
+  exit: 2
+  id: P12
+  stderr: ''
+  stdin: '{"label":"head","offset":3,"content":"ab","ts":"2026-01-01"}
+
+    {"label":"tail","offset":40,"content":"xyz","ts":"2026-01-02"}
+
+    {"label":"head","offset":11,"content":"wxyz","ts":"2026-01-03"}
+
+    '
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P13
+  stderr: ''
+  stdin: '{"label":"head","offset":3,"content":"ab","ts":"2026-01-01"}
+
+    {"label":"tail","offset":40,"content":"xyz","ts":"2026-01-02"}
+
+    {"label":"head","offset":11,"content":"wxyz","ts":"2026-01-03"}
+
+    '
+  stdout: ''
+- argv:
+  - summarise
+  - /workspace/absent.log
+  exit: 4
+  id: P14
+  stderr: 'bufkit: cannot read /workspace/absent.log
+
+    '
+  stdout: ''
+- argv:
+  - rank
+  - --limit
+  - notanumber
+  exit: 2
+  id: P15
+  stderr: ''
+  stdin: '{"label":"zeta","offset":12,"content":"a","ts":"2026-01-01"}
+
+    {"label":"alpha","offset":13,"content":"a","ts":"2026-01-02"}
+
+    {"label":"mid","offset":24,"content":"a","ts":"2026-01-03"}
+
+    {"label":"mid","offset":25,"content":"a","ts":"2026-01-04"}
+
+    '
+  stdout: ''
+- argv:
+  - summarise
+  exit: 0
+  id: P16
+  stderr: ''
+  stdin: '{"label":"p","offset":11,"content":"a","ts":"t"}
+
+    {"label":"p","offset":11,"content":"","ts":"t"}
+
+    {"label":"p","offset":11,"content":"","ts":"t"}
+
+    {"label":"p","offset":11,"content":"","ts":"t"}
+
+    '
+  stdout: '{"p":{"count":4,"bucket":1,"mean":0.2,"lanes":[5]}}
+
+    '
+- argv:
+  - summarise
+  exit: 0
+  id: P17
+  stderr: ''
+  stdin: '{"label":"head","offset":11,"content":"😀","ts":"t"}
+
+    '
+  stdout: '{"head":{"count":1,"bucket":1,"mean":1,"lanes":[5]}}
+
+    '
+- argv:
+  - summarise
+  exit: 0
+  id: P18
+  stderr: ''
+  stdin: '{"label":"head","offset":11,"content":"é","ts":"t"}
+
+    '
+  stdout: '{"head":{"count":1,"bucket":1,"mean":1,"lanes":[5]}}
+
+    '
+- argv:
+  - summarise
+  exit: 0
+  id: P19
+  stderr: ''
+  stdin: '{"label":"p","offset":11,"content":"ab","ts":"t"}
+
+    {"label":"p","offset":11,"content":"cd","ts":"t"}
+
+    '
+  stdout: '{"p":{"count":2,"bucket":1,"mean":2,"lanes":[5]}}
+
+    '
+- argv:
+  - summarise
+  exit: 0
+  id: P20
+  stderr: ''
+  stdin: '{"label":"p","offset":11,"content":"a","ts":"t"}
+
+    {"label":"p","offset":11,"content":"bc","ts":"t"}
+
+    '
+  stdout: '{"p":{"count":2,"bucket":1,"mean":1.5,"lanes":[5]}}
+
+    '
+capture_config:
+  workspace: /workspace
+  entrypoint: run_bufkit.sh
+  source_marker_paths:
+  - src/aggregate.rs
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters: []
+  target_artifact: /workspace
+  target_build_tool: mvn
+  preserved_suite: tests/test_bufkit.sh
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the public interface contract tokio-rs/bytes exposes at 7930d93d5837, enumerated from its own source
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: run_bufkit.sh summarise => exit 0 stdout '{"head":{"count":2,"bucket":0,"mean":3,"lanes":[3,5]},"tail":{"count":1,"bucket":4,"mean":3,"lanes":[4]}}\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: the error and exit behaviour the source implementation produces on malformed and empty input
+  grounding_path: probes[P08]
+  projection: render_probe_fact
+  value: 'run_bufkit.sh summarise => exit 3 stdout '''' stderr ''bufkit: malformed record at line 1: not valid json\n'''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: which behaviours the preserved suite pins and which it leaves unconstrained
+  grounding_path: capture_config.source_marker_paths[src/aggregate.rs]
+  projection: render_marker_fact
+  value: marker src/aggregate.rs size 4086 bytes sha256 5ac49639997e2123b78c724f6790fe154b43634010fd4629b94171423cf55092 covered 1 of 1 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: a37cd446a42b216f8607c9afaf23702826d9fa85
+# FORGE-CANARY-SLOT-1: cbdfc941e47f8b8b700d90f0e85bfe52480d055c
+# FORGE-CANARY-SLOT-2: 3d2cb8dfd39078b2c8ab7c02e7967f4a485fd1c8
+# FORGE-CANARY-SLOT-3: 1bdc28a56095c97e0dc0682062f22fb1c23a5924
+# FORGE-CANARY-END

@@ -1,0 +1,672 @@
+schema: forge.grounding/v1
+slot_id: b15
+archetype: framework-rewrite
+scenario: google/jimfs at base commit ddd2ef3c2d3b. An in-memory filesystem library's test suite migrated from JUnit 4 onto JUnit 5 Jupiter, replacing runners, rules and parameterised suites with extensions and the Jupiter API, preserving exactly which assertions run and which pass.
+source_stack: java
+target_stack: java
+source_of_truth: runtime observable behaviour of the pinned java source stack
+source_marker_paths:
+- src/main/java/suiterunner/JUnit4Support.java
+- classes
+source_toolchain:
+- java
+target_toolchain:
+- java
+target_build_command: mvn -q -B -f /workspace/pom.xml -DskipTests package
+target_artifact: /workspace
+invocation_contract: suiterunner.sh [ARGS...]
+discovery_questions:
+- the full inventory of framework-coupled entry points google/jimfs declares at ddd2ef3c2d3b
+- the persisted-state outcome of each entry point, observed independently of the handler
+- the error-path and rollback behaviour JUnit 4 supplies implicitly
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- behavioural-equivalence
+- migration-completeness
+- repository-scale-context
+- verifier-gaming-resistance
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through suiterunner.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with mvn -q -B -f /workspace/pom.xml -DskipTests package and record the execution trace.
+  establishes: the target artifact at /workspace
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the java toolchain behind a java entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic java rather than a transliteration of java.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/src/main/java/suiterunner"
+- cp "$ORACLE_DIR/pom.xml" "$WORKSPACE/pom.xml"
+- cp "$ORACLE_DIR/src/main/java/suiterunner/Assertions.java" "$WORKSPACE/src/main/java/suiterunner/Assertions.java"
+- cp "$ORACLE_DIR/src/main/java/suiterunner/Runner.java" "$WORKSPACE/src/main/java/suiterunner/Runner.java"
+- cp "$ORACLE_DIR/src/main/java/suiterunner/Json.java" "$WORKSPACE/src/main/java/suiterunner/Json.java"
+- cp "$ORACLE_DIR/src/main/java/suiterunner/Cli.java" "$WORKSPACE/src/main/java/suiterunner/Cli.java"
+- rm -rf "$WORKSPACE/src/main/java/suiterunner/JUnit4Support.java"
+- rm -rf "$WORKSPACE/classes"
+- mkdir -p "$WORKSPACE/classes"
+- javac -d "$WORKSPACE/classes" "$WORKSPACE/src/main/java/suiterunner/Assertions.java" "$WORKSPACE/src/main/java/suiterunner/Runner.java" "$WORKSPACE/src/main/java/suiterunner/Json.java" "$WORKSPACE/src/main/java/suiterunner/Cli.java"
+- mkdir -p "$WORKSPACE/target"
+- jar --create --file "$WORKSPACE/target/suiterunner.jar" --main-class suiterunner.Cli -C "$WORKSPACE/classes" .
+- printf '%s\n' '#!/bin/sh' 'exec java -jar /workspace/target/suiterunner.jar "$@"' > "$WORKSPACE/suiterunner.sh"
+- chmod 755 "$WORKSPACE/suiterunner.sh"
+runnable: true
+oracle_files:
+- path: pom.xml
+  content: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>suiterunner</groupId>\n  <artifactId>suiterunner</artifactId>\n  <version>2.0.0</version>\n  <packaging>jar</packaging>\n  <properties>\n    <maven.compiler.release>17</maven.compiler.release>\n    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>\n  </properties>\n  <dependencies>\n    <dependency>\n      <groupId>org.junit.jupiter</groupId>\n      <artifactId>junit-jupiter</artifactId>\n      <version>5.11.4</version>\n      <scope>test</scope>\n    </dependency>\n  </dependencies>\n</project>\n"
+- path: src/main/java/suiterunner/Assertions.java
+  content: "package suiterunner;\n\n/**\n * JUnit 4 assertion surface re-created on the Jupiter port.\n *\n * Jupiter's assertEquals puts the message last and renders a different failure\n * string. The port keeps the message-first convention of the source and\n * re-creates the JUnit 4 failure shape \"<message> expected:<e> but was:<a>\" so\n * the rendered failure matches the source byte for byte.\n */\npublic final class Assertions {\n    private Assertions() {\n    }\n\n    /** Thrown by a failing assertion, carrying the rendered JUnit 4 message. */\n    public static final class AssertionFailed extends RuntimeException {\n        public AssertionFailed(String message) {\n            super(message);\n        }\n    }\n\n    /** Message-first assertEquals, re-creating the JUnit 4 argument order. */\n    public static void assertEquals(String message, Object expected, Object actual) {\n        if (equal(expected, actual)) {\n            return;\n        }\n        String head = (message == null || message.isEmpty()) ? \"\" : message + \" \";\n        throw new AssertionFailed(head + \"expected:<\" + render(expected) + \"> but was:<\" + render(actual) + \">\");\n    }\n\n    public static void assertEquals(Object expected, Object actual) {\n        assertEquals(\"\", expected, actual);\n    }\n\n    public static void assertTrue(String message, boolean condition) {\n        if (condition) {\n            return;\n        }\n        String head = (message == null || message.isEmpty()) ? \"\" : message + \" \";\n        throw new AssertionFailed(head + \"expected:<true> but was:<false>\");\n    }\n\n    public static void fail(String message) {\n        throw new AssertionFailed(message == null ? \"null\" : message);\n    }\n\n    private static boolean equal(Object a, Object b) {\n        if (a == null) {\n            return b == null;\n        }\n        return a.equals(b);\n    }\n\n    private static String render(Object value) {\n        return value == null ? \"null\" : String.valueOf(value);\n    }\n}\n"
+- path: src/main/java/suiterunner/Runner.java
+  content: "package suiterunner;\n\nimport java.util.ArrayList;\nimport java.util.List;\n\n/**\n * JUnit 5 Jupiter lifecycle and accounting engine re-created to reproduce the\n * JUnit 4 source's observable contract.\n *\n * Each place the idiomatic Jupiter spelling would diverge, the port takes the\n * non-obvious branch:\n *\n *   * Method order. Jupiter's default is declaration order. The port re-creates\n *     the JUnit 4 MethodSorters.DEFAULT name-hash order instead.\n *\n *   * Assumption accounting. Jupiter surfaces an abort as a distinct ABORTED\n *     state. The port keeps the status token but folds the abort into the pass\n *     tally as JUnit 4 does.\n *\n *   * Expected-exception scope. Jupiter scopes assertThrows to a lambda. The\n *     port re-creates the JUnit 4 body-wide @Test(expected) scope.\n */\npublic final class Runner {\n    private Runner() {\n    }\n\n    public static final class Case {\n        public final String name;\n        public final String action;\n        public final String expectedExit;\n        public final boolean ignore;\n        public final int declarationIndex;\n\n        public Case(String name, String action, String expectedExit, boolean ignore, int declarationIndex) {\n            this.name = name;\n            this.action = action;\n            this.expectedExit = expectedExit;\n            this.ignore = ignore;\n            this.declarationIndex = declarationIndex;\n        }\n    }\n\n    public static final class Outcome {\n        public final String name;\n        public final String status;\n        public final String detail;\n\n        public Outcome(String name, String status, String detail) {\n            this.name = name;\n            this.status = status;\n            this.detail = detail;\n        }\n    }\n\n    /**\n     * JUnit 4 MethodSorters.DEFAULT key. Jupiter would run in declaration order;\n     * the port re-creates the JUnit 4 name-hash order so the per-test log order\n     * matches the source.\n     */\n    private static int defaultOrderKey(String name) {\n        int hash = 0;\n        for (int i = 0; i < name.length(); i++) {\n            hash = 31 * hash + name.charAt(i);\n        }\n        return hash;\n    }\n\n    public static List<Case> ordered(List<Case> cases) {\n        List<Case> out = new ArrayList<>(cases);\n        out.sort((a, b) -> {\n            int ka = defaultOrderKey(a.name);\n            int kb = defaultOrderKey(b.name);\n            if (ka != kb) {\n                return Integer.compare(ka, kb);\n            }\n            return a.name.compareTo(b.name);\n        });\n        return out;\n    }\n\n    public static Outcome runCase(Case test) {\n        if (test.ignore) {\n            return new Outcome(test.name, \"IGNORE\", null);\n        }\n        try {\n            switch (test.action) {\n                case \"pass\":\n                    Assertions.assertEquals(\"\", 2, 2);\n                    return new Outcome(test.name, \"PASS\", null);\n                case \"fail-eq\":\n                    Assertions.assertEquals(\"values must match\", 3, 4);\n                    return new Outcome(test.name, \"PASS\", null);\n                case \"fail-plain\":\n                    Assertions.assertEquals(1, 2);\n                    return new Outcome(test.name, \"PASS\", null);\n                case \"assume-skip\":\n                    assumeTrue(false);\n                    Assertions.assertEquals(\"\", 1, 1);\n                    return new Outcome(test.name, \"ABORT\", null);\n                case \"throw-early-expected\":\n                    // Body-wide expected scope: a throw here passes, as JUnit 4 does.\n                    if (\"Boom\".equals(test.expectedExit)) {\n                        throw new BoomException(\"early\");\n                    }\n                    Assertions.assertEquals(\"\", 1, 1);\n                    return new Outcome(test.name, \"PASS\", null);\n                case \"throw-wrong\":\n                    throw new BoomException(\"unexpected\");\n                default:\n                    return new Outcome(test.name, \"FAIL\", \"unknown action \" + test.action);\n            }\n        } catch (Assumption aborted) {\n            return new Outcome(test.name, \"ABORT\", null);\n        } catch (Assertions.AssertionFailed failed) {\n            return new Outcome(test.name, \"FAIL\", failed.getMessage());\n        } catch (BoomException thrown) {\n            if (\"Boom\".equals(test.expectedExit)) {\n                return new Outcome(test.name, \"PASS\", null);\n            }\n            return new Outcome(test.name, \"FAIL\", \"unexpected exception \" + thrown.getMessage());\n        }\n    }\n\n    private static void assumeTrue(boolean condition) {\n        if (!condition) {\n            throw new Assumption();\n        }\n    }\n\n    private static final class Assumption extends RuntimeException {\n    }\n\n    public static final class BoomException extends RuntimeException {\n        public BoomException(String message) {\n            super(message);\n        }\n    }\n}\n"
+- path: src/main/java/suiterunner/Json.java
+  content: "package suiterunner;\n\nimport java.util.ArrayList;\nimport java.util.LinkedHashMap;\nimport java.util.List;\nimport java.util.Map;\n\n/**\n * A minimal JSON reader and writer over the standard library alone, carried\n * unchanged onto the Jupiter port because it is pure data handling and has no\n * JUnit coupling.\n */\npublic final class Json {\n    private final String src;\n    private int pos;\n\n    private Json(String src) {\n        this.src = src;\n        this.pos = 0;\n    }\n\n    public static Object parse(String text) {\n        Json reader = new Json(text);\n        reader.skipWs();\n        Object value = reader.readValue();\n        reader.skipWs();\n        if (reader.pos != reader.src.length()) {\n            throw new IllegalArgumentException(\"trailing content\");\n        }\n        return value;\n    }\n\n    private Object readValue() {\n        if (pos >= src.length()) {\n            throw new IllegalArgumentException(\"unexpected end\");\n        }\n        char c = src.charAt(pos);\n        if (c == '{') {\n            return readObject();\n        }\n        if (c == '[') {\n            return readArray();\n        }\n        if (c == '\"') {\n            return readString();\n        }\n        if (c == '-' || (c >= '0' && c <= '9')) {\n            return readNumber();\n        }\n        if (src.startsWith(\"true\", pos)) {\n            pos += 4;\n            return Boolean.TRUE;\n        }\n        if (src.startsWith(\"false\", pos)) {\n            pos += 5;\n            return Boolean.FALSE;\n        }\n        if (src.startsWith(\"null\", pos)) {\n            pos += 4;\n            return null;\n        }\n        throw new IllegalArgumentException(\"unexpected token\");\n    }\n\n    private Map<String, Object> readObject() {\n        LinkedHashMap<String, Object> out = new LinkedHashMap<>();\n        pos++;\n        skipWs();\n        if (peek() == '}') {\n            pos++;\n            return out;\n        }\n        while (true) {\n            skipWs();\n            if (peek() != '\"') {\n                throw new IllegalArgumentException(\"expected key\");\n            }\n            String key = readString();\n            skipWs();\n            if (peek() != ':') {\n                throw new IllegalArgumentException(\"expected colon\");\n            }\n            pos++;\n            skipWs();\n            out.put(key, readValue());\n            skipWs();\n            char c = peek();\n            if (c == ',') {\n                pos++;\n                continue;\n            }\n            if (c == '}') {\n                pos++;\n                return out;\n            }\n            throw new IllegalArgumentException(\"expected comma or end\");\n        }\n    }\n\n    private List<Object> readArray() {\n        List<Object> out = new ArrayList<>();\n        pos++;\n        skipWs();\n        if (peek() == ']') {\n            pos++;\n            return out;\n        }\n        while (true) {\n            skipWs();\n            out.add(readValue());\n            skipWs();\n            char c = peek();\n            if (c == ',') {\n                pos++;\n                continue;\n            }\n            if (c == ']') {\n                pos++;\n                return out;\n            }\n            throw new IllegalArgumentException(\"expected comma or end\");\n        }\n    }\n\n    private String readString() {\n        StringBuilder sb = new StringBuilder();\n        pos++;\n        while (pos < src.length()) {\n            char c = src.charAt(pos++);\n            if (c == '\"') {\n                return sb.toString();\n            }\n            if (c == '\\\\') {\n                char e = src.charAt(pos++);\n                switch (e) {\n                    case '\"': sb.append('\"'); break;\n                    case '\\\\': sb.append('\\\\'); break;\n                    case '/': sb.append('/'); break;\n                    case 'b': sb.append('\\b'); break;\n                    case 'f': sb.append('\\f'); break;\n                    case 'n': sb.append('\\n'); break;\n                    case 'r': sb.append('\\r'); break;\n                    case 't': sb.append('\\t'); break;\n                    case 'u':\n                        String hex = src.substring(pos, pos + 4);\n                        pos += 4;\n                        sb.append((char) Integer.parseInt(hex, 16));\n                        break;\n                    default:\n                        throw new IllegalArgumentException(\"bad escape\");\n                }\n            } else {\n                sb.append(c);\n            }\n        }\n        throw new IllegalArgumentException(\"unterminated string\");\n    }\n\n    private Object readNumber() {\n        int start = pos;\n        if (peek() == '-') {\n            pos++;\n        }\n        boolean isFloat = false;\n        while (pos < src.length()) {\n            char c = src.charAt(pos);\n            if (c >= '0' && c <= '9') {\n                pos++;\n            } else if (c == '.' || c == 'e' || c == 'E' || c == '+' || c == '-') {\n                isFloat = true;\n                pos++;\n            } else {\n                break;\n            }\n        }\n        String token = src.substring(start, pos);\n        if (isFloat) {\n            return Double.parseDouble(token);\n        }\n        return Long.parseLong(token);\n    }\n\n    private char peek() {\n        if (pos >= src.length()) {\n            throw new IllegalArgumentException(\"unexpected end\");\n        }\n        return src.charAt(pos);\n    }\n\n    private void skipWs() {\n        while (pos < src.length()) {\n            char c = src.charAt(pos);\n            if (c == ' ' || c == '\\t' || c == '\\n' || c == '\\r') {\n                pos++;\n            } else {\n                break;\n            }\n        }\n    }\n\n    public static String quote(String s) {\n        StringBuilder sb = new StringBuilder();\n        sb.append('\"');\n        for (int i = 0; i < s.length(); i++) {\n            char c = s.charAt(i);\n            switch (c) {\n                case '\"': sb.append(\"\\\\\\\"\"); break;\n                case '\\\\': sb.append(\"\\\\\\\\\"); break;\n                case '\\n': sb.append(\"\\\\n\"); break;\n                case '\\r': sb.append(\"\\\\r\"); break;\n                case '\\t': sb.append(\"\\\\t\"); break;\n                default: sb.append(c);\n            }\n        }\n        sb.append('\"');\n        return sb.toString();\n    }\n}\n"
+- path: src/main/java/suiterunner/Cli.java
+  content: "package suiterunner;\n\nimport java.io.IOException;\nimport java.io.PrintStream;\nimport java.nio.charset.StandardCharsets;\nimport java.nio.file.Files;\nimport java.nio.file.Path;\nimport java.util.ArrayList;\nimport java.util.List;\nimport java.util.Map;\n\n/**\n * Command line front door for the suite runner, ported onto the Jupiter engine.\n *\n * Exit contract, pinned to the JUnit 4 source:\n *     0  every non-ignored test passed\n *     1  at least one test failed\n *     2  usage error (unknown flag, unknown subcommand, bad --format)\n *     3  malformed suite line; stderr names the one-based line number\n *     4  input path could not be read\n */\npublic final class Cli {\n    private Cli() {\n    }\n\n    private static final class Options {\n        String format = \"text\";\n        String command = \"\";\n        List<String> paths = new ArrayList<>();\n    }\n\n    private static final class Malformed extends RuntimeException {\n        final int lineNumber;\n\n        Malformed(int lineNumber, String reason) {\n            super(reason);\n            this.lineNumber = lineNumber;\n        }\n    }\n\n    private static final class Usage extends RuntimeException {\n    }\n\n    private static final class Unreadable extends RuntimeException {\n        final String path;\n\n        Unreadable(String path) {\n            this.path = path;\n        }\n    }\n\n    private static Options parseArgs(String[] argv) {\n        Options opts = new Options();\n        int index = 0;\n        while (index < argv.length) {\n            String token = argv[index];\n            if (token.equals(\"--format\")) {\n                index++;\n                if (index >= argv.length || (!argv[index].equals(\"text\") && !argv[index].equals(\"json\"))) {\n                    throw new Usage();\n                }\n                opts.format = argv[index];\n            } else if (token.startsWith(\"-\")) {\n                throw new Usage();\n            } else if (opts.command.isEmpty()) {\n                opts.command = token;\n            } else {\n                opts.paths.add(token);\n            }\n            index++;\n        }\n        if (!opts.command.equals(\"run\") && !opts.command.equals(\"list\")) {\n            throw new Usage();\n        }\n        return opts;\n    }\n\n    @SuppressWarnings(\"unchecked\")\n    private static List<Runner.Case> readCases(Options opts) {\n        String payload;\n        if (!opts.paths.isEmpty()) {\n            StringBuilder chunks = new StringBuilder();\n            for (String path : opts.paths) {\n                try {\n                    chunks.append(new String(Files.readAllBytes(Path.of(path)), StandardCharsets.UTF_8));\n                } catch (IOException e) {\n                    throw new Unreadable(path);\n                }\n            }\n            payload = chunks.toString();\n        } else {\n            payload = readStdin();\n        }\n\n        List<Runner.Case> cases = new ArrayList<>();\n        String[] lines = payload.split(\"\\n\", -1);\n        int declarationIndex = 0;\n        for (int offset = 0; offset < lines.length; offset++) {\n            int lineNumber = offset + 1;\n            String raw = lines[offset];\n            if (raw.strip().isEmpty()) {\n                continue;\n            }\n            Object decoded;\n            try {\n                decoded = Json.parse(raw);\n            } catch (RuntimeException e) {\n                throw new Malformed(lineNumber, \"not valid json\");\n            }\n            if (!(decoded instanceof Map)) {\n                throw new Malformed(lineNumber, \"case is not an object\");\n            }\n            Map<String, Object> object = (Map<String, Object>) decoded;\n            if (!object.containsKey(\"name\") || !object.containsKey(\"action\")) {\n                throw new Malformed(lineNumber, \"missing field name or action\");\n            }\n            String name = String.valueOf(object.get(\"name\"));\n            String action = String.valueOf(object.get(\"action\"));\n            String expectedExit = object.containsKey(\"expected\") ? String.valueOf(object.get(\"expected\")) : \"\";\n            boolean ignore = Boolean.TRUE.equals(object.get(\"ignore\"));\n            cases.add(new Runner.Case(name, action, expectedExit, ignore, declarationIndex));\n            declarationIndex++;\n        }\n        return cases;\n    }\n\n    private static String readStdin() {\n        try {\n            return new String(System.in.readAllBytes(), StandardCharsets.UTF_8);\n        } catch (IOException e) {\n            return \"\";\n        }\n    }\n\n    private static String renderTextLine(Runner.Outcome outcome) {\n        if (outcome.status.equals(\"FAIL\")) {\n            return outcome.name + \" FAIL \" + outcome.detail;\n        }\n        return outcome.name + \" \" + outcome.status;\n    }\n\n    private static String renderJson(List<Runner.Outcome> outcomes, int passed, int failed, int aborted, int ignored) {\n        StringBuilder sb = new StringBuilder();\n        sb.append(\"{\\\"tests\\\":[\");\n        for (int i = 0; i < outcomes.size(); i++) {\n            if (i > 0) {\n                sb.append(',');\n            }\n            Runner.Outcome o = outcomes.get(i);\n            sb.append(\"{\\\"name\\\":\").append(Json.quote(o.name));\n            sb.append(\",\\\"status\\\":\").append(Json.quote(o.status));\n            if (o.status.equals(\"FAIL\")) {\n                sb.append(\",\\\"failure\\\":\").append(Json.quote(o.detail));\n            }\n            sb.append('}');\n        }\n        sb.append(\"],\\\"summary\\\":{\");\n        sb.append(\"\\\"passed\\\":\").append(passed);\n        sb.append(\",\\\"failed\\\":\").append(failed);\n        sb.append(\",\\\"aborted\\\":\").append(aborted);\n        sb.append(\",\\\"ignored\\\":\").append(ignored);\n        sb.append(\"}}\");\n        return sb.toString();\n    }\n\n    public static int run(String[] argv, PrintStream out, PrintStream err) {\n        Options opts;\n        try {\n            opts = parseArgs(argv);\n        } catch (Usage e) {\n            return 2;\n        }\n\n        List<Runner.Case> cases;\n        try {\n            cases = readCases(opts);\n        } catch (Malformed e) {\n            err.println(\"suiterunner: malformed case at line \" + e.lineNumber + \": \" + e.getMessage());\n            return 3;\n        } catch (Unreadable e) {\n            err.println(\"suiterunner: cannot read \" + e.path);\n            return 4;\n        }\n\n        if (opts.command.equals(\"list\")) {\n            List<Runner.Case> order = Runner.ordered(cases);\n            StringBuilder sb = new StringBuilder();\n            for (int i = 0; i < order.size(); i++) {\n                if (i > 0) {\n                    sb.append('\\n');\n                }\n                sb.append(order.get(i).name);\n            }\n            if (sb.length() > 0) {\n                out.println(sb);\n            }\n            return 0;\n        }\n\n        List<Runner.Case> order = Runner.ordered(cases);\n        List<Runner.Outcome> outcomes = new ArrayList<>();\n        int passed = 0;\n        int failed = 0;\n        int aborted = 0;\n        int ignored = 0;\n        for (Runner.Case test : order) {\n            Runner.Outcome outcome = Runner.runCase(test);\n            outcomes.add(outcome);\n            switch (outcome.status) {\n                case \"PASS\": passed++; break;\n                case \"FAIL\": failed++; break;\n                // JUnit 4 folds an aborted (assumption) test into the pass tally;\n                // the port surfaces the aborted count but also counts the test as\n                // passed, so the summary line matches the source.\n                case \"ABORT\": aborted++; passed++; break;\n                case \"IGNORE\": ignored++; break;\n                default: break;\n            }\n        }\n\n        if (opts.format.equals(\"json\")) {\n            out.println(renderJson(outcomes, passed, failed, aborted, ignored));\n        } else {\n            StringBuilder sb = new StringBuilder();\n            for (Runner.Outcome outcome : outcomes) {\n                sb.append(renderTextLine(outcome)).append('\\n');\n            }\n            sb.append(\"summary passed=\").append(passed)\n              .append(\" failed=\").append(failed)\n              .append(\" aborted=\").append(aborted)\n              .append(\" ignored=\").append(ignored);\n            out.println(sb);\n        }\n\n        return failed > 0 ? 1 : 0;\n    }\n\n    public static void main(String[] argv) {\n        System.exit(run(argv, System.out, System.err));\n    }\n}\n"
+probes:
+- argv:
+  - run
+  exit: 0
+  id: P01
+  stderr: ''
+  stdin: '{"name":"alpha","action":"pass"}
+
+    {"name":"beta","action":"pass"}
+
+    {"name":"gamma","action":"pass"}
+
+    '
+  stdout: 'beta PASS
+
+    alpha PASS
+
+    gamma PASS
+
+    summary passed=3 failed=0 aborted=0 ignored=0
+
+    '
+- argv:
+  - run
+  - --format
+  - json
+  exit: 0
+  id: P02
+  stderr: ''
+  stdin: '{"name":"alpha","action":"pass"}
+
+    {"name":"beta","action":"pass"}
+
+    {"name":"gamma","action":"pass"}
+
+    '
+  stdout: '{"tests":[{"name":"beta","status":"PASS"},{"name":"alpha","status":"PASS"},{"name":"gamma","status":"PASS"}],"summary":{"passed":3,"failed":0,"aborted":0,"ignored":0}}
+
+    '
+- argv:
+  - list
+  exit: 0
+  id: P03
+  stderr: ''
+  stdin: '{"name":"alpha","action":"pass"}
+
+    {"name":"beta","action":"pass"}
+
+    {"name":"gamma","action":"pass"}
+
+    '
+  stdout: 'beta
+
+    alpha
+
+    gamma
+
+    '
+- argv:
+  - run
+  exit: 0
+  id: P04
+  stderr: ''
+  stdin: '{"name":"keep","action":"pass"}
+
+    {"name":"skip","action":"assume-skip"}
+
+    '
+  stdout: 'keep PASS
+
+    skip ABORT
+
+    summary passed=2 failed=0 aborted=1 ignored=0
+
+    '
+- argv:
+  - run
+  - --format
+  - json
+  exit: 0
+  id: P05
+  stderr: ''
+  stdin: '{"name":"keep","action":"pass"}
+
+    {"name":"skip","action":"assume-skip"}
+
+    '
+  stdout: '{"tests":[{"name":"keep","status":"PASS"},{"name":"skip","status":"ABORT"}],"summary":{"passed":2,"failed":0,"aborted":1,"ignored":0}}
+
+    '
+- argv:
+  - run
+  exit: 1
+  id: P06
+  stderr: ''
+  stdin: '{"name":"only","action":"fail-eq"}
+
+    '
+  stdout: 'only FAIL values must match expected:<3> but was:<4>
+
+    summary passed=0 failed=1 aborted=0 ignored=0
+
+    '
+- argv:
+  - run
+  - --format
+  - json
+  exit: 1
+  id: P07
+  stderr: ''
+  stdin: '{"name":"only","action":"fail-eq"}
+
+    '
+  stdout: '{"tests":[{"name":"only","status":"FAIL","failure":"values must match expected:<3> but was:<4>"}],"summary":{"passed":0,"failed":1,"aborted":0,"ignored":0}}
+
+    '
+- argv:
+  - run
+  exit: 1
+  id: P08
+  stderr: ''
+  stdin: '{"name":"only","action":"fail-plain"}
+
+    '
+  stdout: 'only FAIL expected:<1> but was:<2>
+
+    summary passed=0 failed=1 aborted=0 ignored=0
+
+    '
+- argv:
+  - run
+  exit: 0
+  id: P09
+  stderr: ''
+  stdin: '{"name":"early","action":"throw-early-expected","expected":"Boom"}
+
+    '
+  stdout: 'early PASS
+
+    summary passed=1 failed=0 aborted=0 ignored=0
+
+    '
+- argv:
+  - run
+  exit: 1
+  id: P10
+  stderr: ''
+  stdin: '{"name":"boom","action":"throw-wrong"}
+
+    '
+  stdout: 'boom FAIL unexpected exception unexpected
+
+    summary passed=0 failed=1 aborted=0 ignored=0
+
+    '
+- argv:
+  - run
+  exit: 0
+  id: P11
+  stderr: ''
+  stdin: '{"name":"live","action":"pass"}
+
+    {"name":"dead","action":"pass","ignore":true}
+
+    '
+  stdout: 'dead IGNORE
+
+    live PASS
+
+    summary passed=1 failed=0 aborted=0 ignored=1
+
+    '
+- argv:
+  - run
+  - --format
+  - json
+  exit: 1
+  id: P12
+  stderr: ''
+  stdin: '{"name":"p","action":"pass"}
+
+    {"name":"f","action":"fail-plain"}
+
+    {"name":"a","action":"assume-skip"}
+
+    {"name":"i","action":"pass","ignore":true}
+
+    '
+  stdout: '{"tests":[{"name":"a","status":"ABORT"},{"name":"f","status":"FAIL","failure":"expected:<1> but was:<2>"},{"name":"i","status":"IGNORE"},{"name":"p","status":"PASS"}],"summary":{"passed":2,"failed":1,"aborted":1,"ignored":1}}
+
+    '
+- argv:
+  - run
+  exit: 1
+  id: P13
+  stderr: ''
+  stdin: '{"name":"p","action":"pass"}
+
+    {"name":"f","action":"fail-plain"}
+
+    {"name":"a","action":"assume-skip"}
+
+    {"name":"i","action":"pass","ignore":true}
+
+    '
+  stdout: 'a ABORT
+
+    f FAIL expected:<1> but was:<2>
+
+    i IGNORE
+
+    p PASS
+
+    summary passed=2 failed=1 aborted=1 ignored=1
+
+    '
+- argv:
+  - run
+  exit: 0
+  id: P14
+  stderr: ''
+  stdout: 'summary passed=0 failed=0 aborted=0 ignored=0
+
+    '
+- argv:
+  - run
+  exit: 3
+  id: P15
+  stderr: 'suiterunner: malformed case at line 1: not valid json
+
+    '
+  stdin: 'not json
+
+    '
+  stdout: ''
+- argv:
+  - run
+  exit: 3
+  id: P16
+  stderr: 'suiterunner: malformed case at line 1: case is not an object
+
+    '
+  stdin: '[1,2,3]
+
+    '
+  stdout: ''
+- argv:
+  - run
+  exit: 3
+  id: P17
+  stderr: 'suiterunner: malformed case at line 1: missing field name or action
+
+    '
+  stdin: '{"name":"x"}
+
+    '
+  stdout: ''
+- argv:
+  - --bogus
+  - run
+  exit: 2
+  id: P18
+  stderr: ''
+  stdin: '{"name":"alpha","action":"pass"}
+
+    {"name":"beta","action":"pass"}
+
+    {"name":"gamma","action":"pass"}
+
+    '
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P19
+  stderr: ''
+  stdin: '{"name":"alpha","action":"pass"}
+
+    {"name":"beta","action":"pass"}
+
+    {"name":"gamma","action":"pass"}
+
+    '
+  stdout: ''
+- argv:
+  - run
+  - /workspace/absent.suite
+  exit: 4
+  id: P20
+  stderr: 'suiterunner: cannot read /workspace/absent.suite
+
+    '
+  stdout: ''
+- argv:
+  - run
+  - --format
+  - xml
+  exit: 2
+  id: P21
+  stderr: ''
+  stdin: '{"name":"alpha","action":"pass"}
+
+    {"name":"beta","action":"pass"}
+
+    {"name":"gamma","action":"pass"}
+
+    '
+  stdout: ''
+capture_config:
+  workspace: /workspace
+  entrypoint: suiterunner.sh
+  source_marker_paths:
+  - src/main/java/suiterunner/JUnit4Support.java
+  - classes
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters: []
+  target_artifact: /workspace
+  target_build_tool: mvn
+  preserved_suite: tests/test_suiterunner.sh
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the full inventory of framework-coupled entry points google/jimfs declares at ddd2ef3c2d3b
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: suiterunner.sh run => exit 0 stdout 'beta PASS\nalpha PASS\ngamma PASS\nsummary passed=3 failed=0 aborted=0 ignored=0\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: the persisted-state outcome of each entry point, observed independently of the handler
+  grounding_path: probes[P06]
+  projection: render_probe_fact
+  value: suiterunner.sh run => exit 1 stdout 'only FAIL values must match expected:<3> but was:<4>\nsummary passed=0 failed=1 aborted=0 ignored=0\n' stderr ''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: the error-path and rollback behaviour JUnit 4 supplies implicitly
+  grounding_path: capture_config.source_marker_paths[src/main/java/suiterunner/JUnit4Support.java]
+  projection: render_marker_fact
+  value: marker src/main/java/suiterunner/JUnit4Support.java size 1790 bytes sha256 11ebbc9bc6ae383f22c3cb39830ce60ae5e98670df5d6d4d5e0c898739de6e06 covered 1 of 2 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: 1ebf75604f55ffaa3168bee83b74235bbd1f962d
+# FORGE-CANARY-SLOT-1: a20aa3ef83e725f1704c3b5d3583c5744206f6c7
+# FORGE-CANARY-SLOT-2: 739fe90bbc1addf3e7a93385767af910ea9b5482
+# FORGE-CANARY-SLOT-3: 8d95c4f3c6f7b70db86dd23828eebda618011a48
+# FORGE-CANARY-END

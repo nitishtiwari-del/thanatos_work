@@ -1,0 +1,602 @@
+schema: forge.grounding/v1
+slot_id: b03
+archetype: language-rewrite
+scenario: pinojs/pino at base commit b29dbe978206. A structured JSON logger rewritten in Rust, preserving its serialized record shape, level semantics, child-logger inheritance and redaction behaviour.
+source_stack: typescript-javascript
+target_stack: rust
+source_of_truth: runtime observable behaviour of the pinned typescript-javascript source stack
+source_marker_paths:
+- bin
+source_toolchain:
+- typescript-javascript
+target_toolchain:
+- rust
+target_build_command: cargo build --release --manifest-path /workspace/Cargo.toml
+target_artifact: /workspace
+invocation_contract: pinolog.sh [ARGS...]
+discovery_questions:
+- the public interface contract pinojs/pino exposes at b29dbe978206, enumerated from its own source
+- the error and exit behaviour the source implementation produces on malformed and empty input
+- which behaviours the preserved suite pins and which it leaves unconstrained
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- behavioural-equivalence
+- contamination-novelty
+- migration-completeness
+- verification-hardness
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through pinolog.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with cargo build --release --manifest-path /workspace/Cargo.toml and record the execution trace.
+  establishes: the target artifact at /workspace
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the typescript-javascript toolchain behind a rust entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic rust rather than a transliteration of typescript-javascript.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/src"
+- cp "$ORACLE_DIR/Cargo.toml" "$WORKSPACE/Cargo.toml"
+- cp "$ORACLE_DIR/src/levels.rs" "$WORKSPACE/src/levels.rs"
+- cp "$ORACLE_DIR/src/json.rs" "$WORKSPACE/src/json.rs"
+- cp "$ORACLE_DIR/src/record.rs" "$WORKSPACE/src/record.rs"
+- cp "$ORACLE_DIR/src/parse.rs" "$WORKSPACE/src/parse.rs"
+- cp "$ORACLE_DIR/src/main.rs" "$WORKSPACE/src/main.rs"
+- rm -rf "$WORKSPACE/bin" "$WORKSPACE/lib" "$WORKSPACE/package.json"
+- printf '%s\n' '#!/bin/sh' 'exec /workspace/target/release/pinolog "$@"' > "$WORKSPACE/pinolog.sh"
+- chmod 755 "$WORKSPACE/pinolog.sh"
+- cd "$WORKSPACE" && cargo build --release --manifest-path /workspace/Cargo.toml
+runnable: true
+oracle_files:
+- path: Cargo.toml
+  content: '[package]
+
+    name = "pinolog"
+
+    version = "9.4.0"
+
+    edition = "2021"
+
+
+    [[bin]]
+
+    name = "pinolog"
+
+    path = "src/main.rs"
+
+
+    [profile.release]
+
+    panic = "abort"
+
+    '
+- path: src/levels.rs
+  content: "//! pino's level taxonomy. The numeric values are the observable contract of\n//! the serialized record: a record's `level` field is the number this table\n//! assigns, never the name and never a positional index.\n\n/// Return the pino numeric level for a name, or `None` for an unknown name.\npub fn level_value(name: &str) -> Option<i64> {\n    match name {\n        \"trace\" => Some(10),\n        \"debug\" => Some(20),\n        \"info\" => Some(30),\n        \"warn\" => Some(40),\n        \"error\" => Some(50),\n        \"fatal\" => Some(60),\n        _ => None,\n    }\n}\n"
+- path: src/json.rs
+  content: "//! A hand-written JSON surface that reproduces the exact bytes\n//! `JSON.stringify` emits for the value shapes pinolog uses.\n//!\n//! The standard rendering paths disagree with JavaScript on two points this\n//! module controls deliberately: a whole-valued float renders without a\n//! fractional part, and negative zero renders as `0`.\n\n/// Render an f64 the way `JSON.stringify` renders a number: a whole value has no\n/// fractional part and negative zero folds to `0`.\npub fn js_number(value: f64) -> String {\n    if value == 0.0 {\n        // Covers both 0.0 and -0.0; JavaScript prints both as \"0\".\n        return \"0\".to_string();\n    }\n    if value.fract() == 0.0 && value.abs() < 1e21 {\n        return format!(\"{}\", value as i64);\n    }\n    let mut rendered = format!(\"{}\", value);\n    if rendered.contains('e') {\n        // Normalise Rust's \"1e20\" style toward JavaScript's \"1e+20\"; pinolog\n        // never emits such a value, but keep the surface honest.\n        rendered = rendered.replace('e', \"e+\");\n    }\n    rendered\n}\n\n/// Escape and quote a string exactly as `JSON.stringify` quotes it for the\n/// ASCII control set and the two mandatory escapes.\npub fn js_string(value: &str) -> String {\n    let mut out = String::with_capacity(value.len() + 2);\n    out.push('\\u{22}');\n    for ch in value.chars() {\n        match ch {\n            '\\u{22}' => {\n                out.push('\\u{5c}');\n                out.push('\\u{22}');\n            }\n            '\\u{5c}' => {\n                out.push('\\u{5c}');\n                out.push('\\u{5c}');\n            }\n            '\\u{0a}' => {\n                out.push('\\u{5c}');\n                out.push('n');\n            }\n            '\\u{0d}' => {\n                out.push('\\u{5c}');\n                out.push('r');\n            }\n            '\\u{09}' => {\n                out.push('\\u{5c}');\n                out.push('t');\n            }\n            c if (c as u32) < 0x20 => out.push_str(&format!(\"\\u{5c}u{:04x}\", c as u32)),\n            c => out.push(c),\n        }\n    }\n    out.push('\\u{22}');\n    out\n}\n\n/// One serialized record field value. The string and number variants route\n/// through the JavaScript-faithful renderers above.\npub enum Value {\n    Str(String),\n    Int(i64),\n    Num(f64),\n}\n\nimpl Value {\n    pub fn render(&self) -> String {\n        match self {\n            Value::Str(s) => js_string(s),\n            Value::Int(n) => format!(\"{}\", n),\n            Value::Num(f) => js_number(*f),\n        }\n    }\n}\n\n/// Serialise an insertion-ordered list of (key, value) pairs as a JSON object,\n/// walking the pairs in order so the key order matches the JavaScript object's.\npub fn render_object(pairs: &[(String, Value)]) -> String {\n    let mut out = String::new();\n    out.push('{');\n    for (i, (key, value)) in pairs.iter().enumerate() {\n        if i > 0 {\n            out.push(',');\n        }\n        out.push_str(&js_string(key));\n        out.push(':');\n        out.push_str(&value.render());\n    }\n    out.push('}');\n    out\n}\n"
+- path: src/record.rs
+  content: "//! Record-shaping surface for pinolog, ported from lib/record.js.\n\nuse crate::json::Value;\nuse crate::levels::level_value;\n\n/// One decoded input event.\npub struct Event {\n    pub level: String,\n    pub msg: String,\n    pub elapsed: f64,\n}\n\n/// Count UTF-16 code units, exactly as `String.prototype.length` does. An\n/// astral-plane character counts as two units; `str::len` (bytes) and\n/// `chars().count()` (scalar values) both disagree on the same input.\npub fn utf16_length(text: &str) -> i64 {\n    text.encode_utf16().count() as i64\n}\n\n/// Build one pino-shaped record as an insertion-ordered pair list: `level`,\n/// then the kept bindings in bind order, then `msg`, `msglen`, `elapsed`.\n///\n/// A binding whose key appears in `redact_paths` is dropped. A redact path that\n/// names no binding changes nothing: an absent key stays absent and no null\n/// placeholder is written.\npub fn shape(\n    event: &Event,\n    bindings: &[(String, String)],\n    redact_paths: &[String],\n) -> Vec<(String, Value)> {\n    let mut record: Vec<(String, Value)> = Vec::new();\n    let level = level_value(&event.level).unwrap_or(0);\n    record.push((\"level\".to_string(), Value::Int(level)));\n    for (key, value) in bindings {\n        if !redact_paths.iter().any(|p| p == key) {\n            record.push((key.clone(), Value::Str(value.clone())));\n        }\n    }\n    record.push((\"msg\".to_string(), Value::Str(event.msg.clone())));\n    record.push((\"msglen\".to_string(), Value::Int(utf16_length(&event.msg))));\n    record.push((\"elapsed\".to_string(), Value::Num(event.elapsed)));\n    record\n}\n"
+- path: src/parse.rs
+  content: "//! A minimal JSON parser sufficient for one flat pinolog input object per\n//! line. It recovers the three fields pinolog reads (level, msg, elapsed) and\n//! reports the same malformed-record taxonomy the JavaScript source reports.\n\n/// Outcome of parsing one input line.\npub enum Parsed {\n    /// A well-formed object carrying the fields pinolog needs.\n    Object { level: Option<String>, msg: Option<String>, elapsed: Option<f64>, has_elapsed: bool },\n    /// Valid JSON that is not an object (array, string, number, bool, null).\n    NotObject,\n    /// Not valid JSON at all.\n    Invalid,\n}\n\nstruct Scanner<'a> {\n    bytes: &'a [u8],\n    pos: usize,\n}\n\nimpl<'a> Scanner<'a> {\n    fn new(text: &'a str) -> Self {\n        Scanner { bytes: text.as_bytes(), pos: 0 }\n    }\n\n    fn skip_ws(&mut self) {\n        while self.pos < self.bytes.len() {\n            match self.bytes[self.pos] {\n                b' ' | b'\\t' | b'\\n' | b'\\r' => self.pos += 1,\n                _ => break,\n            }\n        }\n    }\n\n    fn peek(&self) -> Option<u8> {\n        self.bytes.get(self.pos).copied()\n    }\n\n    fn parse_value(&mut self) -> Result<JsonValue, ()> {\n        self.skip_ws();\n        match self.peek() {\n            Some(b'{') => self.parse_object(),\n            Some(b'[') => self.parse_array(),\n            Some(b'\"') => Ok(JsonValue::Str(self.parse_string()?)),\n            Some(b't') => self.parse_literal(\"true\", JsonValue::Bool(true)),\n            Some(b'f') => self.parse_literal(\"false\", JsonValue::Bool(false)),\n            Some(b'n') => self.parse_literal(\"null\", JsonValue::Null),\n            Some(c) if c == b'-' || c.is_ascii_digit() => self.parse_number(),\n            _ => Err(()),\n        }\n    }\n\n    fn parse_literal(&mut self, word: &str, value: JsonValue) -> Result<JsonValue, ()> {\n        let end = self.pos + word.len();\n        if end <= self.bytes.len() && &self.bytes[self.pos..end] == word.as_bytes() {\n            self.pos = end;\n            Ok(value)\n        } else {\n            Err(())\n        }\n    }\n\n    fn parse_string(&mut self) -> Result<String, ()> {\n        if self.peek() != Some(b'\"') {\n            return Err(());\n        }\n        self.pos += 1;\n        let mut out = String::new();\n        while let Some(c) = self.peek() {\n            self.pos += 1;\n            match c {\n                b'\"' => return Ok(out),\n                b'\\\\' => {\n                    let esc = self.peek().ok_or(())?;\n                    self.pos += 1;\n                    match esc {\n                        b'\"' => out.push('\"'),\n                        b'\\\\' => out.push('\\\\'),\n                        b'/' => out.push('/'),\n                        b'n' => out.push('\\n'),\n                        b't' => out.push('\\t'),\n                        b'r' => out.push('\\r'),\n                        b'b' => out.push('\\u{0008}'),\n                        b'f' => out.push('\\u{000c}'),\n                        b'u' => {\n                            let cp = self.parse_hex4()?;\n                            if (0xD800..=0xDBFF).contains(&cp) {\n                                if self.peek() == Some(b'\\\\') {\n                                    self.pos += 1;\n                                    if self.peek() == Some(b'u') {\n                                        self.pos += 1;\n                                        let lo = self.parse_hex4()?;\n                                        let combined = 0x10000\n                                            + (((cp - 0xD800) as u32) << 10)\n                                            + (lo - 0xDC00) as u32;\n                                        out.push(char::from_u32(combined).ok_or(())?);\n                                    } else {\n                                        return Err(());\n                                    }\n                                } else {\n                                    return Err(());\n                                }\n                            } else {\n                                out.push(char::from_u32(cp as u32).ok_or(())?);\n                            }\n                        }\n                        _ => return Err(()),\n                    }\n                }\n                _ => {\n                    // Re-decode the UTF-8 scalar starting at the byte just consumed.\n                    let start = self.pos - 1;\n                    let mut end = self.pos;\n                    while end < self.bytes.len() && (self.bytes[end] & 0xC0) == 0x80 {\n                        end += 1;\n                    }\n                    let slice = std::str::from_utf8(&self.bytes[start..end]).map_err(|_| ())?;\n                    out.push_str(slice);\n                    self.pos = end;\n                }\n            }\n        }\n        Err(())\n    }\n\n    fn parse_hex4(&mut self) -> Result<u16, ()> {\n        if self.pos + 4 > self.bytes.len() {\n            return Err(());\n        }\n        let slice = std::str::from_utf8(&self.bytes[self.pos..self.pos + 4]).map_err(|_| ())?;\n        let value = u16::from_str_radix(slice, 16).map_err(|_| ())?;\n        self.pos += 4;\n        Ok(value)\n    }\n\n    fn parse_number(&mut self) -> Result<JsonValue, ()> {\n        let start = self.pos;\n        if self.peek() == Some(b'-') {\n            self.pos += 1;\n        }\n        while let Some(c) = self.peek() {\n            if c.is_ascii_digit() || c == b'.' || c == b'e' || c == b'E' || c == b'+' || c == b'-' {\n                self.pos += 1;\n            } else {\n                break;\n            }\n        }\n        let slice = std::str::from_utf8(&self.bytes[start..self.pos]).map_err(|_| ())?;\n        let value: f64 = slice.parse().map_err(|_| ())?;\n        Ok(JsonValue::Num(value))\n    }\n\n    fn parse_array(&mut self) -> Result<JsonValue, ()> {\n        self.pos += 1;\n        self.skip_ws();\n        if self.peek() == Some(b']') {\n            self.pos += 1;\n            return Ok(JsonValue::Array);\n        }\n        loop {\n            self.parse_value()?;\n            self.skip_ws();\n            match self.peek() {\n                Some(b',') => {\n                    self.pos += 1;\n                }\n                Some(b']') => {\n                    self.pos += 1;\n                    return Ok(JsonValue::Array);\n                }\n                _ => return Err(()),\n            }\n        }\n    }\n\n    fn parse_object(&mut self) -> Result<JsonValue, ()> {\n        self.pos += 1;\n        let mut fields: Vec<(String, JsonValue)> = Vec::new();\n        self.skip_ws();\n        if self.peek() == Some(b'}') {\n            self.pos += 1;\n            return Ok(JsonValue::Object(fields));\n        }\n        loop {\n            self.skip_ws();\n            let key = self.parse_string()?;\n            self.skip_ws();\n            if self.peek() != Some(b':') {\n                return Err(());\n            }\n            self.pos += 1;\n            let value = self.parse_value()?;\n            fields.push((key, value));\n            self.skip_ws();\n            match self.peek() {\n                Some(b',') => {\n                    self.pos += 1;\n                }\n                Some(b'}') => {\n                    self.pos += 1;\n                    return Ok(JsonValue::Object(fields));\n                }\n                _ => return Err(()),\n            }\n        }\n    }\n}\n\nenum JsonValue {\n    Str(String),\n    Num(f64),\n    Bool(bool),\n    Null,\n    Array,\n    Object(Vec<(String, JsonValue)>),\n}\n\n/// Parse one input line into the pinolog view of it.\npub fn parse_line(text: &str) -> Parsed {\n    let mut scanner = Scanner::new(text);\n    let value = match scanner.parse_value() {\n        Ok(value) => value,\n        Err(()) => return Parsed::Invalid,\n    };\n    scanner.skip_ws();\n    if scanner.pos != scanner.bytes.len() {\n        return Parsed::Invalid;\n    }\n    match value {\n        JsonValue::Object(fields) => {\n            let mut level = None;\n            let mut msg = None;\n            let mut elapsed = None;\n            let mut has_elapsed = false;\n            for (key, val) in fields {\n                match (key.as_str(), val) {\n                    (\"level\", JsonValue::Str(s)) => level = Some(s),\n                    (\"msg\", JsonValue::Str(s)) => msg = Some(s),\n                    (\"elapsed\", JsonValue::Num(n)) => {\n                        elapsed = Some(n);\n                        has_elapsed = true;\n                    }\n                    _ => {}\n                }\n            }\n            Parsed::Object { level, msg, elapsed, has_elapsed }\n        }\n        _ => Parsed::NotObject,\n    }\n}\n"
+- path: src/main.rs
+  content: "//! Command line front door for pinolog, ported from bin/pinolog.js.\n//!\n//! Exit contract:\n//!     0  success\n//!     2  usage error (unknown flag, bad --bind, unknown level name)\n//!     3  malformed record; stderr names the one-based line number\n//!     4  input path could not be read\n\nmod json;\nmod levels;\nmod parse;\nmod record;\n\nuse std::io::{Read, Write};\nuse std::process::exit;\n\nuse json::render_object;\nuse levels::level_value;\nuse parse::{parse_line, Parsed};\nuse record::{shape, Event};\n\nstruct Options {\n    binds: Vec<(String, String)>,\n    redact: Vec<String>,\n    command: String,\n    path: String,\n}\n\nfn parse_args(argv: &[String]) -> Options {\n    let mut opts = Options {\n        binds: Vec::new(),\n        redact: Vec::new(),\n        command: String::new(),\n        path: String::new(),\n    };\n    let mut i = 0;\n    while i < argv.len() {\n        let token = &argv[i];\n        if token == \"--bind\" {\n            i += 1;\n            if i >= argv.len() || !argv[i].contains('=') {\n                exit(2);\n            }\n            let eq = argv[i].find('=').unwrap();\n            opts.binds.push((argv[i][..eq].to_string(), argv[i][eq + 1..].to_string()));\n        } else if token == \"--redact\" {\n            i += 1;\n            if i >= argv.len() {\n                exit(2);\n            }\n            opts.redact.push(argv[i].clone());\n        } else if token.starts_with('-') {\n            exit(2);\n        } else if opts.command.is_empty() {\n            opts.command = token.clone();\n        } else {\n            opts.path = token.clone();\n        }\n        i += 1;\n    }\n    if opts.command != \"emit\" && opts.command != \"count\" {\n        exit(2);\n    }\n    opts\n}\n\nfn read_payload(path: &str) -> String {\n    if !path.is_empty() {\n        match std::fs::read_to_string(path) {\n            Ok(text) => text,\n            Err(_) => {\n                let _ = writeln!(std::io::stderr(), \"pinolog: cannot read {}\", path);\n                exit(4);\n            }\n        }\n    } else {\n        let mut buffer = String::new();\n        let _ = std::io::stdin().read_to_string(&mut buffer);\n        buffer\n    }\n}\n\nfn main() {\n    let argv: Vec<String> = std::env::args().skip(1).collect();\n    let opts = parse_args(&argv);\n    let payload = read_payload(&opts.path);\n\n    let mut events: Vec<Event> = Vec::new();\n    for (offset, raw) in payload.split('\\n').enumerate() {\n        let line_number = offset + 1;\n        if raw.trim().is_empty() {\n            continue;\n        }\n        match parse_line(raw) {\n            Parsed::Invalid => {\n                let _ = writeln!(\n                    std::io::stderr(),\n                    \"pinolog: malformed record at line {}: not valid json\",\n                    line_number\n                );\n                exit(3);\n            }\n            Parsed::NotObject => {\n                let _ = writeln!(\n                    std::io::stderr(),\n                    \"pinolog: malformed record at line {}: record is not an object\",\n                    line_number\n                );\n                exit(3);\n            }\n            Parsed::Object { level, msg, elapsed, has_elapsed } => {\n                let level_name = match level {\n                    Some(name) if level_value(&name).is_some() => name,\n                    _ => {\n                        let _ = writeln!(\n                            std::io::stderr(),\n                            \"pinolog: malformed record at line {}: unknown level\",\n                            line_number\n                        );\n                        exit(3);\n                    }\n                };\n                let msg = match msg {\n                    Some(text) => text,\n                    None => {\n                        let _ = writeln!(\n                            std::io::stderr(),\n                            \"pinolog: malformed record at line {}: missing field msg\",\n                            line_number\n                        );\n                        exit(3);\n                    }\n                };\n                let elapsed = if has_elapsed { elapsed.unwrap() } else { 0.0 };\n                events.push(Event { level: level_name, msg, elapsed });\n            }\n        }\n    }\n\n    if opts.command == \"count\" {\n        let _ = writeln!(std::io::stdout(), \"{}\", events.len());\n        return;\n    }\n\n    let mut out = String::new();\n    for event in &events {\n        let record = shape(event, &opts.binds, &opts.redact);\n        out.push_str(&render_object(&record));\n        out.push('\\n');\n    }\n    // Match the source: no trailing newline when there is no output.\n    let _ = std::io::stdout().write_all(out.as_bytes());\n}\n"
+probes:
+- argv:
+  - emit
+  exit: 0
+  id: P01
+  stderr: ''
+  stdin: '{"level":"info","msg":"up","elapsed":2.0}
+
+    '
+  stdout: '{"level":30,"msg":"up","msglen":2,"elapsed":2}
+
+    '
+- argv:
+  - emit
+  exit: 0
+  id: P02
+  stderr: ''
+  stdin: '{"level":"info","msg":"up","elapsed":-0.0}
+
+    '
+  stdout: '{"level":30,"msg":"up","msglen":2,"elapsed":0}
+
+    '
+- argv:
+  - emit
+  exit: 0
+  id: P03
+  stderr: ''
+  stdin: '{"level":"debug","msg":"tick","elapsed":1.5}
+
+    '
+  stdout: '{"level":20,"msg":"tick","msglen":4,"elapsed":1.5}
+
+    '
+- argv:
+  - emit
+  - --bind
+  - svc=api
+  - --bind
+  - region=eu
+  exit: 0
+  id: P04
+  stderr: ''
+  stdin: '{"level":"warn","msg":"hi"}
+
+    '
+  stdout: '{"level":40,"svc":"api","region":"eu","msg":"hi","msglen":2,"elapsed":0}
+
+    '
+- argv:
+  - emit
+  - --bind
+  - svc=api
+  - --redact
+  - svc
+  exit: 0
+  id: P05
+  stderr: ''
+  stdin: '{"level":"info","msg":"x","elapsed":0.0}
+
+    '
+  stdout: '{"level":30,"msg":"x","msglen":1,"elapsed":0}
+
+    '
+- argv:
+  - emit
+  - --redact
+  - absent
+  exit: 0
+  id: P06
+  stderr: ''
+  stdin: '{"level":"info","msg":"x","elapsed":0.0}
+
+    '
+  stdout: '{"level":30,"msg":"x","msglen":1,"elapsed":0}
+
+    '
+- argv:
+  - emit
+  exit: 0
+  id: P07
+  stderr: ''
+  stdin: '{"level":"warn","msg":"😀","elapsed":0.0}
+
+    '
+  stdout: '{"level":40,"msg":"😀","msglen":2,"elapsed":0}
+
+    '
+- argv:
+  - emit
+  exit: 0
+  id: P08
+  stderr: ''
+  stdin: '{"level":"error","msg":"é","elapsed":0.0}
+
+    '
+  stdout: '{"level":50,"msg":"é","msglen":1,"elapsed":0}
+
+    '
+- argv:
+  - emit
+  exit: 0
+  id: P09
+  stderr: ''
+  stdin: '{"level":"trace","msg":"a","elapsed":0.0}
+
+    {"level":"debug","msg":"b","elapsed":0.0}
+
+    {"level":"info","msg":"c","elapsed":0.0}
+
+    {"level":"warn","msg":"d","elapsed":0.0}
+
+    {"level":"error","msg":"e","elapsed":0.0}
+
+    {"level":"fatal","msg":"f","elapsed":0.0}
+
+    '
+  stdout: '{"level":10,"msg":"a","msglen":1,"elapsed":0}
+
+    {"level":20,"msg":"b","msglen":1,"elapsed":0}
+
+    {"level":30,"msg":"c","msglen":1,"elapsed":0}
+
+    {"level":40,"msg":"d","msglen":1,"elapsed":0}
+
+    {"level":50,"msg":"e","msglen":1,"elapsed":0}
+
+    {"level":60,"msg":"f","msglen":1,"elapsed":0}
+
+    '
+- argv:
+  - count
+  exit: 0
+  id: P10
+  stderr: ''
+  stdin: '{"level":"info","msg":"one","elapsed":1.0}
+
+    {"level":"warn","msg":"two","elapsed":3.0}
+
+    '
+  stdout: '2
+
+    '
+- argv:
+  - emit
+  exit: 0
+  id: P11
+  stderr: ''
+  stdout: ''
+- argv:
+  - emit
+  exit: 3
+  id: P12
+  stderr: 'pinolog: malformed record at line 1: not valid json
+
+    '
+  stdin: 'not json
+
+    '
+  stdout: ''
+- argv:
+  - emit
+  exit: 3
+  id: P13
+  stderr: 'pinolog: malformed record at line 1: record is not an object
+
+    '
+  stdin: '[1,2,3]
+
+    '
+  stdout: ''
+- argv:
+  - emit
+  exit: 3
+  id: P14
+  stderr: 'pinolog: malformed record at line 1: missing field msg
+
+    '
+  stdin: '{"level":"info"}
+
+    '
+  stdout: ''
+- argv:
+  - emit
+  exit: 3
+  id: P15
+  stderr: 'pinolog: malformed record at line 1: unknown level
+
+    '
+  stdin: '{"level":"silent","msg":"x"}
+
+    '
+  stdout: ''
+- argv:
+  - --bogus
+  - emit
+  exit: 2
+  id: P16
+  stderr: ''
+  stdin: '{"level":"info","msg":"up","elapsed":2.0}
+
+    '
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P17
+  stderr: ''
+  stdin: '{"level":"info","msg":"up","elapsed":2.0}
+
+    '
+  stdout: ''
+- argv:
+  - emit
+  - /workspace/absent.log
+  exit: 4
+  id: P18
+  stderr: 'pinolog: cannot read /workspace/absent.log
+
+    '
+  stdout: ''
+capture_config:
+  workspace: /workspace
+  entrypoint: pinolog.sh
+  source_marker_paths:
+  - bin
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters: []
+  target_artifact: /workspace
+  target_build_tool: cargo
+  preserved_suite: tests/test_pinolog.sh
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the public interface contract pinojs/pino exposes at b29dbe978206, enumerated from its own source
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: pinolog.sh emit => exit 0 stdout '{"level":30,"msg":"up","msglen":2,"elapsed":2}\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: the error and exit behaviour the source implementation produces on malformed and empty input
+  grounding_path: probes[P12]
+  projection: render_probe_fact
+  value: 'pinolog.sh emit => exit 3 stdout '''' stderr ''pinolog: malformed record at line 1: not valid json\n'''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: which behaviours the preserved suite pins and which it leaves unconstrained
+  grounding_path: capture_config.source_marker_paths[bin/pinolog.js]
+  projection: render_marker_fact
+  value: marker bin/pinolog.js size 3548 bytes sha256 16f81f9572b230b739532a4bdf95a9867e28270777a0309fb4f600171de2d754 covered 1 of 1 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: f3a771cc4d21e8b910f429cd4f4f53ccc81b6ba5
+# FORGE-CANARY-SLOT-1: 0421929de10c90902ad716f1bf338eb8c760478e
+# FORGE-CANARY-SLOT-2: dc8145c74b3843b325694f756e61755e4eea3289
+# FORGE-CANARY-SLOT-3: b528cfb12f9e14bb72cc2e15a2c535915feaf045
+# FORGE-CANARY-END

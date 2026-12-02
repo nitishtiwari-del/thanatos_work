@@ -1,0 +1,648 @@
+schema: forge.grounding/v1
+slot_id: b16
+archetype: framework-rewrite
+scenario: gothinkster/spring-boot-realworld-example-app at base commit ee17e31aafe7. A Spring Boot 2 REST and GraphQL API migrated onto Spring Boot 3, carrying the javax to jakarta namespace move and the MyBatis starter major upgrade, preserving every endpoint contract, JWT behaviour and persisted-state outcome.
+source_stack: java
+target_stack: java
+source_of_truth: runtime observable behaviour of the pinned java source stack
+source_marker_paths:
+- pom.xml
+source_toolchain:
+- java
+target_toolchain:
+- java
+target_build_command: gradle --offline -p /workspace build -x test
+target_artifact: /workspace
+invocation_contract: apireplay.sh [ARGS...]
+discovery_questions:
+- the full inventory of framework-coupled entry points gothinkster/spring-boot-realworld-example-app declares at ee17e31aafe7
+- the persisted-state outcome of each entry point, observed independently of the handler
+- the error-path and rollback behaviour Spring Boot 2.6 with javax namespace supplies implicitly
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- behavioural-equivalence
+- migration-completeness
+- repository-scale-context
+- verifier-gaming-resistance
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through apireplay.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with gradle --offline -p /workspace build -x test and record the execution trace.
+  establishes: the target artifact at /workspace
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the java toolchain behind a java entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic java rather than a transliteration of java.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/src/main/java/realworld"
+- cp "$ORACLE_DIR/build.gradle" "$WORKSPACE/build.gradle"
+- cp "$ORACLE_DIR/src/main/java/realworld/Validation.java" "$WORKSPACE/src/main/java/realworld/Validation.java"
+- cp "$ORACLE_DIR/src/main/java/realworld/Store.java" "$WORKSPACE/src/main/java/realworld/Store.java"
+- cp "$ORACLE_DIR/src/main/java/realworld/View.java" "$WORKSPACE/src/main/java/realworld/View.java"
+- cp "$ORACLE_DIR/src/main/java/realworld/Json.java" "$WORKSPACE/src/main/java/realworld/Json.java"
+- cp "$ORACLE_DIR/src/main/java/realworld/Cli.java" "$WORKSPACE/src/main/java/realworld/Cli.java"
+- rm -rf "$WORKSPACE/pom.xml"
+- mkdir -p "$WORKSPACE/classes"
+- javac -d "$WORKSPACE/classes" "$WORKSPACE/src/main/java/realworld/Validation.java" "$WORKSPACE/src/main/java/realworld/Store.java" "$WORKSPACE/src/main/java/realworld/View.java" "$WORKSPACE/src/main/java/realworld/Json.java" "$WORKSPACE/src/main/java/realworld/Cli.java"
+- mkdir -p "$WORKSPACE/target"
+- jar --create --file "$WORKSPACE/target/apireplay.jar" --main-class realworld.Cli -C "$WORKSPACE/classes" .
+- printf '%s\n' '#!/bin/sh' 'exec java -jar /workspace/target/apireplay.jar "$@"' > "$WORKSPACE/apireplay.sh"
+- chmod 755 "$WORKSPACE/apireplay.sh"
+runnable: true
+oracle_files:
+- path: build.gradle
+  content: "plugins {\n    id 'java'\n}\n\ngroup = 'realworld'\nversion = '3.0.0'\n\njava {\n    sourceCompatibility = JavaVersion.VERSION_17\n    targetCompatibility = JavaVersion.VERSION_17\n}\n"
+- path: src/main/java/realworld/Validation.java
+  content: "package realworld;\n\nimport java.util.ArrayList;\nimport java.util.LinkedHashMap;\nimport java.util.List;\nimport java.util.Map;\n\n/**\n * Bean-validation layer ported onto Spring Boot 3 with jakarta validation.\n *\n * The declared field tuple is load-bearing: the port emits validation errors in\n * THIS declaration order so the envelope keys match the source, never in the\n * iteration order a jakarta ConstraintViolationException would hand back.\n */\npublic final class Validation {\n    // Declared field order, mirrored from the source. Error keys follow THIS\n    // order, not the order a violation set enumerates them.\n    public static final String[] FIELDS = {\"title\", \"body\", \"taglist\"};\n    public static final String[] OPTIONAL = {\"description\"};\n\n    private Validation() {\n    }\n\n    public static final class ValidationError extends RuntimeException {\n        public final Map<String, List<String>> errors;\n\n        public ValidationError(Map<String, List<String>> errors) {\n            super(\"validation failed\");\n            this.errors = errors;\n        }\n    }\n\n    private static List<String> checkTitle(Object value) {\n        List<String> msgs = new ArrayList<>();\n        if (!(value instanceof String) || ((String) value).isEmpty()) {\n            msgs.add(\"can't be blank\");\n        } else if (((String) value).length() > 50) {\n            msgs.add(\"is too long (maximum is 50 characters)\");\n        }\n        return msgs;\n    }\n\n    private static List<String> checkBody(Object value) {\n        List<String> msgs = new ArrayList<>();\n        if (!(value instanceof String) || ((String) value).isEmpty()) {\n            msgs.add(\"can't be blank\");\n        }\n        return msgs;\n    }\n\n    private static List<String> checkTaglist(Object value) {\n        List<String> msgs = new ArrayList<>();\n        if (!(value instanceof List)) {\n            msgs.add(\"must be a list\");\n        } else {\n            for (Object item : (List<?>) value) {\n                if (!(item instanceof String)) {\n                    msgs.add(\"each tag must be a string\");\n                    break;\n                }\n            }\n        }\n        return msgs;\n    }\n\n    private static List<String> check(String field, Object value) {\n        switch (field) {\n            case \"title\":\n                return checkTitle(value);\n            case \"body\":\n                return checkBody(value);\n            case \"taglist\":\n                return checkTaglist(value);\n            default:\n                return new ArrayList<>();\n        }\n    }\n\n    /**\n     * Validate a create body the source way: errors assembled in declared field\n     * order, a missing required field reported as blank, a present field run\n     * through its bound constraints. Iterating the declared tuple rather than a\n     * violation set is what keeps the key order matching the source.\n     */\n    public static Map<String, Object> validateCreate(Map<String, Object> body) {\n        LinkedHashMap<String, List<String>> errors = new LinkedHashMap<>();\n        for (String field : FIELDS) {\n            if (!body.containsKey(field)) {\n                List<String> blank = new ArrayList<>();\n                blank.add(\"can't be blank\");\n                errors.put(field, blank);\n                continue;\n            }\n            List<String> msgs = check(field, body.get(field));\n            if (!msgs.isEmpty()) {\n                errors.put(field, msgs);\n            }\n        }\n        if (!errors.isEmpty()) {\n            Map<String, List<String>> out = new LinkedHashMap<>(errors);\n            throw new ValidationError(out);\n        }\n\n        LinkedHashMap<String, Object> cleaned = new LinkedHashMap<>();\n        for (String field : FIELDS) {\n            cleaned.put(field, body.get(field));\n        }\n        // An optional field that is absent is OMITTED, never nulled; a Boot 3\n        // record serialised directly would emit \"description\":null.\n        for (String field : OPTIONAL) {\n            if (body.containsKey(field) && body.get(field) instanceof String) {\n                cleaned.put(field, body.get(field));\n            }\n        }\n        return cleaned;\n    }\n}\n"
+- path: src/main/java/realworld/Store.java
+  content: "package realworld;\n\nimport java.util.ArrayList;\nimport java.util.LinkedHashMap;\nimport java.util.List;\nimport java.util.Map;\n\n/**\n * The MyBatis mapper and @Transactional request boundary, ported onto the\n * upgraded MyBatis starter.\n *\n * The unit of work is the transaction. A create that violates the unique slug\n * constraint raises DuplicateKeyException; the handler rolls the boundary back\n * so no row lands and no id is consumed, then returns the source's flat 422\n * envelope. This reproduces the Spring Boot 2 @Transactional rollback exactly\n * and advances the same rollback tally.\n */\npublic final class Store {\n    public static final class DuplicateKeyException extends RuntimeException {\n        public final String column;\n\n        public DuplicateKeyException(String column) {\n            super(\"duplicate key\");\n            this.column = column;\n        }\n    }\n\n    private final List<Map<String, Object>> rows = new ArrayList<>();\n    private int nextId = 1;\n    private final java.util.Set<String> slugs = new java.util.HashSet<>();\n    private int rollbacks = 0;\n    private Map<String, Object> pending = null;\n\n    public int count() {\n        return rows.size();\n    }\n\n    public int rollbacks() {\n        return rollbacks;\n    }\n\n    private static String slugify(String title) {\n        StringBuilder sb = new StringBuilder();\n        for (int i = 0; i < title.length(); i++) {\n            char c = Character.toLowerCase(title.charAt(i));\n            if (c == ' ') {\n                sb.append('-');\n            } else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {\n                sb.append(c);\n            }\n        }\n        return sb.toString();\n    }\n\n    /**\n     * Stage and flush an insert inside the transaction boundary. A duplicate\n     * slug is detected at flush before any id is consumed; on collision the\n     * boundary rolls back, leaving the persisted count unchanged and advancing\n     * the rollback tally, matching the source's @Transactional rollback.\n     */\n    public Map<String, Object> create(Map<String, Object> cleaned, String createdAt) {\n        String slug = slugify((String) cleaned.get(\"title\"));\n        if (slugs.contains(slug)) {\n            rollback();\n            throw new DuplicateKeyException(\"slug\");\n        }\n        LinkedHashMap<String, Object> row = new LinkedHashMap<>();\n        row.put(\"id\", nextId);\n        row.put(\"slug\", slug);\n        for (String field : Validation.FIELDS) {\n            row.put(field, cleaned.get(field));\n        }\n        for (String field : Validation.OPTIONAL) {\n            if (cleaned.containsKey(field)) {\n                row.put(field, cleaned.get(field));\n            }\n        }\n        row.put(\"createdAt\", createdAt);\n        this.pending = row;\n        return flush();\n    }\n\n    private Map<String, Object> flush() {\n        Map<String, Object> row = this.pending;\n        nextId += 1;\n        slugs.add((String) row.get(\"slug\"));\n        rows.add(row);\n        this.pending = null;\n        return row;\n    }\n\n    private void rollback() {\n        this.pending = null;\n        rollbacks += 1;\n    }\n\n    public List<Map<String, Object>> list() {\n        List<Map<String, Object>> out = new ArrayList<>();\n        for (Map<String, Object> row : rows) {\n            out.add(View.represent(row));\n        }\n        return out;\n    }\n}\n"
+- path: src/main/java/realworld/View.java
+  content: "package realworld;\n\nimport java.util.LinkedHashMap;\nimport java.util.Map;\n\n/**\n * The Jackson view model, ported to pin the Spring Boot 2 wire defaults the\n * upgraded Jackson would otherwise change.\n *\n * NON_NULL semantics: an absent optional column is OMITTED, never rendered as\n * null. The createdAt instant is pinned to UTC with a trailing Z and a fixed\n * millisecond width; Spring Boot 3's Jackson would render a +00:00 offset and a\n * variable fractional width, so the port formats the instant itself.\n */\npublic final class View {\n    private View() {\n    }\n\n    /**\n     * Render a stored row as the source serializer does: id and slug first, the\n     * declared fields in order, an absent optional field OMITTED rather than\n     * nulled, then the createdAt instant.\n     */\n    public static Map<String, Object> represent(Map<String, Object> row) {\n        LinkedHashMap<String, Object> out = new LinkedHashMap<>();\n        out.put(\"id\", row.get(\"id\"));\n        out.put(\"slug\", row.get(\"slug\"));\n        for (String field : Validation.FIELDS) {\n            out.put(field, row.get(field));\n        }\n        for (String field : Validation.OPTIONAL) {\n            if (row.containsKey(field)) {\n                out.put(field, row.get(field));\n            }\n        }\n        out.put(\"createdAt\", row.get(\"createdAt\"));\n        return out;\n    }\n\n    /**\n     * Normalise an epoch-millisecond instant to the Spring Boot 2 Jackson wire\n     * form: UTC, trailing Z, fixed millisecond precision. The port pins this\n     * rather than letting Boot 3's Jackson render +00:00 with a variable width.\n     */\n    public static String instant(long epochMillis) {\n        java.time.Instant at = java.time.Instant.ofEpochMilli(epochMillis);\n        java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter\n            .ofPattern(\"yyyy-MM-dd'T'HH:mm:ss.SSS'Z'\")\n            .withZone(java.time.ZoneOffset.UTC);\n        return fmt.format(at);\n    }\n}\n"
+- path: src/main/java/realworld/Json.java
+  content: "package realworld;\n\nimport java.util.ArrayList;\nimport java.util.LinkedHashMap;\nimport java.util.List;\nimport java.util.Map;\n\n/**\n * A minimal JSON reader and writer over the standard library alone, identical in\n * behaviour to the source reader so parse failures and the emitted wire shape\n * match the source byte for byte. The writer renders maps in insertion order,\n * which is how the view model's keys reach the wire, and emits integers without\n * a trailing decimal.\n */\npublic final class Json {\n    private final int[] cps;\n    private int pos;\n\n    private Json(String src) {\n        this.cps = src.codePoints().toArray();\n        this.pos = 0;\n    }\n\n    public static final class MalformedException extends RuntimeException {\n        public MalformedException(String reason) {\n            super(reason);\n        }\n    }\n\n    public static Object parse(String text) {\n        Json reader = new Json(text);\n        reader.skipWs();\n        Object value = reader.readValue();\n        reader.skipWs();\n        if (reader.pos != reader.cps.length) {\n            throw new MalformedException(\"trailing content\");\n        }\n        return value;\n    }\n\n    private Object readValue() {\n        skipWs();\n        if (pos >= cps.length) {\n            throw new MalformedException(\"unexpected end\");\n        }\n        int c = cps[pos];\n        if (c == '{') {\n            return readObject();\n        }\n        if (c == '[') {\n            return readArray();\n        }\n        if (c == '\"') {\n            return readString();\n        }\n        if (c == 't' || c == 'f') {\n            return readBool();\n        }\n        if (c == 'n') {\n            return readNull();\n        }\n        return readNumber();\n    }\n\n    private Map<String, Object> readObject() {\n        LinkedHashMap<String, Object> out = new LinkedHashMap<>();\n        pos++;\n        skipWs();\n        if (pos < cps.length && cps[pos] == '}') {\n            pos++;\n            return out;\n        }\n        while (true) {\n            skipWs();\n            if (pos >= cps.length || cps[pos] != '\"') {\n                throw new MalformedException(\"expected key\");\n            }\n            String key = readString();\n            skipWs();\n            if (pos >= cps.length || cps[pos] != ':') {\n                throw new MalformedException(\"expected colon\");\n            }\n            pos++;\n            out.put(key, readValue());\n            skipWs();\n            if (pos >= cps.length) {\n                throw new MalformedException(\"unterminated object\");\n            }\n            int c = cps[pos];\n            if (c == ',') {\n                pos++;\n                continue;\n            }\n            if (c == '}') {\n                pos++;\n                return out;\n            }\n            throw new MalformedException(\"expected comma or end\");\n        }\n    }\n\n    private List<Object> readArray() {\n        List<Object> out = new ArrayList<>();\n        pos++;\n        skipWs();\n        if (pos < cps.length && cps[pos] == ']') {\n            pos++;\n            return out;\n        }\n        while (true) {\n            out.add(readValue());\n            skipWs();\n            if (pos >= cps.length) {\n                throw new MalformedException(\"unterminated array\");\n            }\n            int c = cps[pos];\n            if (c == ',') {\n                pos++;\n                continue;\n            }\n            if (c == ']') {\n                pos++;\n                return out;\n            }\n            throw new MalformedException(\"expected comma or end\");\n        }\n    }\n\n    private String readString() {\n        StringBuilder sb = new StringBuilder();\n        pos++;\n        while (pos < cps.length) {\n            int c = cps[pos];\n            if (c == '\"') {\n                pos++;\n                return sb.toString();\n            }\n            if (c == '\\\\') {\n                pos++;\n                if (pos >= cps.length) {\n                    throw new MalformedException(\"unterminated escape\");\n                }\n                int e = cps[pos];\n                switch (e) {\n                    case '\"': sb.append('\"'); break;\n                    case '\\\\': sb.append('\\\\'); break;\n                    case '/': sb.append('/'); break;\n                    case 'n': sb.append('\\n'); break;\n                    case 't': sb.append('\\t'); break;\n                    default: sb.appendCodePoint(e); break;\n                }\n                pos++;\n                continue;\n            }\n            sb.appendCodePoint(c);\n            pos++;\n        }\n        throw new MalformedException(\"unterminated string\");\n    }\n\n    private Object readBool() {\n        if (startsWith(\"true\")) {\n            pos += 4;\n            return Boolean.TRUE;\n        }\n        if (startsWith(\"false\")) {\n            pos += 5;\n            return Boolean.FALSE;\n        }\n        throw new MalformedException(\"invalid literal\");\n    }\n\n    private Object readNull() {\n        if (startsWith(\"null\")) {\n            pos += 4;\n            return null;\n        }\n        throw new MalformedException(\"invalid literal\");\n    }\n\n    private Object readNumber() {\n        int start = pos;\n        boolean isFloat = false;\n        while (pos < cps.length) {\n            int c = cps[pos];\n            if (c >= '0' && c <= '9' || c == '-' || c == '+') {\n                pos++;\n            } else if (c == '.' || c == 'e' || c == 'E') {\n                isFloat = true;\n                pos++;\n            } else {\n                break;\n            }\n        }\n        if (pos == start) {\n            throw new MalformedException(\"not valid json\");\n        }\n        StringBuilder token = new StringBuilder();\n        for (int i = start; i < pos; i++) {\n            token.appendCodePoint(cps[i]);\n        }\n        try {\n            if (isFloat) {\n                return Double.parseDouble(token.toString());\n            }\n            return Long.parseLong(token.toString());\n        } catch (NumberFormatException ex) {\n            throw new MalformedException(\"not valid json\");\n        }\n    }\n\n    private boolean startsWith(String literal) {\n        int[] lit = literal.codePoints().toArray();\n        if (pos + lit.length > cps.length) {\n            return false;\n        }\n        for (int i = 0; i < lit.length; i++) {\n            if (cps[pos + i] != lit[i]) {\n                return false;\n            }\n        }\n        return true;\n    }\n\n    private void skipWs() {\n        while (pos < cps.length && Character.isWhitespace(cps[pos])) {\n            pos++;\n        }\n    }\n\n    @SuppressWarnings(\"unchecked\")\n    public static String write(Object value) {\n        StringBuilder sb = new StringBuilder();\n        writeValue(sb, value);\n        return sb.toString();\n    }\n\n    @SuppressWarnings(\"unchecked\")\n    private static void writeValue(StringBuilder sb, Object value) {\n        if (value == null) {\n            sb.append(\"null\");\n        } else if (value instanceof Map) {\n            sb.append('{');\n            boolean first = true;\n            for (Map.Entry<String, Object> entry : ((Map<String, Object>) value).entrySet()) {\n                if (!first) {\n                    sb.append(',');\n                }\n                first = false;\n                sb.append(quote(entry.getKey())).append(':');\n                writeValue(sb, entry.getValue());\n            }\n            sb.append('}');\n        } else if (value instanceof List) {\n            sb.append('[');\n            boolean first = true;\n            for (Object item : (List<Object>) value) {\n                if (!first) {\n                    sb.append(',');\n                }\n                first = false;\n                writeValue(sb, item);\n            }\n            sb.append(']');\n        } else if (value instanceof String) {\n            sb.append(quote((String) value));\n        } else if (value instanceof Boolean) {\n            sb.append(value.toString());\n        } else if (value instanceof Double) {\n            sb.append(value.toString());\n        } else {\n            sb.append(value.toString());\n        }\n    }\n\n    public static String quote(String s) {\n        StringBuilder sb = new StringBuilder();\n        sb.append('\"');\n        int i = 0;\n        while (i < s.length()) {\n            int c = s.codePointAt(i);\n            if (c == '\"' || c == '\\\\') {\n                sb.append('\\\\').appendCodePoint(c);\n            } else if (c == '\\n') {\n                sb.append(\"\\\\n\");\n            } else if (c == '\\t') {\n                sb.append(\"\\\\t\");\n            } else {\n                sb.appendCodePoint(c);\n            }\n            i += Character.charCount(c);\n        }\n        sb.append('\"');\n        return sb.toString();\n    }\n}\n"
+- path: src/main/java/realworld/Cli.java
+  content: "package realworld;\n\nimport java.io.IOException;\nimport java.io.PrintStream;\nimport java.nio.charset.StandardCharsets;\nimport java.nio.file.Files;\nimport java.nio.file.Path;\nimport java.util.ArrayList;\nimport java.util.LinkedHashMap;\nimport java.util.List;\nimport java.util.Map;\n\n/**\n * Command line front door ported onto the Spring Boot 3 controller layer.\n *\n * Behaviour, envelope, status, timezone, routing and the persisted-and-rollback\n * summary line are all pinned to the Spring Boot 2.6 source contract.\n *\n * Exit contract:\n *     0  the stream replayed (individual requests may carry 4xx responses)\n *     2  usage error (unknown flag, unknown subcommand, bad --limit)\n *     3  a request line is not a JSON object; stderr names the one-based line\n *     4  input path could not be read\n */\npublic final class Cli {\n    private Cli() {\n    }\n\n    // Protected routes require a token; the method sets per route in the fixed\n    // order the Allow header lists them.\n    private static final Map<String, String[]> ROUTES = new LinkedHashMap<>();\n    private static final java.util.Set<String> PROTECTED = new java.util.HashSet<>();\n\n    static {\n        ROUTES.put(\"/articles\", new String[] {\"GET\", \"POST\"});\n        ROUTES.put(\"/articles/count\", new String[] {\"GET\"});\n        PROTECTED.add(\"POST /articles\");\n    }\n\n    private static final class Options {\n        String token = \"\";\n        String format = \"line\";\n        long clock = 1735689600000L; // 2025-01-01T00:00:00.000Z\n        String command = \"\";\n        List<String> paths = new ArrayList<>();\n    }\n\n    private static final class Malformed extends RuntimeException {\n        final int lineNumber;\n\n        Malformed(int lineNumber, String reason) {\n            super(reason);\n            this.lineNumber = lineNumber;\n        }\n    }\n\n    private static final class Usage extends RuntimeException {\n    }\n\n    private static final class Unreadable extends RuntimeException {\n        final String path;\n\n        Unreadable(String path) {\n            this.path = path;\n        }\n    }\n\n    private static final class Response {\n        final int status;\n        final Object body;\n        final String allow;\n\n        Response(int status, Object body, String allow) {\n            this.status = status;\n            this.body = body;\n            this.allow = allow;\n        }\n\n        Response(int status, Object body) {\n            this(status, body, null);\n        }\n    }\n\n    private static Map<String, List<String>> singleError(String field, String message) {\n        LinkedHashMap<String, List<String>> errors = new LinkedHashMap<>();\n        List<String> msgs = new ArrayList<>();\n        msgs.add(message);\n        errors.put(field, msgs);\n        return errors;\n    }\n\n    private static Map<String, Object> envelope(Map<String, List<String>> errors) {\n        LinkedHashMap<String, Object> out = new LinkedHashMap<>();\n        out.put(\"errors\", errors);\n        return out;\n    }\n\n    private static Options parseArgs(String[] argv) {\n        Options opts = new Options();\n        int index = 0;\n        while (index < argv.length) {\n            String token = argv[index];\n            if (token.equals(\"--token\")) {\n                index++;\n                if (index >= argv.length) {\n                    throw new Usage();\n                }\n                opts.token = argv[index];\n            } else if (token.equals(\"--format\")) {\n                index++;\n                if (index >= argv.length || (!argv[index].equals(\"line\") && !argv[index].equals(\"json\"))) {\n                    throw new Usage();\n                }\n                opts.format = argv[index];\n            } else if (token.equals(\"--clock\")) {\n                index++;\n                if (index >= argv.length) {\n                    throw new Usage();\n                }\n                try {\n                    opts.clock = Long.parseLong(argv[index]);\n                } catch (NumberFormatException e) {\n                    throw new Usage();\n                }\n            } else if (token.startsWith(\"-\")) {\n                throw new Usage();\n            } else if (opts.command.isEmpty()) {\n                opts.command = token;\n            } else {\n                opts.paths.add(token);\n            }\n            index++;\n        }\n        if (!opts.command.equals(\"replay\") && !opts.command.equals(\"routes\")) {\n            throw new Usage();\n        }\n        return opts;\n    }\n\n    private static String readInput(Options opts) {\n        if (!opts.paths.isEmpty()) {\n            StringBuilder chunks = new StringBuilder();\n            for (String path : opts.paths) {\n                try {\n                    chunks.append(new String(Files.readAllBytes(Path.of(path)), StandardCharsets.UTF_8));\n                } catch (IOException e) {\n                    throw new Unreadable(path);\n                }\n            }\n            return chunks.toString();\n        }\n        return readStdin();\n    }\n\n    private static String readStdin() {\n        try {\n            return new String(System.in.readAllBytes(), StandardCharsets.UTF_8);\n        } catch (IOException e) {\n            return \"\";\n        }\n    }\n\n    @SuppressWarnings(\"unchecked\")\n    private static List<Map<String, Object>> parseRequests(String payload) {\n        List<Map<String, Object>> requests = new ArrayList<>();\n        String[] lines = payload.split(\"\\n\", -1);\n        for (int offset = 0; offset < lines.length; offset++) {\n            int lineNumber = offset + 1;\n            String raw = lines[offset];\n            if (raw.strip().isEmpty()) {\n                continue;\n            }\n            Object decoded;\n            try {\n                decoded = Json.parse(raw);\n            } catch (Json.MalformedException e) {\n                throw new Malformed(lineNumber, \"request line is not valid json\");\n            }\n            if (!(decoded instanceof Map)) {\n                throw new Malformed(lineNumber, \"request line is not an object\");\n            }\n            requests.add((Map<String, Object>) decoded);\n        }\n        return requests;\n    }\n\n    /**\n     * Canonicalise the request path the way the source ANT matcher does, with\n     * trailing-slash matching ON. Spring Boot 3's PathPatternParser defaults it\n     * OFF, so the port re-adds the fold before dispatch to match the source.\n     */\n    private static String canonicalPath(String path) {\n        if (ROUTES.containsKey(path)) {\n            return path;\n        }\n        if (path.endsWith(\"/\") && path.length() > 1) {\n            String trimmed = path.substring(0, path.length() - 1);\n            if (ROUTES.containsKey(trimmed)) {\n                return trimmed;\n            }\n        }\n        return path;\n    }\n\n    @SuppressWarnings(\"unchecked\")\n    private static Response dispatch(Store store, Options opts, Map<String, Object> request) {\n        String method = request.containsKey(\"method\") ? String.valueOf(request.get(\"method\")) : \"GET\";\n        String rawPath = request.containsKey(\"path\") ? String.valueOf(request.get(\"path\")) : \"/\";\n        String path = canonicalPath(rawPath);\n\n        if (!ROUTES.containsKey(path)) {\n            return new Response(404, envelope(singleError(\"body\", \"not found\")));\n        }\n\n        String[] allowed = ROUTES.get(path);\n        boolean methodOk = false;\n        for (String m : allowed) {\n            if (m.equals(method)) {\n                methodOk = true;\n                break;\n            }\n        }\n        if (!methodOk) {\n            return new Response(405, envelope(singleError(\"body\", \"method not allowed\")),\n                String.join(\", \", allowed));\n        }\n\n        if (PROTECTED.contains(method + \" \" + path) && opts.token.isEmpty()) {\n            return new Response(401, envelope(singleError(\"body\", \"missing authentication\")));\n        }\n\n        if (path.equals(\"/articles/count\")) {\n            LinkedHashMap<String, Object> body = new LinkedHashMap<>();\n            body.put(\"articlesCount\", store.count());\n            return new Response(200, body);\n        }\n\n        if (method.equals(\"GET\")) {\n            LinkedHashMap<String, Object> body = new LinkedHashMap<>();\n            body.put(\"articles\", store.list());\n            return new Response(200, body);\n        }\n\n        // POST /articles\n        Object rawBody = request.get(\"article\");\n        if (!(rawBody instanceof Map)) {\n            return new Response(422, envelope(singleError(\"body\", \"can't be blank\")));\n        }\n        Map<String, Object> article = (Map<String, Object>) rawBody;\n\n        Map<String, Object> cleaned;\n        try {\n            cleaned = Validation.validateCreate(article);\n        } catch (Validation.ValidationError err) {\n            return new Response(422, envelope(err.errors));\n        }\n\n        try {\n            Map<String, Object> row = store.create(cleaned, View.instant(opts.clock));\n            LinkedHashMap<String, Object> body = new LinkedHashMap<>();\n            body.put(\"article\", View.represent(row));\n            return new Response(201, body);\n        } catch (Store.DuplicateKeyException err) {\n            return new Response(422, envelope(singleError(\"slug\", \"has already been taken\")));\n        }\n    }\n\n    private static String render(Response response, String fmt) {\n        String body = Json.write(response.body);\n        if (fmt.equals(\"json\")) {\n            LinkedHashMap<String, Object> env = new LinkedHashMap<>();\n            env.put(\"status\", response.status);\n            env.put(\"body\", response.body);\n            if (response.allow != null) {\n                env.put(\"allow\", response.allow);\n            }\n            return Json.write(env);\n        }\n        String line = response.status + \" \" + body;\n        if (response.allow != null) {\n            line += \" allow=\" + response.allow;\n        }\n        return line;\n    }\n\n    public static int run(String[] argv, PrintStream out, PrintStream err) {\n        Options opts;\n        try {\n            opts = parseArgs(argv);\n        } catch (Usage e) {\n            return 2;\n        }\n\n        if (opts.command.equals(\"routes\")) {\n            List<String> names = new ArrayList<>(ROUTES.keySet());\n            names.sort(null);\n            if (!names.isEmpty()) {\n                out.println(String.join(\"\\n\", names));\n            }\n            return 0;\n        }\n\n        String payload;\n        List<Map<String, Object>> requests;\n        try {\n            payload = readInput(opts);\n            requests = parseRequests(payload);\n        } catch (Unreadable e) {\n            err.println(\"apireplay: cannot read \" + e.path);\n            return 4;\n        } catch (Malformed e) {\n            err.println(\"apireplay: malformed request at line \" + e.lineNumber + \": \" + e.getMessage());\n            return 3;\n        }\n\n        Store store = new Store();\n        List<String> outLines = new ArrayList<>();\n        for (Map<String, Object> request : requests) {\n            outLines.add(render(dispatch(store, opts, request), opts.format));\n        }\n        outLines.add(\"persisted=\" + store.count() + \" rolledback=\" + store.rollbacks());\n        if (!outLines.isEmpty()) {\n            out.println(String.join(\"\\n\", outLines));\n        }\n        return 0;\n    }\n\n    public static void main(String[] argv) {\n        System.exit(run(argv, System.out, System.err));\n    }\n}\n"
+probes:
+- argv:
+  - replay
+  - --token
+  - t
+  exit: 0
+  id: P01
+  stderr: ''
+  stdin: '{"method":"POST","path":"/articles","article":{"title":"Hello World","body":"b","taglist":["x"]}}
+
+    {"method":"GET","path":"/articles"}
+
+    '
+  stdout: '201 {"article":{"id":1,"slug":"hello-world","title":"Hello World","body":"b","taglist":["x"],"createdAt":"2025-01-01T00:00:00.000Z"}}
+
+    200 {"articles":[{"id":1,"slug":"hello-world","title":"Hello World","body":"b","taglist":["x"],"createdAt":"2025-01-01T00:00:00.000Z"}]}
+
+    persisted=1 rolledback=0
+
+    '
+- argv:
+  - replay
+  - --token
+  - t
+  - --format
+  - json
+  exit: 0
+  id: P02
+  stderr: ''
+  stdin: '{"method":"POST","path":"/articles","article":{"title":"Hello World","body":"b","taglist":["x"]}}
+
+    {"method":"GET","path":"/articles"}
+
+    '
+  stdout: '{"status":201,"body":{"article":{"id":1,"slug":"hello-world","title":"Hello World","body":"b","taglist":["x"],"createdAt":"2025-01-01T00:00:00.000Z"}}}
+
+    {"status":200,"body":{"articles":[{"id":1,"slug":"hello-world","title":"Hello World","body":"b","taglist":["x"],"createdAt":"2025-01-01T00:00:00.000Z"}]}}
+
+    persisted=1 rolledback=0
+
+    '
+- argv:
+  - replay
+  - --token
+  - t
+  exit: 0
+  id: P03
+  stderr: ''
+  stdin: '{"method":"POST","path":"/articles","article":{"body":""}}
+
+    '
+  stdout: '422 {"errors":{"title":["can''t be blank"],"body":["can''t be blank"],"taglist":["can''t be blank"]}}
+
+    persisted=0 rolledback=0
+
+    '
+- argv:
+  - replay
+  - --token
+  - t
+  exit: 0
+  id: P04
+  stderr: ''
+  stdin: '{"method":"POST","path":"/articles","article":{"title":"Kept","body":"b","taglist":["x"],"description":"d"}}
+
+    '
+  stdout: '201 {"article":{"id":1,"slug":"kept","title":"Kept","body":"b","taglist":["x"],"description":"d","createdAt":"2025-01-01T00:00:00.000Z"}}
+
+    persisted=1 rolledback=0
+
+    '
+- argv:
+  - replay
+  - --token
+  - t
+  exit: 0
+  id: P05
+  stderr: ''
+  stdin: '{"method":"POST","path":"/articles","article":{"title":"Same Slug","body":"b","taglist":[]}}
+
+    {"method":"POST","path":"/articles","article":{"title":"same slug","body":"c","taglist":[]}}
+
+    {"method":"GET","path":"/articles/count"}
+
+    '
+  stdout: '201 {"article":{"id":1,"slug":"same-slug","title":"Same Slug","body":"b","taglist":[],"createdAt":"2025-01-01T00:00:00.000Z"}}
+
+    422 {"errors":{"slug":["has already been taken"]}}
+
+    200 {"articlesCount":1}
+
+    persisted=1 rolledback=1
+
+    '
+- argv:
+  - replay
+  - --token
+  - t
+  exit: 0
+  id: P06
+  stderr: ''
+  stdin: '{"method":"GET","path":"/articles/"}
+
+    '
+  stdout: '200 {"articles":[]}
+
+    persisted=0 rolledback=0
+
+    '
+- argv:
+  - replay
+  - --token
+  - t
+  exit: 0
+  id: P07
+  stderr: ''
+  stdin: '{"method":"GET","path":"/nope"}
+
+    '
+  stdout: '404 {"errors":{"body":["not found"]}}
+
+    persisted=0 rolledback=0
+
+    '
+- argv:
+  - replay
+  - --token
+  - t
+  exit: 0
+  id: P08
+  stderr: ''
+  stdin: '{"method":"PUT","path":"/articles"}
+
+    '
+  stdout: '405 {"errors":{"body":["method not allowed"]}} allow=GET, POST
+
+    persisted=0 rolledback=0
+
+    '
+- argv:
+  - replay
+  exit: 0
+  id: P09
+  stderr: ''
+  stdin: '{"method":"POST","path":"/articles","article":{"title":"x","body":"b","taglist":[]}}
+
+    '
+  stdout: '401 {"errors":{"body":["missing authentication"]}}
+
+    persisted=0 rolledback=0
+
+    '
+- argv:
+  - replay
+  - --token
+  - t
+  exit: 0
+  id: P10
+  stderr: ''
+  stdin: '{"method":"POST","path":"/articles","article":"not-an-object"}
+
+    '
+  stdout: '422 {"errors":{"body":["can''t be blank"]}}
+
+    persisted=0 rolledback=0
+
+    '
+- argv:
+  - replay
+  - --token
+  - t
+  exit: 0
+  id: P11
+  stderr: ''
+  stdout: 'persisted=0 rolledback=0
+
+    '
+- argv:
+  - routes
+  exit: 0
+  id: P12
+  stderr: ''
+  stdin: '{"method":"POST","path":"/articles","article":{"title":"Hello World","body":"b","taglist":["x"]}}
+
+    {"method":"GET","path":"/articles"}
+
+    '
+  stdout: '/articles
+
+    /articles/count
+
+    '
+- argv:
+  - replay
+  - --token
+  - t
+  exit: 0
+  id: P13
+  stderr: ''
+  stdin: '{"method":"POST","path":"/articles","article":{"title":"x","body":"b","taglist":"nope"}}
+
+    '
+  stdout: '422 {"errors":{"taglist":["must be a list"]}}
+
+    persisted=0 rolledback=0
+
+    '
+- argv:
+  - replay
+  - --token
+  - t
+  exit: 3
+  id: P14
+  stderr: 'apireplay: malformed request at line 1: request line is not valid json
+
+    '
+  stdin: 'not json
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  - --token
+  - t
+  exit: 3
+  id: P15
+  stderr: 'apireplay: malformed request at line 1: request line is not an object
+
+    '
+  stdin: '[1,2,3]
+
+    '
+  stdout: ''
+- argv:
+  - --bogus
+  - replay
+  exit: 2
+  id: P16
+  stderr: ''
+  stdin: '{"method":"POST","path":"/articles","article":{"title":"Hello World","body":"b","taglist":["x"]}}
+
+    {"method":"GET","path":"/articles"}
+
+    '
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P17
+  stderr: ''
+  stdin: '{"method":"POST","path":"/articles","article":{"title":"Hello World","body":"b","taglist":["x"]}}
+
+    {"method":"GET","path":"/articles"}
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  - --token
+  - t
+  - /workspace/absent.log
+  exit: 4
+  id: P18
+  stderr: 'apireplay: cannot read /workspace/absent.log
+
+    '
+  stdout: ''
+- argv:
+  - replay
+  - --token
+  - t
+  - --clock
+  - '1772600767089'
+  exit: 0
+  id: P19
+  stderr: ''
+  stdin: '{"method":"POST","path":"/articles","article":{"title":"Clocked","body":"b","taglist":[]}}
+
+    '
+  stdout: '201 {"article":{"id":1,"slug":"clocked","title":"Clocked","body":"b","taglist":[],"createdAt":"2026-03-04T05:06:07.089Z"}}
+
+    persisted=1 rolledback=0
+
+    '
+capture_config:
+  workspace: /workspace
+  entrypoint: apireplay.sh
+  source_marker_paths:
+  - pom.xml
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters: []
+  target_artifact: /workspace
+  target_build_tool: gradle
+  preserved_suite: tests/test_apireplay.sh
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the full inventory of framework-coupled entry points gothinkster/spring-boot-realworld-example-app declares at ee17e31aafe7
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: apireplay.sh replay --token t => exit 0 stdout '201 {"article":{"id":1,"slug":"hello-world","title":"Hello World","body":"b","taglist":["x"],"createdAt":"2025-01-01T00:00:00.000Z"}}\n200 {"articles":[{"id":1,"slug":"hello-world","title":"Hello World","body":"b","taglist":["x"],"createdAt":"2025-01-01T00:00:00.000Z"}]}\npersisted=1 rolledback=0\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: the persisted-state outcome of each entry point, observed independently of the handler
+  grounding_path: probes[P14]
+  projection: render_probe_fact
+  value: 'apireplay.sh replay --token t => exit 3 stdout '''' stderr ''apireplay: malformed request at line 1: request line is not valid json\n'''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: the error-path and rollback behaviour Spring Boot 2.6 with javax namespace supplies implicitly
+  grounding_path: capture_config.source_marker_paths[pom.xml]
+  projection: render_marker_fact
+  value: marker pom.xml size 592 bytes sha256 d25202fbf0e97418ae63f1e335df2f75d02d7e4dd455e26f43dab44d1eae9c65 covered 1 of 1 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: 8859d7665b61637bbd2ca0d9e807e9a131306cda
+# FORGE-CANARY-SLOT-1: 970f055530230969505356780e5211a00616692c
+# FORGE-CANARY-SLOT-2: e90602cf0c3ffc703cc8ff50212f45d11c75b1d8
+# FORGE-CANARY-SLOT-3: f3868596e07acb30e261db4b556ffaaf73ccd128
+# FORGE-CANARY-END

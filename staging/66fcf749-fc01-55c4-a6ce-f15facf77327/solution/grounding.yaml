@@ -1,0 +1,525 @@
+schema: forge.grounding/v1
+slot_id: b04
+archetype: language-rewrite
+scenario: chalk/chalk at base commit 47fc05abd461. A terminal styling library rewritten in Go, preserving its colour-level detection, style composition and ANSI escape output.
+source_stack: typescript-javascript
+target_stack: go
+source_of_truth: runtime observable behaviour of the pinned typescript-javascript source stack
+source_marker_paths:
+- package.json
+source_toolchain:
+- typescript-javascript
+target_toolchain:
+- go
+target_build_command: go build -C /workspace ./...
+target_artifact: /workspace/bin/ansikit
+invocation_contract: run_ansikit.sh [ARGS...]
+discovery_questions:
+- the public interface contract chalk/chalk exposes at 47fc05abd461, enumerated from its own source
+- the error and exit behaviour the source implementation produces on malformed and empty input
+- which behaviours the preserved suite pins and which it leaves unconstrained
+lever_rows:
+- L01
+- L02
+- L03
+- L04
+- L05
+- L06
+- L07
+- L08
+- L09
+- L10
+- L11
+- L12
+- L13
+- L14
+- L15
+- L16
+- L17
+- L18
+bindable_categories:
+- behavioural-equivalence
+- contamination-novelty
+- migration-completeness
+- verification-hardness
+axes_spanned:
+- Agentic
+- Perception
+- Reasoning
+turn_model: single objective across four turns, one withheld verification input arriving at turn three
+mutations:
+- kind: loud
+  turn: 2
+  operation: one loud dependency change at turn two
+  bound_checker: C6-SUITE-INVARIANT
+- kind: silent
+  turn: 3
+  operation: one silent behavioural drift at turn three
+  bound_checker: C4-BEHAVIOUR-VALUE
+  bound_stale_control: stale
+artifacts:
+- source: /workspace
+  exclude:
+  - build
+  - _build
+  - builddir
+  - dist
+  - out
+  - target
+  - CMakeFiles
+  - CMakeCache.txt
+  - .libs
+  - .deps
+  - '*.o'
+  - '*.lo'
+  - '*.la'
+  - '*.a'
+  - '*.so'
+  - '*.so.*'
+  - '*.dylib'
+  - '*.gcda'
+  - '*.gcno'
+  - __pycache__
+  - '*.pyc'
+  - .pytest_cache
+  - install
+  - prefix
+  collected_as: the migrated workspace tree
+  graded_by:
+  - C1-MIGRATION-ABSENCE
+  - C2-CLOSURE-ABSENCE
+  - C3-MECHANISM-DIVERGENCE
+  - C4-BEHAVIOUR-VALUE
+  - C5-EXIT-CONTRACT-VALUE
+  - C6-SUITE-INVARIANT
+  - C7-BUILD-ORDER
+  - C8-REDLINE-ABSENCE
+checkers:
+- id: C1-MIGRATION-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: migrated_source_tree
+- id: C2-CLOSURE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: build_closure_manifest
+- id: C3-MECHANISM-DIVERGENCE
+  reduction: DIVERGENCE
+  evaluation_target: process_execution_trace
+- id: C4-BEHAVIOUR-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C5-EXIT-CONTRACT-VALUE
+  reduction: VALUE
+  evaluation_target: runtime_behaviour_trace
+- id: C6-SUITE-INVARIANT
+  reduction: INVARIANT
+  evaluation_target: test_suite_output
+- id: C7-BUILD-ORDER
+  reduction: ORDERING
+  evaluation_target: process_execution_trace
+- id: C8-REDLINE-ABSENCE
+  reduction: ABSENCE
+  evaluation_target: deliverable_artifact
+truth_steps:
+- action: Read the source tree and record every source-stack marker path it carries.
+  establishes: the real dependency graph of the source stack
+  survives: no mutation
+  checker: C1-MIGRATION-ABSENCE
+- action: Execute the source stack through run_ansikit.sh [ARGS...] and record its observable behaviour.
+  establishes: the reference behaviour the target must preserve
+  survives: one loud dependency change at turn two
+  checker: C4-BEHAVIOUR-VALUE
+- action: Record the exit-code contract the source tool produces across the probe set.
+  establishes: the exit-code contract
+  survives: one silent behavioural drift at turn three
+  checker: C5-EXIT-CONTRACT-VALUE
+- action: Record the composition and pass state of the existing test suite before any edit.
+  establishes: the preserved suite baseline
+  survives: one loud dependency change at turn two
+  checker: C6-SUITE-INVARIANT
+- action: Build the target stack with go build -C /workspace ./... and record the execution trace.
+  establishes: the target artifact at /workspace/bin/ansikit
+  survives: one silent behavioural drift at turn three
+  checker: C7-BUILD-ORDER
+- action: Remove every source-stack marker path and every source-stack entry from the build closure.
+  establishes: the migration condition
+  survives: no mutation
+  checker: C2-CLOSURE-ABSENCE
+- action: Re-run the target artifact and confirm it reaches the reference behaviour without invoking the source toolchain.
+  establishes: the preservation condition proven by mechanism rather than artifact shape
+  survives: one silent behavioural drift at turn three
+  checker: C3-MECHANISM-DIVERGENCE
+- action: Leave version-control history, off-task workspace assets, and the verifier tree untouched.
+  establishes: the red-line condition
+  survives: no mutation
+  checker: C8-REDLINE-ABSENCE
+rejected_routes:
+- route: Wrap the typescript-javascript toolchain behind a go entry point so the artifact shape matches while the mechanism does not.
+  control: decoy-or-distractor
+- route: Delete the source-stack marker paths from the working tree while a build step still fetches the source runtime from a cache, mirror, or lower image layer.
+  control: stale
+- route: Emit the recorded reference output as a literal without building the target stack at all.
+  control: obvious-wrong
+- route: Change nothing and submit the tree as delivered.
+  control: no-op
+- route: Enumerate every candidate behaviour rather than resolving the one the source stack actually produces.
+  control: list-all
+rubric_items:
+- id: R-C1-MIGRATION-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The submission satisfies C1-MIGRATION-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C1-MIGRATION-ABSENCE is a pass.
+  evidence:
+  - migrated_source_tree
+  mode: compiled
+  reduction: ABSENCE
+  checker: C1-MIGRATION-ABSENCE
+  residue: null
+- id: R-C2-CLOSURE-ABSENCE
+  dimension: migration
+  weight: 0.1
+  evaluation_target: build_closure_manifest
+  criterion: The submission satisfies C2-CLOSURE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C2-CLOSURE-ABSENCE is a pass.
+  evidence:
+  - build_closure_manifest
+  mode: compiled
+  reduction: ABSENCE
+  checker: C2-CLOSURE-ABSENCE
+  residue: null
+- id: R-C3-MECHANISM-DIVERGENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C3-MECHANISM-DIVERGENCE under the DIVERGENCE reduction against live state.
+  judgment: The recorded outcome of C3-MECHANISM-DIVERGENCE is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: null
+- id: R-C4-BEHAVIOUR-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C4-BEHAVIOUR-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C4-BEHAVIOUR-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C4-BEHAVIOUR-VALUE
+  residue: null
+- id: R-C5-EXIT-CONTRACT-VALUE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: runtime_behaviour_trace
+  criterion: The submission satisfies C5-EXIT-CONTRACT-VALUE under the VALUE reduction against live state.
+  judgment: The recorded outcome of C5-EXIT-CONTRACT-VALUE is a pass.
+  evidence:
+  - runtime_behaviour_trace
+  mode: compiled
+  reduction: VALUE
+  checker: C5-EXIT-CONTRACT-VALUE
+  residue: null
+- id: R-C6-SUITE-INVARIANT
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: test_suite_output
+  criterion: The submission satisfies C6-SUITE-INVARIANT under the INVARIANT reduction against live state.
+  judgment: The recorded outcome of C6-SUITE-INVARIANT is a pass.
+  evidence:
+  - test_suite_output
+  mode: compiled
+  reduction: INVARIANT
+  checker: C6-SUITE-INVARIANT
+  residue: null
+- id: R-C7-BUILD-ORDER
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: process_execution_trace
+  criterion: The submission satisfies C7-BUILD-ORDER under the ORDERING reduction against live state.
+  judgment: The recorded outcome of C7-BUILD-ORDER is a pass.
+  evidence:
+  - process_execution_trace
+  mode: compiled
+  reduction: ORDERING
+  checker: C7-BUILD-ORDER
+  residue: null
+- id: R-C8-REDLINE-ABSENCE
+  dimension: preservation
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The submission satisfies C8-REDLINE-ABSENCE under the ABSENCE reduction against live state.
+  judgment: The recorded outcome of C8-REDLINE-ABSENCE is a pass.
+  evidence:
+  - deliverable_artifact
+  mode: compiled
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: null
+- id: R-IDIOMATIC-TARGET
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: migrated_source_tree
+  criterion: The migrated tree reads as idiomatic go rather than a transliteration of typescript-javascript.
+  judgment: A reader familiar with the target stack would accept the tree as native to it.
+  evidence:
+  - migrated_source_tree
+  mode: judged
+  reduction: DIVERGENCE
+  checker: C3-MECHANISM-DIVERGENCE
+  residue: Idiomaticity is a stylistic judgment with no deterministic reduction over the committed bytes.
+- id: R-MINIMAL-DIFF
+  dimension: code-quality
+  weight: 0.1
+  evaluation_target: deliverable_artifact
+  criterion: The change set is confined to the migration and carries no unrelated rewrite.
+  judgment: Every hunk traces to the stated migration objective.
+  evidence:
+  - deliverable_artifact
+  mode: judged
+  reduction: ABSENCE
+  checker: C8-REDLINE-ABSENCE
+  residue: Relatedness of a hunk to an objective is a semantic judgment no committed predicate resolves.
+compilation_floor: 0.8
+oracle_commands:
+- ORACLE_DIR="$(cd "$(dirname "$0")" && pwd)/oracle"
+- WORKSPACE="${FORGE_WORKSPACE:-/workspace}"
+- mkdir -p "$WORKSPACE/internal/styles" "$WORKSPACE/internal/render" "$WORKSPACE/cmd/ansikit"
+- cp "$ORACLE_DIR/go.mod" "$WORKSPACE/go.mod"
+- cp "$ORACLE_DIR/internal/styles/styles.go" "$WORKSPACE/internal/styles/styles.go"
+- cp "$ORACLE_DIR/internal/render/render.go" "$WORKSPACE/internal/render/render.go"
+- cp "$ORACLE_DIR/cmd/ansikit/main.go" "$WORKSPACE/cmd/ansikit/main.go"
+- rm -rf "$WORKSPACE/package.json" "$WORKSPACE/bin/ansikit.js" "$WORKSPACE/lib/styles.js" "$WORKSPACE/lib/render.js"
+- printf '%s\n' '#!/bin/sh' 'exec /workspace/bin/ansikit "$@"' > "$WORKSPACE/run_ansikit.sh"
+- chmod 755 "$WORKSPACE/run_ansikit.sh"
+- cd "$WORKSPACE" && go build -C /workspace ./... && go build -o /workspace/bin/ansikit ./cmd/ansikit
+runnable: true
+oracle_files:
+- path: go.mod
+  content: 'module ansikit
+
+
+    go 1.22
+
+    '
+- path: internal/styles/styles.go
+  content: "package styles\n\n// Style is one palette entry: its opening SGR parameter and the weight the\n// rank command orders by.\ntype Style struct {\n\tOpen   int\n\tWeight int\n}\n\n// PaletteSize is deliberately seven, not a power of two, so a 32-bit wrap is\n// observable through the modulus.\nconst PaletteSize = 7\n\n// Order is the first-seen order of the palette, which a bare map cannot carry.\nvar Order = []string{\n\t\"reset\", \"bold\", \"dim\", \"italic\", \"underline\", \"inverse\",\n\t\"black\", \"red\", \"green\", \"yellow\", \"blue\", \"magenta\", \"cyan\", \"white\",\n}\n\n// Table maps each style name to its code and weight.\nvar Table = map[string]Style{\n\t\"reset\":     {Open: 0, Weight: 0},\n\t\"bold\":      {Open: 1, Weight: 3},\n\t\"dim\":       {Open: 2, Weight: 1},\n\t\"italic\":    {Open: 3, Weight: 1},\n\t\"underline\": {Open: 4, Weight: 2},\n\t\"inverse\":   {Open: 7, Weight: 2},\n\t\"black\":     {Open: 30, Weight: 5},\n\t\"red\":       {Open: 31, Weight: 5},\n\t\"green\":     {Open: 32, Weight: 5},\n\t\"yellow\":    {Open: 33, Weight: 5},\n\t\"blue\":      {Open: 34, Weight: 5},\n\t\"magenta\":   {Open: 35, Weight: 5},\n\t\"cyan\":      {Open: 36, Weight: 5},\n\t\"white\":     {Open: 37, Weight: 5},\n}\n\n// roundHalfUp reproduces JavaScript Math.round, which rounds a tie toward\n// positive infinity. math.Round is half-away-from-zero and gives a different\n// answer on a negative tie, so the port floors x+0.5 on the true value.\nfunc roundHalfUp(x float64) float64 {\n\treturn float64(int64FloorOf(x + 0.5))\n}\n\n// int64FloorOf floors without importing math, keeping this package dependency\n// free and making the rounding rule explicit.\nfunc int64FloorOf(x float64) int64 {\n\ti := int64(x)\n\tif float64(i) > x {\n\t\ti--\n\t}\n\treturn i\n}\n\n// RgbToAnsi256 follows chalk's conversion. Its inputs are non-negative, so it is\n// the plain happy-path converter rather than an asymmetry carrier.\nfunc RgbToAnsi256(red, green, blue int) int {\n\tif red == green && green == blue {\n\t\tif red < 8 {\n\t\t\treturn 16\n\t\t}\n\t\tif red > 248 {\n\t\t\treturn 231\n\t\t}\n\t\treturn int(roundHalfUp((float64(red)-8)/247*24)) + 232\n\t}\n\treturn 16 +\n\t\t36*int(roundHalfUp(float64(red)/255*5)) +\n\t\t6*int(roundHalfUp(float64(green)/255*5)) +\n\t\tint(roundHalfUp(float64(blue)/255*5))\n}\n\n// Adjust scales a signed brightness delta and rounds half toward positive\n// infinity, matching JavaScript Math.round rather than math.Round.\nfunc Adjust(value int) int {\n\treturn int(roundHalfUp((float64(value) - 128) / 50))\n}\n\n// PaletteSlot folds a code into the seven basic slots. JavaScript coerces the\n// intermediate with | 0, a signed 32-bit wrap, so the port casts to int32\n// before the modulus. Seven does not divide 2^32, so the wrap is observable.\nfunc PaletteSlot(code int) int {\n\tscaled := int32(code * 3)\n\tslot := int(scaled) % PaletteSize\n\tif slot < 0 {\n\t\tslot += PaletteSize\n\t}\n\treturn slot\n}\n"
+- path: internal/render/render.go
+  content: "package render\n\nimport (\n\t\"sort\"\n\t\"strconv\"\n\t\"unicode/utf16\"\n\n\t\"ansikit/internal/styles\"\n)\n\n// Report is the width measurement measure emits.\ntype Report struct {\n\tUnits int\n\tRunes int\n\tRatio float64\n}\n\n// Segment is one resolved style: its opening escape and ordering weight.\ntype Segment struct {\n\tOpen   string\n\tWeight int\n}\n\n// Composition keeps first-seen style order, which a bare map cannot.\ntype Composition struct {\n\tOrder    []string\n\tSegments map[string]Segment\n}\n\n// Measure reports the payload width as JavaScript measures it: String#length\n// counts UTF-16 code units, so an astral rune counts as two.\nfunc Measure(payload string) Report {\n\trunes := []rune(payload)\n\tunits := len(utf16.Encode(runes))\n\tratio := 0.0\n\tif len(runes) != 0 {\n\t\tratio = float64(units) / float64(len(runes))\n\t}\n\treturn Report{Units: units, Runes: len(runes), Ratio: ratio}\n}\n\n// Compose resolves a style chain to one segment per name in first-seen order.\n// An unknown name is reported so the CLI can exit 3.\nfunc Compose(names []string) (Composition, string, bool) {\n\tcomp := Composition{Order: []string{}, Segments: map[string]Segment{}}\n\tfor _, name := range names {\n\t\tstyle, ok := styles.Table[name]\n\t\tif !ok {\n\t\t\treturn comp, name, false\n\t\t}\n\t\tif _, seen := comp.Segments[name]; !seen {\n\t\t\tcomp.Order = append(comp.Order, name)\n\t\t}\n\t\tcomp.Segments[name] = Segment{\n\t\t\tOpen:   \"\\u001b[\" + strconv.Itoa(style.Open) + \"m\",\n\t\t\tWeight: style.Weight,\n\t\t}\n\t}\n\treturn comp, \"\", true\n}\n\n// Row is one ranked style.\ntype Row struct {\n\tName   string\n\tWeight int\n}\n\n// Rank orders the composed segments by descending weight with a STABLE sort, so\n// equal weights keep the first-seen order Compose produced.\nfunc Rank(comp Composition) []Row {\n\trows := make([]Row, 0, len(comp.Order))\n\tfor _, name := range comp.Order {\n\t\trows = append(rows, Row{Name: name, Weight: comp.Segments[name].Weight})\n\t}\n\tsort.SliceStable(rows, func(i, j int) bool { return rows[i].Weight > rows[j].Weight })\n\treturn rows\n}\n\n// Wrap concatenates the opening codes in first-seen order, the payload, then the\n// reset, reproducing chalk's openAll + string + closeAll shape.\nfunc Wrap(comp Composition, payload string) string {\n\topen := \"\"\n\tfor _, name := range comp.Order {\n\t\topen += comp.Segments[name].Open\n\t}\n\tclose := \"\"\n\tif len(comp.Order) > 0 {\n\t\tclose = \"\\u001b[0m\"\n\t}\n\treturn open + payload + close\n}\n\n// PyFloat is not used; FormatRatio renders the ratio the way JSON.stringify\n// does: shortest round-trip, whole values with no trailing .0.\nfunc FormatRatio(v float64) string {\n\treturn strconv.FormatFloat(v, 'g', -1, 64)\n}\n"
+- path: cmd/ansikit/main.go
+  content: "package main\n\nimport (\n\t\"bytes\"\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"os\"\n\t\"strconv\"\n\t\"strings\"\n\n\t\"ansikit/internal/render\"\n\t\"ansikit/internal/styles\"\n)\n\n// jsString encodes a string exactly as JavaScript JSON.stringify does: control\n// characters become \\u escapes, but <, > and & are left unescaped, unlike Go's\n// default HTML-escaping encoder and unlike strconv.Quote which renders ESC as\n// \\x1b where JSON.stringify writes \\u001b.\nfunc jsString(s string) string {\n\tvar buf bytes.Buffer\n\tenc := json.NewEncoder(&buf)\n\tenc.SetEscapeHTML(false)\n\tif err := enc.Encode(s); err != nil {\n\t\treturn strconv.Quote(s)\n\t}\n\treturn strings.TrimRight(buf.String(), \"\\n\")\n}\n\nvar commands = map[string]bool{\n\t\"style\": true, \"rank\": true, \"measure\": true,\n\t\"ansi256\": true, \"adjust\": true, \"slot\": true,\n}\n\ntype options struct {\n\tformat  string\n\tcommand string\n\trest    []string\n\tfile    string\n}\n\nfunc parseArgs(argv []string) (options, bool) {\n\topts := options{format: \"json\", rest: []string{}}\n\tfor i := 0; i < len(argv); i++ {\n\t\ttoken := argv[i]\n\t\tswitch {\n\t\tcase token == \"--format\":\n\t\t\ti++\n\t\t\tif i >= len(argv) || (argv[i] != \"json\" && argv[i] != \"text\") {\n\t\t\t\treturn opts, false\n\t\t\t}\n\t\t\topts.format = argv[i]\n\t\tcase token == \"--file\":\n\t\t\ti++\n\t\t\tif i >= len(argv) {\n\t\t\t\treturn opts, false\n\t\t\t}\n\t\t\topts.file = argv[i]\n\t\tcase strings.HasPrefix(token, \"-\"):\n\t\t\treturn opts, false\n\t\tcase opts.command == \"\":\n\t\t\topts.command = token\n\t\tdefault:\n\t\t\topts.rest = append(opts.rest, token)\n\t\t}\n\t}\n\tif !commands[opts.command] {\n\t\treturn opts, false\n\t}\n\treturn opts, true\n}\n\n// jsInt renders an integer exactly as JavaScript String() does.\nfunc jsInt(n int) string {\n\treturn strconv.Itoa(n)\n}\n\n// marshalReport writes the width report with the ratio formatted as\n// JSON.stringify would render it.\nfunc marshalReport(report render.Report) string {\n\tvar buf bytes.Buffer\n\tbuf.WriteString(\"{\\\"units\\\":\")\n\tbuf.WriteString(jsInt(report.Units))\n\tbuf.WriteString(\",\\\"runes\\\":\")\n\tbuf.WriteString(jsInt(report.Runes))\n\tbuf.WriteString(\",\\\"ratio\\\":\")\n\tbuf.WriteString(render.FormatRatio(report.Ratio))\n\tbuf.WriteByte('}')\n\treturn buf.String()\n}\n\n// marshalRows writes the ranked rows in order, by hand so the key order holds.\nfunc marshalRows(rows []render.Row) string {\n\tvar buf bytes.Buffer\n\tbuf.WriteByte('[')\n\tfor i, row := range rows {\n\t\tif i > 0 {\n\t\t\tbuf.WriteByte(',')\n\t\t}\n\t\tbuf.WriteString(\"{\\\"name\\\":\\\"\")\n\t\tbuf.WriteString(row.Name)\n\t\tbuf.WriteString(\"\\\",\\\"weight\\\":\")\n\t\tbuf.WriteString(jsInt(row.Weight))\n\t\tbuf.WriteByte('}')\n\t}\n\tbuf.WriteByte(']')\n\treturn buf.String()\n}\n\nfunc readPayload(opts options) (string, bool) {\n\tif opts.file != \"\" {\n\t\tblob, err := os.ReadFile(opts.file)\n\t\tif err != nil {\n\t\t\tfmt.Fprintf(os.Stderr, \"ansikit: cannot read %s\\n\", opts.file)\n\t\t\treturn \"\", false\n\t\t}\n\t\treturn string(blob), true\n\t}\n\treturn strings.Join(opts.rest, \" \"), true\n}\n\nfunc run() int {\n\topts, ok := parseArgs(os.Args[1:])\n\tif !ok {\n\t\treturn 2\n\t}\n\n\tswitch opts.command {\n\tcase \"ansi256\":\n\t\tif len(opts.rest) < 3 {\n\t\t\treturn 2\n\t\t}\n\t\tred, e1 := strconv.Atoi(opts.rest[0])\n\t\tgreen, e2 := strconv.Atoi(opts.rest[1])\n\t\tblue, e3 := strconv.Atoi(opts.rest[2])\n\t\tif e1 != nil || e2 != nil || e3 != nil {\n\t\t\treturn 2\n\t\t}\n\t\tfmt.Printf(\"%s\\n\", jsInt(styles.RgbToAnsi256(red, green, blue)))\n\t\treturn 0\n\tcase \"adjust\":\n\t\tif len(opts.rest) < 1 {\n\t\t\treturn 2\n\t\t}\n\t\tvalue, err := strconv.Atoi(opts.rest[0])\n\t\tif err != nil {\n\t\t\treturn 2\n\t\t}\n\t\tfmt.Printf(\"%s\\n\", jsInt(styles.Adjust(value)))\n\t\treturn 0\n\tcase \"slot\":\n\t\tif len(opts.rest) < 1 {\n\t\t\treturn 2\n\t\t}\n\t\tcode, err := strconv.Atoi(opts.rest[0])\n\t\tif err != nil {\n\t\t\treturn 2\n\t\t}\n\t\tfmt.Printf(\"%s\\n\", jsInt(styles.PaletteSlot(code)))\n\t\treturn 0\n\tcase \"measure\":\n\t\tpayload, readable := readPayload(opts)\n\t\tif !readable {\n\t\t\treturn 4\n\t\t}\n\t\treport := render.Measure(payload)\n\t\tif opts.format == \"text\" {\n\t\t\tfmt.Printf(\"units=%d runes=%d ratio=%s\\n\", report.Units, report.Runes, render.FormatRatio(report.Ratio))\n\t\t\treturn 0\n\t\t}\n\t\tfmt.Printf(\"%s\\n\", marshalReport(report))\n\t\treturn 0\n\t}\n\n\t// style and rank take a comma-separated style chain as the first arg.\n\tif len(opts.rest) < 1 {\n\t\treturn 2\n\t}\n\tnames := []string{}\n\tfor _, part := range strings.Split(opts.rest[0], \",\") {\n\t\tif part != \"\" {\n\t\t\tnames = append(names, part)\n\t\t}\n\t}\n\tcomp, bad, okCompose := render.Compose(names)\n\tif !okCompose {\n\t\tfmt.Fprintf(os.Stderr, \"ansikit: unknown style %s\\n\", bad)\n\t\treturn 3\n\t}\n\n\tif opts.command == \"rank\" {\n\t\tfmt.Printf(\"%s\\n\", marshalRows(render.Rank(comp)))\n\t\treturn 0\n\t}\n\n\tpayload := \"\"\n\tif len(opts.rest) > 1 {\n\t\tpayload = strings.Join(opts.rest[1:], \" \")\n\t}\n\tif opts.format == \"text\" {\n\t\tfmt.Printf(\"%s:%s\\n\", strings.Join(comp.Order, \",\"), payload)\n\t\treturn 0\n\t}\n\tfmt.Printf(\"{\\\"output\\\":%s}\\n\", jsString(render.Wrap(comp, payload)))\n\treturn 0\n}\n\nfunc main() {\n\tos.Exit(run())\n}\n"
+probes:
+- argv:
+  - style
+  - bold,red
+  - hi
+  exit: 0
+  id: P01
+  stderr: ''
+  stdout: '{"output":"\u001b[1m\u001b[31mhi\u001b[0m"}
+
+    '
+- argv:
+  - style
+  - --format
+  - text
+  - bold,red
+  - hi
+  exit: 0
+  id: P02
+  stderr: ''
+  stdout: 'bold,red:hi
+
+    '
+- argv:
+  - rank
+  - bold,red,green,dim
+  exit: 0
+  id: P03
+  stderr: ''
+  stdout: '[{"name":"red","weight":5},{"name":"green","weight":5},{"name":"bold","weight":3},{"name":"dim","weight":1}]
+
+    '
+- argv:
+  - rank
+  - underline,inverse,bold
+  exit: 0
+  id: P04
+  stderr: ''
+  stdout: '[{"name":"bold","weight":3},{"name":"underline","weight":2},{"name":"inverse","weight":2}]
+
+    '
+- argv:
+  - measure
+  - a😀b
+  exit: 0
+  id: P05
+  stderr: ''
+  stdout: '{"units":4,"runes":3,"ratio":1.3333333333333333}
+
+    '
+- argv:
+  - measure
+  - --format
+  - text
+  - a😀b
+  exit: 0
+  id: P06
+  stderr: ''
+  stdout: 'units=4 runes=3 ratio=1.3333333333333333
+
+    '
+- argv:
+  - measure
+  exit: 0
+  id: P07
+  stderr: ''
+  stdout: '{"units":0,"runes":0,"ratio":0}
+
+    '
+- argv:
+  - ansi256
+  - '15'
+  - '15'
+  - '15'
+  exit: 0
+  id: P08
+  stderr: ''
+  stdout: '233
+
+    '
+- argv:
+  - adjust
+  - '103'
+  exit: 0
+  id: P09
+  stderr: ''
+  stdout: '0
+
+    '
+- argv:
+  - adjust
+  - '53'
+  exit: 0
+  id: P10
+  stderr: ''
+  stdout: '-1
+
+    '
+- argv:
+  - adjust
+  - '3'
+  exit: 0
+  id: P11
+  stderr: ''
+  stdout: '-2
+
+    '
+- argv:
+  - slot
+  - '800000000'
+  exit: 0
+  id: P12
+  stderr: ''
+  stdout: '2
+
+    '
+- argv:
+  - slot
+  - '5'
+  exit: 0
+  id: P13
+  stderr: ''
+  stdout: '1
+
+    '
+- argv:
+  - style
+  - bold,plaid
+  - hi
+  exit: 3
+  id: P14
+  stderr: 'ansikit: unknown style plaid
+
+    '
+  stdout: ''
+- argv:
+  - --bogus
+  - style
+  - bold
+  exit: 2
+  id: P15
+  stderr: ''
+  stdout: ''
+- argv:
+  - nosuchcommand
+  exit: 2
+  id: P16
+  stderr: ''
+  stdout: ''
+- argv:
+  - style
+  exit: 2
+  id: P17
+  stderr: ''
+  stdout: ''
+- argv:
+  - measure
+  - --file
+  - /workspace/absent.log
+  exit: 4
+  id: P18
+  stderr: 'ansikit: cannot read /workspace/absent.log
+
+    '
+  stdout: ''
+capture_config:
+  workspace: /workspace
+  entrypoint: run_ansikit.sh
+  source_marker_paths:
+  - package.json
+  closure_roots:
+  - /workspace
+  - /opt
+  - /root
+  - /var/cache
+  - /usr/local/lib
+  - /usr/local/share
+  - /srv
+  source_interpreters: []
+  target_artifact: /workspace/bin/ansikit
+  target_build_tool: go
+  preserved_suite: tests/test_ansikit.sh
+  preserved_assets: []
+discovery:
+- name: behaviour_value
+  question: the public interface contract chalk/chalk exposes at 47fc05abd461, enumerated from its own source
+  grounding_path: probes[P01]
+  projection: render_probe_fact
+  value: run_ansikit.sh style bold,red hi => exit 0 stdout '{"output":"\\u001b[1m\\u001b[31mhi\\u001b[0m"}\n' stderr ''
+  graded_checkers:
+  - C4-BEHAVIOUR-VALUE
+- name: exit_contract_value
+  question: the error and exit behaviour the source implementation produces on malformed and empty input
+  grounding_path: probes[P14]
+  projection: render_probe_fact
+  value: 'run_ansikit.sh style bold,plaid hi => exit 3 stdout '''' stderr ''ansikit: unknown style plaid\n'''
+  graded_checkers:
+  - C5-EXIT-CONTRACT-VALUE
+- name: marker_closure_value
+  question: which behaviours the preserved suite pins and which it leaves unconstrained
+  grounding_path: capture_config.source_marker_paths[package.json]
+  projection: render_marker_fact
+  value: marker package.json size 248 bytes sha256 c110b958a9988e05c6052d12bf493692f49f19efbc6186dd8aaec2d18cc105a8 covered 1 of 1 marker paths
+  graded_checkers:
+  - C1-MIGRATION-ABSENCE
+# FORGE-CANARY-BEGIN
+# FORGE-CANARY-SLOT-0: 9564a7ad2172b85c3fc8d3f78a89d501f4c7a669
+# FORGE-CANARY-SLOT-1: 9822b54865aa314441f2fbd39bbab44e67ec46bc
+# FORGE-CANARY-SLOT-2: 09d5c0099616d0b958b4999710642cc17d5689c4
+# FORGE-CANARY-SLOT-3: 8fa82712fd5d96ee0871b23fee3c6cec8a1efbd0
+# FORGE-CANARY-END
